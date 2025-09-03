@@ -3,11 +3,11 @@ import sys
 import os
 from pathlib import Path
 
-def run_command(command):
-    """ Esegue un comando e stampa output/errori, ritornando True se ha successo. """
-    print(f"> Eseguo: {" ".join(command)})")
+def run_command(command, cwd=None):
+    """ Esegue un comando (opzionalmente in cwd) e stampa output/errori, ritornando True se ha successo. """
+    print(f"> Eseguo: {' '.join(command)}")
     try:
-        process = subprocess.run(command, check=True, capture_output=True, text=True)
+        process = subprocess.run(command, check=True, capture_output=True, text=True, cwd=cwd)
         if process.stdout:
             print(process.stdout)
         if process.stderr:
@@ -32,7 +32,10 @@ def dvc_commit_workflow():
         print("\nOperazione annullata.")
         return
 
-    target_path = Path("data") / commessa
+    # Costruisci path assoluto verso ai-data/data/<commessa>
+    project_root = Path(__file__).resolve().parents[2]
+    repo_root = project_root / "ai-data"  # esegui DVC/Git dentro ai-data
+    target_path = repo_root / "data" / commessa
     dvc_file_path = target_path.with_suffix(".dvc")
     gitignore_path = target_path.parent / ".gitignore"
 
@@ -41,8 +44,8 @@ def dvc_commit_workflow():
         return
 
     print(f"\nControllo lo stato di DVC e Git per '{target_path}'...")
-    run_command(["dvc", "status", str(target_path)])
-    run_command(["git", "status"])
+    run_command(["dvc", "status", str(target_path)], cwd=repo_root)
+    run_command(["git", "status"], cwd=repo_root)
 
     try:
         choice = input("\nSono state rilevate delle modifiche. Vuoi procedere e salvarle? (s/n): ").lower()
@@ -64,24 +67,24 @@ def dvc_commit_workflow():
 
     print("\nInizio la sequenza di salvataggio...")
     
-    if not run_command(["dvc", "add", str(target_path)]):
+    if not run_command(["dvc", "add", str(target_path)], cwd=repo_root):
         print("Salvataggio fallito durante 'dvc add'.")
         return
 
-    if not run_command(["dvc", "push", str(target_path)]):
+    if not run_command(["dvc", "push", str(target_path)], cwd=repo_root):
         print("Salvataggio fallito durante 'dvc push'.")
         return
 
     # Usiamo -f (force) e aggiungiamo esplicitamente anche il .gitignore
-    if not run_command(["git", "add", "-f", str(dvc_file_path), str(gitignore_path)]):
+    if not run_command(["git", "add", "-f", str(dvc_file_path), str(gitignore_path)], cwd=repo_root):
         print(f"Salvataggio fallito durante 'git add'. Assicurarsi che i file esistano.")
         return
 
-    if not run_command(["git", "commit", "-m", commit_message]):
+    if not run_command(["git", "commit", "-m", commit_message], cwd=repo_root):
         print("Salvataggio fallito durante 'git commit'.")
         return
     
-    if not run_command(["git", "push"]):
+    if not run_command(["git", "push"], cwd=repo_root):
         print("Salvataggio fallito durante 'git push'.")
         return
 
