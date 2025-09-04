@@ -16,9 +16,10 @@ echo  1. Train
 echo  2. Test
 echo  3. Crea Nuovo Progetto
 echo  4. Salva Modifiche Dati (DVC)
+echo  5. Etichetta Dati (Labeling)
 echo ===============================================
 
-set /p choice="Digita il numero dell'opzione (1-4): "
+set /p choice="Digita il numero dell'opzione (1-5): "
 
 if "%choice%"=="1" (
     call "%~dp0run_training.bat"
@@ -86,6 +87,17 @@ if "%choice%"=="4" (
     pushd "%~dp0..\.."
     python scripts\dvc_manager.py
     popd
+    goto menu
+)
+
+if "%choice%"=="5" (
+    echo Attivazione dell'ambiente Conda: 'labelimg'
+    call conda activate labelimg
+    if errorlevel 1 (
+        echo ERRORE: Impossibile attivare l'ambiente Conda 'labelimg'.
+        goto end
+    )
+    call labelimg
     goto menu
 )
 
