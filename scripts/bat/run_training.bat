@@ -76,6 +76,18 @@ if errorlevel 1 (
 )
 
 echo Ambiente Conda attivato.
+
+REM --- Configurazione dinamica dei percorsi nel file YAML ---
+echo.
+echo Aggiornamento dinamico dei percorsi nel file config.yaml...
+set "config_script=C:/AI_projects/ai-engine/scripts/configure_paths.py"
+python "%config_script%" %commessa% %modello% %model_type%
+if errorlevel 1 (
+    echo ERRORE: Impossibile configurare i percorsi nel file YAML.
+    pause
+    exit /b
+)
+
 pause
 
 echo.
