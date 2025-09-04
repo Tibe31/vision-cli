@@ -1,5 +1,12 @@
 import os
+import sys
 import cv2
+
+# Add parent directory to sys.path to allow imports from shared_utils
+scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
+
 import argparse
 import numpy as np
 import tensorflow as tf
@@ -86,40 +93,10 @@ except FileNotFoundError:
     print(f"[ERROR] Configuration file not found at: {config_path}")
     exit()
 
+from shared_utils import select_model_interactively
+
 # --- Interactive Model Selection ---
-print(f"[INFO] Searching for models in: {model_dir}")
-try:
-    available_models = [name for name in os.listdir(model_dir) if not name.startswith('.')]
-except FileNotFoundError:
-    print(f"[ERROR] Model directory not found at: {model_dir}")
-    exit()
-
-
-if not available_models:
-    print(f"[ERROR] No models found in {model_dir}")
-    exit()
-
-model_name = ""
-if len(available_models) == 1:
-    model_name = available_models[0]
-    print(f"[INFO] Automatically selected the only available model: {model_name}")
-else:
-    print("[INFO] Please select a model to use:")
-    for i, name in enumerate(available_models):
-        print(f"  [{i+1}] {name}")
-    
-    while True:
-        try:
-            choice = int(input(f"Enter number (1-{len(available_models)}): ")) - 1
-            if 0 <= choice < len(available_models):
-                model_name = available_models[choice]
-                break
-            else:
-                print("[ERROR] Invalid number, please try again.")
-        except ValueError:
-            print("[ERROR] Please enter a valid number.")
-
-model_path = os.path.join(model_dir, model_name)
+model_path = select_model_interactively(model_dir)
 # --- End of Interactive Model Selection ---
 
 # 🧠 Estrai input_shape dal nome file

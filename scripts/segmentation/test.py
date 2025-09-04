@@ -100,31 +100,9 @@ if __name__ == "__main__":
 
     # --- Load Model ---
     try:
-        # Find the checkpoint file(s) in the model directory
-        checkpoint_files = glob.glob(os.path.join(args.model_dir, "*.ckpt"))
+        from shared_utils import select_model_interactively
 
-        if not checkpoint_files:
-            raise FileNotFoundError(f"Nessun file .ckpt trovato in {args.model_dir}")
-        elif len(checkpoint_files) == 1:
-            model_ckpt_path = checkpoint_files[0]
-            print(f"[INFO] Trovato un singolo modello, usando: {os.path.basename(model_ckpt_path)}")
-        else:
-            print("Trovati più modelli. Scegli quale usare:")
-            for i, f in enumerate(checkpoint_files):
-                print(f"  [{i+1}] {os.path.basename(f)}")
-            
-            while True:
-                try:
-                    choice = int(input(f"Inserisci il numero del modello (1-{len(checkpoint_files)}): "))
-                    if 1 <= choice <= len(checkpoint_files):
-                        model_ckpt_path = checkpoint_files[choice - 1]
-                        break
-                    else:
-                        print(f"Numero non valido. Inserisci un numero tra 1 e {len(checkpoint_files)}.")
-                except ValueError:
-                    print("Input non valido. Inserisci un numero.")
-        
-        print(f"[INFO] Caricamento modello da: {model_ckpt_path}")
+        model_ckpt_path = select_model_interactively(args.model_dir, '.ckpt')
 
         model = SegmentationModels.load_from_checkpoint(
             model_ckpt_path,

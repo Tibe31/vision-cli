@@ -12,6 +12,12 @@ from pathlib import Path
 
 import torch
 
+# Add parent directory to sys.path to allow imports from shared_utils
+scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
+
+
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[0]  # YOLOv5 root directory
 if str(ROOT) not in sys.path:
@@ -299,30 +305,12 @@ if __name__ == "__main__":
     # --- Override options with values from positional arguments ---
 
     # 1. Set weights path from model_dir, with interactive selection
-    pt_files = [f for f in os.listdir(opt.model_dir) if f.endswith('.pt')]
-
-    if not pt_files:
-        raise FileNotFoundError(f"No '.pt' model file found in directory: {opt.model_dir}")
-    elif len(pt_files) == 1:
-        model_file = pt_files[0]
-        print(f"Found single model, using: {model_file}")
-    else:
-        print("Multiple models found. Please choose which one to use:")
-        for i, f in enumerate(pt_files):
-            print(f"  [{i+1}] {f}")
-        
-        while True:
-            try:
-                choice = int(input(f"Enter model number (1-{len(pt_files)}): "))
-                if 1 <= choice <= len(pt_files):
-                    model_file = pt_files[choice - 1]
-                    break
-                else:
-                    print(f"Invalid number. Please enter a number between 1 and {len(pt_files)}.")
-            except ValueError:
-                print("Invalid input. Please enter a number.")
+    from shared_utils import select_model_interactively
     
-    opt.weights = os.path.join(opt.model_dir, model_file)
+    # The function returns the full path to the model
+    model_file = select_model_interactively(opt.model_dir, '.pt')
+    
+    opt.weights = model_file
 
     # 2. Set source path
     opt.source = opt.images_path
