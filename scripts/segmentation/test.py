@@ -14,6 +14,7 @@ if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
 from config_paths import PATHS
+from segmentation.src.models.unet import SegmentationModels
 
 
 def run_inference(chunks, batch_size, model, resize_size):
