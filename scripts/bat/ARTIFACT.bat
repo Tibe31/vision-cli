@@ -22,11 +22,11 @@ set /p choice="Digita il numero dell'opzione (1-4): "
 
 if "%choice%"=="1" (
     call "%~dp0run_training.bat"
-    goto end
+    goto menu
 )
 if "%choice%"=="2" (
     call "%~dp0run_testing.bat"
-    goto end
+    goto menu
 )
 if "%choice%"=="3" (
     cls
@@ -48,7 +48,7 @@ if "%choice%"=="3" (
 
     if not defined model_type (
         echo Scelta non valida.
-        goto end
+        goto menu
     )
 
     echo.
@@ -86,7 +86,7 @@ if "%choice%"=="4" (
     pushd "%~dp0..\.."
     python scripts\dvc_manager.py
     popd
-    goto end
+    goto menu
 )
 
 echo Scelta non valida. Riprova.
@@ -97,4 +97,3 @@ goto menu
 echo.
 call conda deactivate >nul 2>&1
 echo Script terminato.
-pause
