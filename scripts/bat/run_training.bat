@@ -13,23 +13,9 @@ if not defined commessa (
 
 echo.
 
-REM --- Mostra i modelli disponibili ---
-python "C:\AI_projects\ai-engine\scripts\parse_yaml.py" %commessa%
-
-echo.
-
-echo Inserisci il nome del modello (es. st1):
-set /p modello=
-if not defined modello (
-    echo Errore: Nessun modello inserito. Script terminato.
-    pause
-    exit /b
-)
-
-echo.
-
-REM --- Chiamata al parser Python per ottenere type e env ---
-set "parser_script=C:\AI_projects\ai-engine\scripts\parse_yaml.py"
+REM --- Chiamata allo script Python per la selezione interattiva del modello ---
+set "parser_script=C:/AI_projects/ai-engine/scripts/parse_yaml.py"
+set "modello="
 set "model_type="
 set "model_env="
 
@@ -39,9 +25,11 @@ if not exist "%parser_script%" (
     exit /b
 )
 
-FOR /F "tokens=1,2" %%i IN ('python "%parser_script%" %commessa% %modello%') DO (
-    set "model_type=%%i"
-    set "model_env=%%j"
+echo.
+FOR /F "tokens=1,2,3" %%i IN ('python "%parser_script%" %commessa%') DO (
+    set "modello=%%i"
+    set "model_type=%%j"
+    set "model_env=%%k"
 )
 
 if not defined model_type (
