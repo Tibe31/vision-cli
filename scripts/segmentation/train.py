@@ -5,11 +5,12 @@ import argparse
 import pytorch_lightning as pl
 from pytorch_lightning.callbacks import ModelCheckpoint
 
-# Ensure project root is in sys.path
-project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
-if project_root not in sys.path:
-    sys.path.insert(0, project_root)
+# Ensure scripts directory is in sys.path to allow central config import
+scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
 
+from config_paths import PATHS
 from src.models.unet import SegmentationModels
 from src.data.datamodule import SegmentationDataModule
 from src.utils.dataset_utils import split_dataset, show_augmentation_samples
@@ -26,9 +27,9 @@ def main():
     args = parser.parse_args()
 
     # --- Dynamic Path Construction ---
-    config_path = os.path.join(project_root, "ai-data", "data", args.commessa, args.modello, "config.yaml")
-    output_dir = os.path.join(project_root, "ai-data", "artifacts", args.commessa, args.modello, "models")
-    dataset_root = os.path.join(project_root, "ai-data", "data", args.commessa, args.modello, "dataset")
+    config_path = os.path.join(PATHS["data"], args.commessa, args.modello, "config.yaml")
+    output_dir = os.path.join(PATHS["artifacts"], args.commessa, args.modello, "models")
+    dataset_root = os.path.join(PATHS["data"], args.commessa, args.modello, "dataset")
     os.makedirs(output_dir, exist_ok=True)
 
     config = load_config(config_path)
@@ -39,7 +40,6 @@ def main():
     # --- Dataset Handling ---
     if config.get('auto_split', {}).get('enabled', False):
         print("Auto-split enabled. Preparing to split dataset...")
-        # The dataset_root is passed to the function to construct absolute paths
         split_dataset(config, dataset_root)
     else:
         print("Uso directory già divise nel dataset...")
@@ -97,13 +97,10 @@ def main():
             print(f"Modello migliore trovato in: {best_model_path}")
 
             # 1. Crea una copia temporanea del file di configurazione
-            # per aggiungerci il percorso del modello appena addestrato.
             temp_config_path = None
             with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.yaml') as tmp_f:
-                # Aggiungi la sezione 'inference' necessaria allo script di conversione
                 config['inference'] = {
-                    # Lo script di conversione si aspetta un path relativo alla root del progetto
-                    'model_path': os.path.relpath(best_model_path, project_root)
+                    'model_path': os.path.relpath(best_model_path, PATHS["ai_projects_root"])
                 }
                 yaml.dump(config, tmp_f)
                 temp_config_path = tmp_f.name
@@ -111,8 +108,8 @@ def main():
             print(f"Configurazione temporanea creata in: {temp_config_path}")
 
             # 2. Definisci i percorsi per lo script di conversione
-            convert_script_path = os.path.join(project_root, "ai-engine", "scripts", "segmentation", "onnx", "convert_to_onnx.py")
-            final_output_dir = os.path.join(project_root, "ai-data", "artifacts", args.commessa, args.modello, "onnx_models")
+            convert_script_path = PATHS["segmentation_export"]
+            final_output_dir = os.path.join(PATHS["artifacts"], args.commessa, args.modello, "onnx_models")
             os.makedirs(final_output_dir, exist_ok=True)
 
             # 3. Esegui lo script di conversione

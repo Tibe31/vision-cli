@@ -21,11 +21,11 @@ echo ===============================================
 set /p choice="Digita il numero dell'opzione (1-4): "
 
 if "%choice%"=="1" (
-    call ai-engine\scripts\bat\run_training.bat
+    call "%~dp0run_training.bat"
     goto end
 )
 if "%choice%"=="2" (
-    call ai-engine\scripts\bat\run_testing.bat
+    call "%~dp0run_testing.bat"
     goto end
 )
 if "%choice%"=="3" (
@@ -53,7 +53,7 @@ if "%choice%"=="3" (
 
     echo.
     echo Creazione della struttura del progetto...
-    python ai-engine\scripts\create_project.py !commessa! !modello! !model_type!
+    python %~dp0..\create_project.py !commessa! !modello! !model_type!
     echo.
 
     echo Aggiunta della nuova commessa a DVC...
@@ -63,12 +63,11 @@ if "%choice%"=="3" (
         goto end
     )
     pushd ai-data
-    python ..\ai-engine\scripts\dvc_add_safe.py data/!commessa!
+    python %~dp0..\dvc_add_safe.py data/!commessa!
     popd
     echo.
     echo Commessa !commessa! aggiunta a DVC con successo.
     echo Ora puoi procedere a popolare la cartella dataset con le immagini del progetto.
-
     echo.
     echo Disattivazione ambiente Conda...
     call conda deactivate
@@ -84,7 +83,7 @@ if "%choice%"=="4" (
         echo ERRORE: Impossibile attivare l'ambiente Conda 'dvc'.
         goto end
     )
-    pushd ai-engine
+    pushd "%~dp0..\.."
     python scripts\dvc_manager.py
     popd
     goto end

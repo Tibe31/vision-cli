@@ -5,8 +5,12 @@ import shutil
 from pathlib import Path
 from datetime import date
 
-# Definiamo la root del progetto (C:\AI_projects)
-project_root = Path(__file__).resolve().parents[2]
+# Ensure scripts directory is in sys.path to allow central config import
+scripts_dir = os.path.abspath(os.path.dirname(__file__))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
+
+from config_paths import PATHS
 
 ALGORITHMS = ["classification", "object_detection", "segmentation", "anomaly_detection"]
 
@@ -34,13 +38,13 @@ def scaffold_project(commessa, modello, model_type):
         '__datetime__': date.today().strftime('%Y-%m-%d')
     }
 
-    # Define Paths
-    data_path = project_root / "ai-data" / "data"
+    # Define Paths using central config
+    data_path = Path(PATHS["data"])
     commessa_data_path = data_path / commessa
     modello_data_path = commessa_data_path / modello
-    artifacts_path = project_root / "ai-data" / "artifacts"
+    artifacts_path = Path(PATHS["artifacts"])
     modello_artifacts_path = artifacts_path / commessa / modello
-    templates_path = project_root / "ai-data" / "templates"
+    templates_path = Path(PATHS["templates"])
 
     # Create Directories
     logs.append("[INFO] Creazione albero cartelle...")

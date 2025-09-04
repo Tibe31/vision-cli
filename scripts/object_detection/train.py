@@ -22,6 +22,13 @@ import yaml
 from torch.optim import lr_scheduler
 from tqdm import tqdm
 
+# Ensure scripts directory is in sys.path to allow central config import
+scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
+
+from config_paths import PATHS
+
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[0]  # YOLOv5 root directory
 if str(ROOT) not in sys.path:
@@ -531,8 +538,7 @@ def train(hyp, opt, device, callbacks):
             if best_pt_path.exists():
                 try:
                     # Definisci i percorsi
-                    project_root = Path(__file__).resolve().parents[3]  # C:\AI_projects
-                    onnx_artifact_dir = project_root / "ai-data" / "artifacts" / opt.project_number / opt.station_number / "onnx_models"
+                    onnx_artifact_dir = Path(PATHS["artifacts"]) / opt.project_number / opt.station_number / "onnx_models"
                     onnx_artifact_dir.mkdir(parents=True, exist_ok=True)
 
                     # Nome del modello basato sulla cartella della run
@@ -692,9 +698,7 @@ def main(opt, callbacks=Callbacks()):
             opt.data = check_file(opt_data)  # avoid HUB resume auth timeout
     else:
         # Custom logic to load config from project structure
-        project_root = Path(__file__).resolve().parents[3]  # C:\AI_projects
-        engine_root = Path(__file__).resolve().parents[2]   # C:\AI_projects\ai-engine
-        config_path = project_root / "ai-data" / "data" / opt.project_number / opt.station_number / "config.yaml"
+        config_path = Path(PATHS["data"]) / opt.project_number / opt.station_number / "config.yaml"
 
         if not config_path.is_file():
             raise FileNotFoundError(f"Configuration file not found: {config_path}")
@@ -719,12 +723,12 @@ def main(opt, callbacks=Callbacks()):
         opt.albumentations = config.get('albumentations', opt.albumentations)
 
         # Set up output directory first to save dynamic data.yaml
-        opt.project = str(project_root / "ai-data" / "artifacts" / opt.project_number / opt.station_number / "yolo")
+        opt.project = str(Path(PATHS["artifacts"]) / opt.project_number / opt.station_number / "yolo")
         opt.save_dir = str(increment_path(Path(opt.project) / opt.name, exist_ok=opt.exist_ok))
         Path(opt.save_dir).mkdir(parents=True, exist_ok=True)
 
         # Dynamically create data.yaml from config.yaml content
-        dataset_path = project_root / "ai-data" / "data" / opt.project_number / opt.station_number / "dataset"
+        dataset_path = Path(PATHS["data"]) / opt.project_number / opt.station_number / "dataset"
         data_config = {
             'path': str(dataset_path.resolve()),
             'train': config.get('train'),
@@ -747,7 +751,7 @@ def main(opt, callbacks=Callbacks()):
         # Path parameters & hyperparameters
         model_yaml_name = config.get('model_yaml')  # This is now optional
         if model_yaml_name:
-            opt.cfg = str(engine_root / "scripts" / "object_detection" / "models" / model_yaml_name)
+            opt.cfg = str(Path(PATHS["scripts"]) / "object_detection" / "models" / model_yaml_name)
         else:
             opt.cfg = ''  # Rely on weights to define the model architecture
 
@@ -758,12 +762,13 @@ def main(opt, callbacks=Callbacks()):
         weights_name = config.get('weights')
         if weights_name:
             # Check for weights file in scripts/object_detection first
-            potential_path = engine_root / "scripts" / "object_detection" / weights_name
+            object_detection_dir = Path(PATHS["scripts"]) / "object_detection"
+            potential_path = object_detection_dir / weights_name
             if potential_path.is_file():
                 opt.weights = str(potential_path)
             else:
                 # Otherwise, assume it's a standard name (e.g., 'yolov5s.pt') for auto-download
-                opt.weights = str(engine_root / "scripts" / "object_detection" / weights_name)
+                opt.weights = str(object_detection_dir / weights_name)
         else:
             opt.weights = ''
 

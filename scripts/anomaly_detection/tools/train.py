@@ -10,7 +10,14 @@ results.
 
 import logging
 import warnings
+import os
+import sys
 from argparse import ArgumentParser, Namespace
+
+# Ensure scripts directory is in sys.path to allow central config import
+scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
 
 from pytorch_lightning import Trainer, seed_everything
 
@@ -20,6 +27,7 @@ from anomalib.data.utils import TestSplitMode
 from anomalib.models import get_model
 from anomalib.utils.callbacks import LoadModelCallback, get_callbacks
 from anomalib.utils.loggers import configure_logger, get_experiment_logger
+from config_paths import PATHS
 
 logger = logging.getLogger("anomalib")
 
@@ -58,9 +66,9 @@ def train(args: Namespace):
             cfg_path = Path(args.config)
             station_dir = cfg_path.parent
             commission_dir = station_dir.parent
-            project_root = Path(__file__).resolve().parents[4]  # C:\AI_projects
-            dataset_root = project_root / "ai-data" / "data" / commission_dir.name / station_dir.name / "dataset"
-            artifacts_root = project_root / "ai-data" / "artifacts" / commission_dir.name / station_dir.name
+            
+            dataset_root = Path(PATHS["data"]) / commission_dir.name / station_dir.name / "dataset"
+            artifacts_root = Path(PATHS["artifacts"]) / commission_dir.name / station_dir.name
 
             # Override using OmegaConf to ensure mutability
             try:
@@ -128,31 +136,24 @@ def train(args: Namespace):
         logger.info("Checking for ONNX model to copy...")
         
         # --- Percorso Sorgente ---
-        # Percorso del checkpoint migliore
         best_ckpt_path = Path(trainer.checkpoint_callback.best_model_path)
-        # Il file ONNX si trova in una cartella 'onnx' parallela a quella del checkpoint ('lightning')
-        weights_dir = best_ckpt_path.parent.parent # Risale da /lightning/ a /weights/
+        weights_dir = best_ckpt_path.parent.parent
         source_onnx_path = weights_dir / "onnx" / "model.onnx"
 
         # --- Percorso Destinazione ---
-        # Ricostruisci il percorso radice dell'artefatto dal path del file di config per evitare ambiguità
         config_file_path = Path(args.config)
         station_dir = config_file_path.parent
         commission_dir = station_dir.parent
-        from pathlib import Path
-        project_root = Path(__file__).resolve().parents[4] # C:\AI_projects
         
-        top_level_artifact_dir = project_root / "ai-data" / "artifacts" / commission_dir.name / station_dir.name
+        top_level_artifact_dir = Path(PATHS["artifacts"]) / commission_dir.name / station_dir.name
         destination_dir = top_level_artifact_dir / "onnx_models"
         destination_onnx_path = destination_dir / f"{station_dir.name}.onnx"
 
         if source_onnx_path.exists():
             logger.info(f"Found ONNX model at {source_onnx_path}")
             
-            # Crea la cartella di destinazione se non esiste
             destination_dir.mkdir(parents=True, exist_ok=True)
             
-            # Copia il file
             shutil.copy2(source_onnx_path, destination_onnx_path)
             
             logger.info(f"Successfully copied ONNX model to {destination_onnx_path}")

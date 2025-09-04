@@ -15,6 +15,8 @@ from tensorflow.keras.metrics import Metric
 from sklearn.metrics import f1_score
 from utils.config_loader import Config
 
+from config_paths import PATHS
+
 # ---------------------------
 # Custom F1Score metric
 # ---------------------------
@@ -80,8 +82,8 @@ args = parser.parse_args()
 # --- Path Construction ---
 commessa = args.commessa
 modello = args.modello
-model_dir = args.model_dir #os.path.join("artifacts", commessa, modello, "models")
-config_path = os.path.join("ai-data", "data", commessa, modello, "config.yaml")
+model_dir = args.model_dir
+config_path = os.path.join(PATHS["data"], commessa, modello, "config.yaml")
 
 print(f"[INFO] Project: {commessa} / {modello}")
 

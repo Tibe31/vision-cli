@@ -4,6 +4,9 @@ import os
 import argparse
 import numpy as np
 
+# Importazione dei percorsi centralizzati
+from config_paths import PATHS
+
 from utils.config_loader import Config
 from model.image_classification_model import ImageClassificationModel
 from utils.utils import show_augmentations
@@ -17,17 +20,14 @@ parser.add_argument('station_number', help='Numero della stazione (es. st1)')
 parser.add_argument('--config', help='Nome del file di configurazione (default: config.yaml)', default='config.yaml')
 args = parser.parse_args()
 
-# === GESTIONE PERCORSI DINAMICA ===
-script_dir = os.path.dirname(os.path.abspath(__file__))
-project_root = os.path.dirname(os.path.dirname(os.path.dirname(script_dir)))
-workspace_root = os.path.join(project_root, "ai-data")
+# === GESTIONE PERCORSI CENTRALIZZATA ===
 
 # Percorsi artifact
-artifact_root = os.path.join(workspace_root, "artifacts", args.project_number, args.station_number)
+artifact_root = os.path.join(PATHS["artifacts"], args.project_number, args.station_number)
 os.makedirs(artifact_root, exist_ok=True)
 
 # Path al file di configurazione
-config_path = os.path.join(workspace_root, "data", args.project_number, args.station_number, args.config)
+config_path = os.path.join(PATHS["data"], args.project_number, args.station_number, args.config)
 
 # === CONFIG ===
 config = Config(config_path)
@@ -71,7 +71,7 @@ callback_instance = ModelCheckpointCallback(
 model_checkpoint_callback = callback_instance.get_callback()
 
 # === Dataset path ===
-dataset_root = os.path.join(workspace_root, "data", args.project_number, args.station_number, "dataset")
+dataset_root = os.path.join(PATHS["data"], args.project_number, args.station_number, "dataset")
 
 if config['auto_split']['enabled']:
     print("Eseguo auto split del dataset...")

@@ -5,7 +5,13 @@
 
 from argparse import ArgumentParser, Namespace
 import os
+import sys
 import glob
+
+# Ensure scripts directory is in sys.path to allow central config import
+scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
 
 from pytorch_lightning import Trainer, seed_everything
 
@@ -13,7 +19,7 @@ from anomalib.config import get_configurable_parameters
 from anomalib.data import get_datamodule
 from anomalib.models import get_model
 from anomalib.utils.callbacks import get_callbacks
-
+from config_paths import PATHS
 
 def get_parser() -> ArgumentParser:
     """Get parser.
@@ -27,7 +33,6 @@ def get_parser() -> ArgumentParser:
     parser.add_argument("--weight_file", type=str, default="weights/model.ckpt")
 
     return parser
-
 
 def test(args: Namespace):
     """Test an anomaly model.
@@ -79,9 +84,9 @@ def test(args: Namespace):
             cfg_path = Path(args.config)
             station_dir = cfg_path.parent
             commission_dir = station_dir.parent
-            project_root = Path(__file__).resolve().parents[4]  # C:\AI_projects
-            dataset_root = project_root / "ai-data" / "data" / commission_dir.name / station_dir.name / "dataset"
-            artifacts_root = project_root / "ai-data" / "artifacts" / commission_dir.name / station_dir.name
+            
+            dataset_root = Path(PATHS["data"]) / commission_dir.name / station_dir.name / "dataset"
+            artifacts_root = Path(PATHS["artifacts"]) / commission_dir.name / station_dir.name
 
             if hasattr(config, "dataset"):
                 # Force absolute dataset path and subdirs to avoid root mis-combination

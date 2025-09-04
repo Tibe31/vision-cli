@@ -2,12 +2,20 @@ import sys
 import yaml
 import os
 
+# Import the centralized paths
+from config_paths import PATHS
+
 def update_config_paths(commessa, modello, model_type):
     """
-    Aggiorna il file config.yaml per un dato progetto. I percorsi salvati sono relativi
-    alla cartella 'dataset' che si trova allo stesso livello del file di config.
+    Aggiorna il file config.yaml per un dato progetto.
     """
-    config_dir = os.path.join('ai-data', 'data', commessa, modello)
+    # Use the centralized data root path
+    data_root = PATHS.get("data")
+    if not data_root:
+        sys.stderr.write("ERRORE: Impossibile trovare 'data_root' in config_paths.py\n")
+        sys.exit(1)
+
+    config_dir = os.path.join(data_root, commessa, modello)
     config_path = os.path.join(config_dir, 'config.yaml')
 
     if not os.path.exists(config_path):
@@ -20,21 +28,17 @@ def update_config_paths(commessa, modello, model_type):
         if config is None:
             config = {}
 
-        # Gli script di training assumono che la base sia la cartella 'dataset'.
-        # Quindi, forniamo solo i nomi delle sottocartelle.
-
         if model_type == 'classification':
             autosplit_enabled = config.get('auto_split', {}).get('enabled', False)
             if autosplit_enabled:
-                # Per l'autosplit, usiamo percorsi relativi alla root del progetto
-                config_dir_from_root = os.path.join('ai-data', 'data', commessa, modello)
+                # For autosplit, use paths relative to the project root
+                config_dir_from_root = os.path.relpath(config_dir, PATHS["ai_projects_root"])
                 if 'auto_split' not in config:
                     config['auto_split'] = {}
-                config['auto_split']['source_dir'] = os.path.join(config_dir_from_root, 'dataset')
-                config['auto_split']['output_dir'] = os.path.join(config_dir_from_root, 'tmp_split')
+                config['auto_split']['source_dir'] = os.path.join(config_dir_from_root, 'dataset').replace("\\", "/")
+                config['auto_split']['output_dir'] = os.path.join(config_dir_from_root, 'tmp_split').replace("\\", "/")
                 print("Rilevato 'autosplit: enabled'. source_dir e output_dir impostati a percorso relativo.", file=sys.stderr)
             else:
-                # Per il caso non-autosplit, i percorsi sono relativi alla cartella 'dataset'
                 config['train_dir'] = 'train'
                 config['val_dir'] = 'val'
 
@@ -56,7 +60,7 @@ def update_config_paths(commessa, modello, model_type):
         with open(config_path, 'w') as f:
             yaml.dump(config, f, default_flow_style=False, sort_keys=False)
         
-        print("Percorsi aggiornati con successo.", file=sys.stderr)
+        print(f"Percorsi aggiornati con successo in {config_path}.", file=sys.stderr)
 
     except (IOError, yaml.YAMLError) as e:
         sys.stderr.write(f"ERRORE: Impossibile leggere o scrivere il file config.yaml: {e}\n")

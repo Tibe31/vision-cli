@@ -13,7 +13,7 @@ project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from src.models.unet import SegmentationModels
+from config_paths import PATHS
 
 
 def run_inference(chunks, batch_size, model, resize_size):
@@ -87,7 +87,7 @@ if __name__ == "__main__":
     # ---
 
     # --- Load Config ---
-    config_path = os.path.join('C:', os.sep, 'AI_projects', 'ai-data', 'data', args.commessa, args.modello, 'config.yaml')
+    config_path = os.path.join(PATHS["data"], args.commessa, args.modello, 'config.yaml')
     try:
         with open(config_path, 'r') as f:
             config = yaml.safe_load(f)

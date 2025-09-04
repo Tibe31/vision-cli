@@ -17,6 +17,7 @@ scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
+from config_paths import PATHS
 
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[0]  # YOLOv5 root directory
@@ -319,8 +320,7 @@ if __name__ == "__main__":
     opt.project = opt.outputs_path
     
     # 4. Set data config path
-    project_root = FILE.parents[3]  # C:\AI_projects
-    data_path = project_root / 'ai-data' / 'data' / opt.commessa / opt.modello / 'config.yaml'
+    data_path = Path(PATHS["data"]) / opt.commessa / opt.modello / 'config.yaml'
     if not data_path.exists():
         raise FileNotFoundError(f"Data config file not found at: {data_path}")
     opt.data = str(data_path)
