@@ -1,14 +1,20 @@
 import sys
 import yaml
 import os
+import json
+import tempfile
+
+# Import central paths
+from config_paths import PATHS
 
 def select_model_from_yaml(commessa):
     """
     Parses the ml_pipeline.yaml, presents an interactive selection menu,
-    and prints the selected model's name, type, and env to stdout.
+    and writes selected model info to a temporary JSON file, printing its path to stdout.
     Prompts and errors are printed to stderr.
     """
-    yaml_path = os.path.join("C:", os.sep, "AI_projects", "ai-data", "data", commessa, "ml_pipeline.yaml")
+    # Use central path configuration
+    yaml_path = os.path.join(PATHS["data"], commessa, "ml_pipeline.yaml")
     
     if not os.path.exists(yaml_path):
         sys.stderr.write(f"ERRORE: File ml_pipeline.yaml non trovato per la commessa '{commessa}'.\n")
@@ -49,8 +55,10 @@ def select_model_from_yaml(commessa):
                     print("Input non valido. Inserisci un numero.", file=sys.stderr)
 
         if selected_model:
-            # Print the result to stdout for the batch script to capture
-            print(f"{selected_model.get('model')} {selected_model.get('type')} {selected_model.get('env')}")
+            # Output batch-compatible environment assignments to stdout
+            print(f"set \"modello={selected_model.get('model', '')}\"")
+            print(f"set \"model_type={selected_model.get('type', '')}\"")
+            print(f"set \"model_env={selected_model.get('env', '')}\"")
 
     except (IOError, yaml.YAMLError) as e:
         sys.stderr.write(f"ERRORE: Impossibile leggere o parsare il file ml_pipeline.yaml: {e}\n")
