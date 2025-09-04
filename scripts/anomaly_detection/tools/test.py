@@ -4,6 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from argparse import ArgumentParser, Namespace
+import os
+import glob
 
 from pytorch_lightning import Trainer, seed_everything
 
@@ -33,11 +35,71 @@ def test(args: Namespace):
     Args:
         args (Namespace): The arguments from the command line.
     """
+    # Resolve weight file: if a directory is provided, interactively choose a .ckpt inside
+    try:
+        if args.weight_file and os.path.isdir(args.weight_file):
+            ckpt_files = sorted(glob.glob(os.path.join(args.weight_file, "*.ckpt")))
+            if not ckpt_files:
+                print(f"[ERRORE] Nessun file .ckpt trovato in {args.weight_file}")
+                return
+            elif len(ckpt_files) == 1:
+                selected_ckpt = ckpt_files[0]
+                print(f"[INFO] Trovato un singolo modello, usando: {os.path.basename(selected_ckpt)}")
+            else:
+                print("Trovati più modelli. Scegli quale usare:")
+                for i, f in enumerate(ckpt_files):
+                    print(f"  [{i+1}] {os.path.basename(f)}")
+                while True:
+                    try:
+                        choice = int(input(f"Inserisci il numero del modello (1-{len(ckpt_files)}): "))
+                        if 1 <= choice <= len(ckpt_files):
+                            selected_ckpt = ckpt_files[choice - 1]
+                            break
+                        else:
+                            print(f"Numero non valido. Inserisci un numero tra 1 e {len(ckpt_files)}.")
+                    except ValueError:
+                        print("Input non valido. Inserisci un numero.")
+            args.weight_file = selected_ckpt
+            print(f"[INFO] Caricamento modello da: {args.weight_file}")
+    except Exception as e:
+        print(f"[WARN] Impossibile risolvere il weight_file: {e}")
+
     config = get_configurable_parameters(
         model_name=args.model,
         config_path=args.config,
         weight_file=args.weight_file,
     )
+
+    # Normalize paths to project_root/ai-data regardless of what's inside config.yaml
+    try:
+        from pathlib import Path
+        from omegaconf import OmegaConf
+        OmegaConf.set_struct(config, False)
+        if args.config:
+            cfg_path = Path(args.config)
+            station_dir = cfg_path.parent
+            commission_dir = station_dir.parent
+            project_root = Path(__file__).resolve().parents[4]  # C:\AI_projects
+            dataset_root = project_root / "ai-data" / "data" / commission_dir.name / station_dir.name / "dataset"
+            artifacts_root = project_root / "ai-data" / "artifacts" / commission_dir.name / station_dir.name
+
+            if hasattr(config, "dataset"):
+                # Force absolute dataset path and subdirs to avoid root mis-combination
+                config.dataset.path = str(dataset_root)
+                normal_key = getattr(config.dataset, "normal_dir", None)
+                abnormal_key = getattr(config.dataset, "abnormal_dir", None)
+                normal_test_key = getattr(config.dataset, "normal_test_dir", None)
+                if normal_key:
+                    config.dataset.normal_dir = str(dataset_root / str(normal_key))
+                if abnormal_key:
+                    config.dataset.abnormal_dir = str(dataset_root / str(abnormal_key))
+                if normal_test_key:
+                    config.dataset.normal_test_dir = str(dataset_root / str(normal_test_key))
+
+            if hasattr(config, "project"):
+                config.project.path = str(artifacts_root)
+    except Exception:
+        pass
 
     if config.project.seed:
         seed_everything(config.project.seed)
