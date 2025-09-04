@@ -140,4 +140,19 @@ def interactive_cli_handler():
         print("\nOperazione annullata.")
 
 if __name__ == "__main__":
-    interactive_cli_handler()
+    if len(sys.argv) != 4:
+        print("[ERRORE] Usage: python create_project.py <commessa> <modello> <model_type>", file=sys.stderr)
+        sys.exit(1)
+
+    commessa_arg = sys.argv[1]
+    modello_arg = sys.argv[2]
+    model_type_arg = sys.argv[3]
+
+    if model_type_arg not in ALGORITHMS:
+        print(f"[ERRORE] Tipo di modello non valido: {model_type_arg}", file=sys.stderr)
+        print(f"Tipi validi: {ALGORITHMS}", file=sys.stderr)
+        sys.exit(1)
+
+    logs = scaffold_project(commessa_arg, modello_arg, model_type_arg)
+    for log_line in logs:
+        print(log_line)
