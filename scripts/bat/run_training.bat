@@ -105,24 +105,7 @@ REM Assicura che Python possa importare i moduli in scripts/ (es. config_paths.p
 for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
 
-if /I "!model_type!" == "anomaly_detection" (
-    for /f "delims=" %%d in ('python "!config_script!" data') do set "data_root=%%d"
-    for /f "delims=" %%a in ('python "!config_script!" artifacts') do set "artifacts_root=%%a"
-
-    set "config_path=!data_root!/%commessa%/%modello%/config.yaml"
-    set "new_path=!artifacts_root!/%commessa%/%modello%"
-    
-    set "py_config_path=!config_path:\=/!"
-    set "py_new_path=!new_path:\=/!"
-
-    echo Aggiornamento del file di configurazione: !config_path!
-    python -c "from omegaconf import OmegaConf; conf = OmegaConf.load('!py_config_path!'); conf.project.path = '!py_new_path!'; OmegaConf.save(config=conf, f='!py_config_path!')"
-    echo Avvio del training...
-    python "!train_script_path!" --config "!config_path!"
-
-) else (
-    python "!train_script_path_win!" %commessa% !modello!
-)
+python "!train_script_path_win!" %commessa% !modello!
 
 if errorlevel 1 (
     echo.

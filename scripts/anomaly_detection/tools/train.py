@@ -39,8 +39,10 @@ def get_parser() -> ArgumentParser:
         ArgumentParser: The parser object.
     """
     parser = ArgumentParser()
+    parser.add_argument("project_number", help="Project number (e.g., 1230)")
+    parser.add_argument("station_number", help="Station number (e.g., st1)")
     parser.add_argument("--model", type=str, default="padim", help="Name of the algorithm to train/test")
-    parser.add_argument("--config", type=str, required=False, help="Path to a model config file")
+    parser.add_argument("--config", type=str, required=False, help="Path to a model config file", default='config.yaml')
     parser.add_argument("--log-level", type=str, default="INFO", help="<DEBUG, INFO, WARNING, ERROR>")
 
     return parser
@@ -58,50 +60,52 @@ def train(args: Namespace):
     if args.log_level == "ERROR":
         warnings.filterwarnings("ignore")
 
-    config = get_configurable_parameters(model_name=args.model, config_path=args.config)
+    # Path al file di configurazione
+    cfg_path = os.path.join(PATHS["data"], args.project_number, args.station_number, args.config)
+
+    config = get_configurable_parameters(model_name=args.model, config_path=cfg_path)
     # Normalize paths to project_root/ai-data regardless of what's inside config.yaml
     try:
         from pathlib import Path
-        if args.config:
-            cfg_path = Path(args.config)
-            station_dir = cfg_path.parent
-            commission_dir = station_dir.parent
+        cfg_path_obj = Path(cfg_path)
+        station_dir = cfg_path_obj.parent
+        commission_dir = station_dir.parent
             
-            dataset_root = Path(PATHS["data"]) / commission_dir.name / station_dir.name / "dataset"
-            artifacts_root = Path(PATHS["artifacts"]) / commission_dir.name / station_dir.name
+        dataset_root = Path(PATHS["data"]) / commission_dir.name / station_dir.name / "dataset"
+        artifacts_root = Path(PATHS["artifacts"]) / commission_dir.name / station_dir.name
 
-            # Override using OmegaConf to ensure mutability
+        # Override using OmegaConf to ensure mutability
+        try:
+            from omegaconf import OmegaConf
+            OmegaConf.set_struct(config, False)
+        except Exception:
+            pass
+
+        if hasattr(config, "dataset"):
+            config.dataset.path = str(dataset_root)
+            # Force absolute subfolders so root is ignored downstream
             try:
-                from omegaconf import OmegaConf
-                OmegaConf.set_struct(config, False)
+                normal_key = getattr(config.dataset, "normal_dir", None)
+                abnormal_key = getattr(config.dataset, "abnormal_dir", None)
+                normal_test_key = getattr(config.dataset, "normal_test_dir", None)
+                if normal_key:
+                    config.dataset.normal_dir = str(dataset_root / str(normal_key))
+                if abnormal_key:
+                    config.dataset.abnormal_dir = str(dataset_root / str(abnormal_key))
+                if normal_test_key:
+                    config.dataset.normal_test_dir = str(dataset_root / str(normal_test_key))
             except Exception:
                 pass
-
-            if hasattr(config, "dataset"):
-                config.dataset.path = str(dataset_root)
-                # Force absolute subfolders so root is ignored downstream
-                try:
-                    normal_key = getattr(config.dataset, "normal_dir", None)
-                    abnormal_key = getattr(config.dataset, "abnormal_dir", None)
-                    normal_test_key = getattr(config.dataset, "normal_test_dir", None)
-                    if normal_key:
-                        config.dataset.normal_dir = str(dataset_root / str(normal_key))
-                    if abnormal_key:
-                        config.dataset.abnormal_dir = str(dataset_root / str(abnormal_key))
-                    if normal_test_key:
-                        config.dataset.normal_test_dir = str(dataset_root / str(normal_test_key))
-                except Exception:
-                    pass
-            if hasattr(config, "project"):
-                config.project.path = str(artifacts_root)
-            print(f"[PATH OVERRIDE] dataset.path = {config.dataset.path}")
-            if hasattr(config.dataset, "normal_dir"):
-                print(f"[PATH OVERRIDE] dataset.normal_dir = {config.dataset.normal_dir}")
-            if hasattr(config.dataset, "abnormal_dir"):
-                print(f"[PATH OVERRIDE] dataset.abnormal_dir = {config.dataset.abnormal_dir}")
-            if hasattr(config.dataset, "normal_test_dir"):
-                print(f"[PATH OVERRIDE] dataset.normal_test_dir = {config.dataset.normal_test_dir}")
-            print(f"[PATH OVERRIDE] project.path = {config.project.path}")
+        if hasattr(config, "project"):
+            config.project.path = str(artifacts_root)
+        print(f"[PATH OVERRIDE] dataset.path = {config.dataset.path}")
+        if hasattr(config.dataset, "normal_dir"):
+            print(f"[PATH OVERRIDE] dataset.normal_dir = {config.dataset.normal_dir}")
+        if hasattr(config.dataset, "abnormal_dir"):
+            print(f"[PATH OVERRIDE] dataset.abnormal_dir = {config.dataset.abnormal_dir}")
+        if hasattr(config.dataset, "normal_test_dir"):
+            print(f"[PATH OVERRIDE] dataset.normal_test_dir = {config.dataset.normal_test_dir}")
+        print(f"[PATH OVERRIDE] project.path = {config.project.path}")
     except Exception:
         pass
     print(f"[RIEPILOGO] Dimensione Immagine in Input: {config.dataset.image_size}")
@@ -129,7 +133,6 @@ def train(args: Namespace):
 
     # --- CUSTOM ONNX COPY ---
     try:
-        import os
         import shutil
         from pathlib import Path
 
