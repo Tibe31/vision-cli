@@ -39,8 +39,8 @@ def get_parser() -> ArgumentParser:
         ArgumentParser: The parser object.
     """
     parser = ArgumentParser()
-    parser.add_argument("project_number", help="Project number (e.g., 1230)")
-    parser.add_argument("station_number", help="Station number (e.g., st1)")
+    parser.add_argument("commessa", help="Project number (e.g., 1230)")
+    parser.add_argument("modello", help="Station number (e.g., st1)")
     parser.add_argument("--model", type=str, default="padim", help="Name of the algorithm to train/test")
     parser.add_argument("--config", type=str, required=False, help="Path to a model config file", default='config.yaml')
     parser.add_argument("--log-level", type=str, default="INFO", help="<DEBUG, INFO, WARNING, ERROR>")
@@ -61,8 +61,7 @@ def train(args: Namespace):
         warnings.filterwarnings("ignore")
 
     # Path al file di configurazione
-    cfg_path = os.path.join(PATHS["data"], args.project_number, args.station_number, args.config)
-
+    cfg_path = os.path.join(PATHS["data"], args.commessa, args.modello, args.config)
     config = get_configurable_parameters(model_name=args.model, config_path=cfg_path)
     # Normalize paths to project_root/ai-data regardless of what's inside config.yaml
     try:
@@ -71,8 +70,8 @@ def train(args: Namespace):
         station_dir = cfg_path_obj.parent
         commission_dir = station_dir.parent
             
-        dataset_root = Path(PATHS["data"]) / commission_dir.name / station_dir.name / "dataset"
-        artifacts_root = Path(PATHS["artifacts"]) / commission_dir.name / station_dir.name
+        dataset_root = Path(PATHS["data"]) / args.commessa / args.modello / "dataset"
+        artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
 
         # Override using OmegaConf to ensure mutability
         try:
@@ -144,21 +143,13 @@ def train(args: Namespace):
         source_onnx_path = weights_dir / "onnx" / "model.onnx"
 
         # --- Percorso Destinazione ---
-        config_file_path = Path(args.config)
-        station_dir = config_file_path.parent
-        commission_dir = station_dir.parent
-        
-        top_level_artifact_dir = Path(PATHS["artifacts"]) / commission_dir.name / station_dir.name
-        destination_dir = top_level_artifact_dir / "onnx_models"
-        destination_onnx_path = destination_dir / f"{station_dir.name}.onnx"
+        destination_dir = artifacts_root / "onnx_models"
+        destination_onnx_path = destination_dir / f"{args.modello}.onnx"
 
         if source_onnx_path.exists():
             logger.info(f"Found ONNX model at {source_onnx_path}")
-            
             destination_dir.mkdir(parents=True, exist_ok=True)
-            
             shutil.copy2(source_onnx_path, destination_onnx_path)
-            
             logger.info(f"Successfully copied ONNX model to {destination_onnx_path}")
         else:
             logger.warning(f"Could not find ONNX model at {source_onnx_path}. Skipping copy.")
