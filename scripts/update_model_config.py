@@ -51,11 +51,11 @@ def update_config_paths(commessa, modello, model_type):
             config['val'] = 'val'
 
         elif model_type == 'anomaly_detection':
-            if 'path' not in config or not isinstance(config.get('path'), dict):
-                config['path'] = {}
-            config['path']['train'] = 'train'
-            config['path']['test'] = 'test'
-            config['path']['abnormal'] = 'abnormal'
+            if 'dataset' not in config or not isinstance(config.get('dataset'), dict):
+                config['dataset'] = {}
+            config['dataset']['normal_dir'] = 'train'
+            config['dataset']['normal_test_dir'] = 'test'
+            config['dataset']['abnormal_dir'] = 'abnormal'
 
         with open(config_path, 'w') as f:
             yaml.dump(config, f, default_flow_style=False, sort_keys=False)
