@@ -35,8 +35,8 @@ PATHS = {
     "update_model_config": os.path.join(SCRIPTS_DIR, "update_model_config.py"),
 
     # Model-specific script paths
-    "anomaly_detection_train": os.path.join(SCRIPTS_DIR, "anomaly_detection", "tools", "train.py"),
-    "anomaly_detection_test": os.path.join(SCRIPTS_DIR, "anomaly_detection", "tools", "test.py"),
+    "anomaly_detection_train": os.path.join(SCRIPTS_DIR, "anomaly_detection", "train.py"),
+    "anomaly_detection_test": os.path.join(SCRIPTS_DIR, "anomaly_detection", "test.py"),
     "classification_train": os.path.join(SCRIPTS_DIR, "classification", "train.py"),
     "classification_test": os.path.join(SCRIPTS_DIR, "classification", "test.py"),
     "object_detection_train": os.path.join(SCRIPTS_DIR, "object_detection", "train.py"),
