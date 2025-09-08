@@ -1,19 +1,20 @@
 import shutil
 import random
 from pathlib import Path
+from config_paths import PATHS
 
 def perform_auto_split(config):
     if not config['auto_split']['enabled']:
-        return config['train_dir'], config['val_dir'], config.get('test_dir')
+        return PATHS["training_folder_name"], PATHS["validation_folder_name"], PATHS["testing_folder_name"]
 
     source_dir = Path(config['auto_split']['source_dir'])
     output_dir = Path(config['auto_split']['output_dir'])
     val_split = config['auto_split']['val_split']
     test_split = config['auto_split'].get('test_split', 0.0)  # default 0 se non specificato
 
-    train_dir = output_dir / "train"
-    val_dir = output_dir / "val"
-    test_dir = output_dir / "test"
+    train_dir = output_dir / PATHS["training_folder_name"]
+    val_dir = output_dir / PATHS["validation_folder_name"]
+    test_dir = output_dir / PATHS["testing_folder_name"]
 
     # Ricrea la struttura delle cartelle
     if output_dir.exists():

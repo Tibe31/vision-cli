@@ -194,7 +194,7 @@ def train(hyp, opt, device, callbacks):
     init_seeds(opt.seed + 1 + RANK, deterministic=True)
     with torch_distributed_zero_first(LOCAL_RANK):
         data_dict = data_dict or check_dataset(data)  # check if None
-    train_path, val_path = data_dict["train"], data_dict["val"]
+    train_path, val_path = PATHS["training_folder_name"], PATHS["validation_folder_name"]
     nc = 1 if single_cls else int(data_dict["nc"])  # number of classes
     names = {0: "item"} if single_cls and len(data_dict["names"]) != 1 else data_dict["names"]  # class names
     is_coco = isinstance(val_path, str) and val_path.endswith("coco/val2017.txt")  # COCO dataset
@@ -731,9 +731,9 @@ def main(opt, callbacks=Callbacks()):
         dataset_path = Path(PATHS["data"]) / opt.project_number / opt.station_number / "dataset"
         data_config = {
             'path': str(dataset_path.resolve()),
-            'train': config.get('train'),
-            'val': config.get('val'),
-            'test': config.get('test', None),
+            'train': PATHS["training_folder_name"],
+            'val': PATHS["validation_folder_name"],
+            'test': PATHS["testing_folder_name"],
             'nc': config.get('nc'),
             'names': config.get('names')
         }

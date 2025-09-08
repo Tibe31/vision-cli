@@ -82,18 +82,6 @@ if errorlevel 1 (
 )
 
 echo Ambiente Conda attivato.
-
-REM --- Configurazione dinamica dei percorsi nel file YAML ---
-echo.
-echo Aggiornamento dinamico dei percorsi nel file config.yaml...
-for /f "delims=" %%i in ('python "!config_script!" update_model_config') do set "configure_paths_script=%%i"
-python "!configure_paths_script!" %commessa% !modello! !model_type!
-if errorlevel 1 (
-    echo ERRORE: Impossibile configurare i percorsi nel file YAML.
-    pause
-    exit /b
-)
-
 pause
 echo.
 

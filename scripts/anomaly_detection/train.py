@@ -74,39 +74,22 @@ def train(args: Namespace):
         artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
 
         # Override using OmegaConf to ensure mutability
-        try:
-            from omegaconf import OmegaConf
-            OmegaConf.set_struct(config, False)
-        except Exception:
-            pass
-
+        from omegaconf import OmegaConf
+        OmegaConf.set_struct(config, False)
         if hasattr(config, "dataset"):
             config.dataset.path = str(dataset_root)
             # Force absolute subfolders so root is ignored downstream
-            try:
-                normal_key = getattr(config.dataset, "normal_dir", None)
-                abnormal_key = getattr(config.dataset, "abnormal_dir", None)
-                normal_test_key = getattr(config.dataset, "normal_test_dir", None)
-                if normal_key:
-                    config.dataset.normal_dir = str(dataset_root / str(normal_key))
-                if abnormal_key:
-                    config.dataset.abnormal_dir = str(dataset_root / str(abnormal_key))
-                if normal_test_key:
-                    config.dataset.normal_test_dir = str(dataset_root / str(normal_test_key))
-            except Exception:
-                pass
+            normal_key = PATHS["training_folder_name"]
+            abnormal_key = PATHS["abnormal_folder_name"]
+            normal_test_key = PATHS["testing_folder_name"]
+            config.dataset.normal_dir = str(dataset_root / str(normal_key))
+            config.dataset.abnormal_dir = str(dataset_root / str(abnormal_key))
+            config.dataset.normal_test_dir = str(dataset_root / str(normal_test_key))
         if hasattr(config, "project"):
             config.project.path = str(artifacts_root)
-        print(f"[PATH OVERRIDE] dataset.path = {config.dataset.path}")
-        if hasattr(config.dataset, "normal_dir"):
-            print(f"[PATH OVERRIDE] dataset.normal_dir = {config.dataset.normal_dir}")
-        if hasattr(config.dataset, "abnormal_dir"):
-            print(f"[PATH OVERRIDE] dataset.abnormal_dir = {config.dataset.abnormal_dir}")
-        if hasattr(config.dataset, "normal_test_dir"):
-            print(f"[PATH OVERRIDE] dataset.normal_test_dir = {config.dataset.normal_test_dir}")
-        print(f"[PATH OVERRIDE] project.path = {config.project.path}")
     except Exception:
         pass
+    
     print(f"[RIEPILOGO] Dimensione Immagine in Input: {config.dataset.image_size}")
     if config.project.get("seed") is not None:
         seed_everything(config.project.seed)
