@@ -47,7 +47,9 @@ set "test_script_path_win=!test_script_path:/=\!"
 
 set "test_images_path=!artifacts_root!/%commessa%/%modello%/test_folder"
 set "output_path=!artifacts_root!/%commessa%/%modello%/output"
+
 set "model_path=!artifacts_root!/%commessa%/%modello%/models"
+
 
 if not exist "!test_script_path_win!" (
     echo ERRORE: Script di test non trovato: !test_script_path_win!
@@ -88,26 +90,16 @@ if errorlevel 1 (
     exit /b
 )
 echo Ambiente Conda attivato.
+pause
 echo.
 echo Esecuzione dello script di testing...
 echo.
 
-if /I "%model_type%"=="anomaly_detection" (
-    for /f "delims=" %%d in ('python "!config_script!" data') do set "data_root=%%d"
-    set "config_path=!data_root!/%commessa%/%modello%/config.yaml"
-    if not exist "!config_path!" (
-        echo ERRORE: File di configurazione non trovato: !config_path!
-        pause
-        exit /b
-    )
-    echo Utilizzo config: !config_path!
-    python "!test_script_path!" --config "!config_path!"
-) else (
-    REM Assicura che Python possa importare i moduli in scripts/
-    for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
-    set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
-    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!"
-)
+REM Assicura che Python possa importare i moduli in scripts/
+for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
+set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
+python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!"
+
 
 if errorlevel 1 (
     echo.
