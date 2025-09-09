@@ -87,6 +87,7 @@ if "%choice%"=="4" (
     pushd "%~dp0..\.."
     python scripts\dvc_manager.py
     popd
+    call conda deactivate
     goto menu
 )
 
@@ -98,6 +99,7 @@ if "%choice%"=="5" (
         goto end
     )
     call labelimg
+    call conda deactivate
     goto menu
 )
 

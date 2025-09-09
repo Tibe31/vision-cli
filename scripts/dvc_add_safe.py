@@ -19,6 +19,7 @@ def safe_dvc_add(target_dir):
         except IOError as e:
             print(f"[ERRORE] Impossibile leggere .gitignore: {e}", file=sys.stderr)
             sys.exit(1)
+            return
 
     # 2. Run the dvc add command
     try:
@@ -28,6 +29,7 @@ def safe_dvc_add(target_dir):
         print(f"[ERRORE] Il comando 'dvc add' e' fallito.", file=sys.stderr)
         print(e.stderr, file=sys.stderr)
         sys.exit(1)
+        return
 
     # 3. Write back the original content and append the new entry if it's not there
     try:
@@ -42,6 +44,7 @@ def safe_dvc_add(target_dir):
     except IOError as e:
         print(f"[ERRORE] Impossibile scrivere su .gitignore: {e}", file=sys.stderr)
         sys.exit(1)
+        return
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
