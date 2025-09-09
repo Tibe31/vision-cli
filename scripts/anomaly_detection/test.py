@@ -66,9 +66,9 @@ def test(args: Namespace):
         if hasattr(config, "dataset"):
             # Force absolute dataset path and subdirs to avoid root mis-combination
             config.dataset.path = str(dataset_root)
-            normal_key = getattr(config.dataset, "normal_dir", None)
-            abnormal_key = getattr(config.dataset, "abnormal_dir", None)
-            normal_test_key = getattr(config.dataset, "normal_test_dir", None)
+            normal_key = getattr(config.dataset, PATHS["training_conf_key"], None)
+            abnormal_key = getattr(config.dataset, PATHS["abnormal_conf_key"], None)
+            normal_test_key = getattr(config.dataset, PATHS["testing_conf_key"], None)
             if normal_key:
                 config.dataset.normal_dir = str(dataset_root / str(normal_key))
             if abnormal_key:
