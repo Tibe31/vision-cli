@@ -78,10 +78,10 @@ def train(args: Namespace):
         OmegaConf.set_struct(config, False)
         if hasattr(config, "dataset"):
             config.dataset.path = str(dataset_root)
-            # Force absolute subfolders so root is ignored downstream
-            normal_key = PATHS["training_folder_name"]
-            abnormal_key = PATHS["abnormal_folder_name"]
-            normal_test_key = PATHS["testing_folder_name"]
+
+            normal_key = getattr(config.dataset, PATHS["training_conf_key"], None)
+            abnormal_key = getattr(config.dataset, PATHS["abnormal_conf_key"], None)
+            normal_test_key = getattr(config.dataset, PATHS["testing_conf_key"], None)
             config.dataset.normal_dir = str(dataset_root / str(normal_key))
             config.dataset.abnormal_dir = str(dataset_root / str(abnormal_key))
             config.dataset.normal_test_dir = str(dataset_root / str(normal_test_key))
@@ -89,7 +89,7 @@ def train(args: Namespace):
             config.project.path = str(artifacts_root)
     except Exception:
         pass
-    
+
     print(f"[RIEPILOGO] Dimensione Immagine in Input: {config.dataset.image_size}")
     if config.project.get("seed") is not None:
         seed_everything(config.project.seed)

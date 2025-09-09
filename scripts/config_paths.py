@@ -19,10 +19,10 @@ AI_DATA_ROOT = os.path.join(AI_PROJECTS_ROOT, "ai-data")
 
 PATHS = {
     # Folder names
-    "training_folder_name": "train",
-    "validation_folder_name": "val",
-    "testing_folder_name": "test",
-    "abnormal_folder_name": "abnormal",
+    "training_conf_key": "train_dir",
+    "validation_conf_key": "val_dir",
+    "testing_conf_key": "test_dir",
+    "abnormal_conf_key": "abnormal_dir",
 
     # Root paths
     "ai_projects_root": AI_PROJECTS_ROOT,

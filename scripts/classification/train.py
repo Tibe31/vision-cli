@@ -78,8 +78,8 @@ if config['auto_split']['enabled']:
     train_dir, val_dir, test_dir = perform_auto_split(config)
 else:
     print("Uso directory già divise nel dataset...")
-    train_dir = os.path.join(dataset_root, PATHS["training_folder_name"])  # Es: "train"
-    val_dir = os.path.join(dataset_root, PATHS["validation_folder_name"])  # Es: "val"
+    train_dir = os.path.join(dataset_root, config[PATHS["training_conf_key"]])  # Es: "train"
+    val_dir = os.path.join(dataset_root, config[PATHS["validation_conf_key"]])  # Es: "val"
     test_dir = None
 
 train_datagen = tf.keras.preprocessing.image.ImageDataGenerator(**train_augmentation_parameters)

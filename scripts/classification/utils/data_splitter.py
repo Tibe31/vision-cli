@@ -5,16 +5,16 @@ from config_paths import PATHS
 
 def perform_auto_split(config):
     if not config['auto_split']['enabled']:
-        return PATHS["training_folder_name"], PATHS["validation_folder_name"], PATHS["testing_folder_name"]
+        return config[PATHS["training_conf_key"]], config[PATHS["validation_conf_key"]], config[PATHS["testing_conf_key"]]
 
     source_dir = Path(config['auto_split']['source_dir'])
     output_dir = Path(config['auto_split']['output_dir'])
     val_split = config['auto_split']['val_split']
     test_split = config['auto_split'].get('test_split', 0.0)  # default 0 se non specificato
 
-    train_dir = output_dir / PATHS["training_folder_name"]
-    val_dir = output_dir / PATHS["validation_folder_name"]
-    test_dir = output_dir / PATHS["testing_folder_name"]
+    train_dir = output_dir / config[PATHS["training_conf_key"]]
+    val_dir = output_dir / config[PATHS["validation_conf_key"]]      
+    test_dir = output_dir / config[PATHS["testing_conf_key"]]
 
     # Ricrea la struttura delle cartelle
     if output_dir.exists():

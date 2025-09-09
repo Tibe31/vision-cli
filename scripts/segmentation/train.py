@@ -43,8 +43,8 @@ def main():
         split_dataset(config, dataset_root)
     else:
         print("Uso directory già divise nel dataset...")
-        train_dir = os.path.join(dataset_root, PATHS["training_folder_name"])  # Es: "train"
-        val_dir = os.path.join(dataset_root, PATHS["validation_folder_name"])  # Es: "val"
+        train_dir = os.path.join(dataset_root, config[PATHS["training_conf_key"]])  # Es: "train"
+        val_dir = os.path.join(dataset_root, config[PATHS["validation_conf_key"]])  # Es: "val"
         test_dir = None
     
     config['splits_dir'] = dataset_root
