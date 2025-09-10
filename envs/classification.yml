@@ -1,0 +1,15 @@
+name: classification
+channels:
+  - conda-forge
+  - defaults
+
+dependencies:
+  - python=3.9
+  - pip
+
+  - pip:
+    - pyyaml
+    - tensorflow==2.10.1
+    - matplotlib
+    - scipy
+    - numpy==1.26.4
