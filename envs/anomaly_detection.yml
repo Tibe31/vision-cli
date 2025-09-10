@@ -1,4 +1,4 @@
-name: anomalib
+name: anomaly_detection
 channels:
   - conda-forge
   - defaults
