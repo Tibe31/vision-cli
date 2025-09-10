@@ -1,0 +1,17 @@
+name: anomalib
+channels:
+  - conda-forge
+  - defaults
+
+dependencies:
+  - python=3.9
+  - numpy=1.26.4
+  - pip
+
+  - pip:
+      - albumentations
+      - imgaug
+      - anomalib
+      - onnx
+      - scikit-learn
+      - numpy==1.26.4
