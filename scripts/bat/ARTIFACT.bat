@@ -17,9 +17,10 @@ echo  2. Test
 echo  3. Crea Nuovo Progetto
 echo  4. Salva Modifiche Dati (DVC)
 echo  5. Etichetta Dati (Labeling)
+echo  6. setup ambienti virtuali
 echo ===============================================
 
-set /p choice="Digita il numero dell'opzione (1-5): "
+set /p choice="Digita il numero dell'opzione (1-6): "
 
 if "%choice%"=="1" (
     call "%~dp0run_training.bat"
@@ -100,6 +101,33 @@ if "%choice%"=="5" (
     )
     call labelimg
     call conda deactivate
+    goto menu
+)
+if "%choice%"=="6" (
+    cls
+    echo --- Setup Iniziale Ambienti Virtuali ---
+    echo.
+    echo Scegli l'ambiente da creare:
+    echo   1. classification
+    echo   2. object_detection
+    echo   3. segmentation
+    echo   4. anomaly_detection
+    set /p env_choice="Inserisci il numero (1-4): "
+
+    if "!env_choice!"=="1" (
+        call conda env create -f "%~dp0..\..\envs\classification.yml"
+    ) else if "!env_choice!"=="2" (
+        call conda env create -f "%~dp0..\..\envs\object_detection.yml"
+    ) else if "!env_choice!"=="3" (
+        call conda env create -f "%~dp0..\..\envs\segmentation.yml"
+    ) else if "!env_choice!"=="4" (
+        call conda env create -f "%~dp0..\..\envs\anomaly_detection.yml"
+    ) else (
+        echo Scelta non valida.
+    )
+    echo.
+    echo Premi un tasto per tornare al menu principale...
+    pause >nul
     goto menu
 )
 
