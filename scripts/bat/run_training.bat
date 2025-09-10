@@ -54,29 +54,28 @@ echo.
 echo  Commessa:         %commessa%
 echo  Modello:          !modello!
 echo  Tipo:             !model_type!
-echo  Ambiente Conda:   !model_env!
 echo  Script Training:  !train_script_path_win!
 echo.
 echo -----------------
 echo.
 
-echo Attivazione dell'ambiente Conda: '%model_env%'
+echo Attivazione dell'ambiente Conda: '%model_type%'
 
 REM Tentativo robusto di attivazione conda: usa CONDA_EXE se disponibile
 set "__conda_activated__=0"
 if defined CONDA_EXE (
     for %%A in ("%CONDA_EXE%") do set "__conda_bat__=%%~dpAconda.bat"
     if exist "%__conda_bat__%" (
-        call "%__conda_bat__%" activate %model_env%
+        call "%__conda_bat__%" activate %model_type%
         if not errorlevel 1 set "__conda_activated__=1"
     )
 )
 if "%__conda_activated__%"=="0" (
-    call conda activate %model_env%
+    call conda activate %model_type%
 )
 
 if errorlevel 1 (
-    echo ERRORE: Impossibile attivare l'ambiente Conda '%model_env%'.
+    echo ERRORE: Impossibile attivare l'ambiente Conda '%model_type%'.
     pause
     exit /b
 )
