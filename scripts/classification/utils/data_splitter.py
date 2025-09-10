@@ -2,13 +2,15 @@ import shutil
 import random
 from pathlib import Path
 from config_paths import PATHS
+import os
 
-def perform_auto_split(config):
+def perform_auto_split(config, args):
     if not config['auto_split']['enabled']:
         return config[PATHS["training_conf_key"]], config[PATHS["validation_conf_key"]], config[PATHS["testing_conf_key"]]
 
-    source_dir = Path(config['auto_split']['source_dir'])
-    output_dir = Path(config['auto_split']['output_dir'])
+    base_dir = os.path.join(PATHS["data"], args.project_number, args.station_number)
+    source_dir = base_dir / Path(config['auto_split']['source_dir'])
+    output_dir = base_dir / Path(config['auto_split']['output_dir'])
     val_split = config['auto_split']['val_split']
     test_split = config['auto_split'].get('test_split', 0.0)  # default 0 se non specificato
 

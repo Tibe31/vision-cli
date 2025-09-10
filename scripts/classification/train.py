@@ -75,7 +75,7 @@ dataset_root = os.path.join(PATHS["data"], args.project_number, args.station_num
 
 if config['auto_split']['enabled']:
     print("Eseguo auto split del dataset...")
-    train_dir, val_dir, test_dir = perform_auto_split(config)
+    train_dir, val_dir, test_dir = perform_auto_split(config, args)
 else:
     print("Uso directory già divise nel dataset...")
     train_dir = os.path.join(dataset_root, config[PATHS["training_conf_key"]])  # Es: "train"
