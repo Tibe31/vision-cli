@@ -1,3 +1,4 @@
+# conda env create -f classification.yml
 name: classification
 channels:
   - conda-forge

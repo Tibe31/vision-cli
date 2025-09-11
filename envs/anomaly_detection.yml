@@ -1,3 +1,4 @@
+# conda env create -f anomaly_detection.yml
 name: anomaly_detection
 channels:
   - conda-forge

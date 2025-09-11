@@ -1,3 +1,4 @@
+# conda env create -f object_detection.yml
 name: object_detection
 channels:
   - conda-forge
