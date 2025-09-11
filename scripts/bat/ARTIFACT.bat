@@ -1,6 +1,99 @@
 @echo off
 setlocal enabledelayedexpansion
 
+REM --- Sezione di controllo e installazione degli ambienti ---
+:check_envs
+cls
+echo ==========================================================
+
+
+echo  Verifica preliminare degli ambienti Conda richiesti...
+echo ==========================================================
+echo.
+
+set "envs_to_check=classification object_detection segmentation anomaly_detection"
+set "missing_envs="
+
+for %%e in (%envs_to_check%) do (
+    echo Verifico l'ambiente: %%e
+    conda env list | findstr /B /C:"%%e " >nul
+    if errorlevel 1 (
+        echo  -> Ambiente '%%e' non trovato.
+        set "missing_envs=!missing_envs! %%e"
+    ) else (
+        echo  -> Ambiente '%%e' trovato.
+    )
+)
+
+if defined missing_envs (
+    echo.
+    echo.
+    echo =====================================================================
+    echo  ATTENZIONE: Alcuni ambienti Conda necessari non sono installati.
+    echo  Ambienti mancanti:!missing_envs!
+    echo =====================================================================
+    echo.
+    echo Si procedera' ora con l'installazione guidata.
+    echo L'operazione potrebbe richiedere diversi minuti.
+    echo.
+    pause
+    goto install_missing_envs
+) else (
+    echo.
+    echo Tutti gli ambienti necessari sono presenti.
+    echo Avvio dell'applicazione...
+    timeout /t 2 /nobreak >nul
+    goto menu
+)
+
+
+:install_missing_envs
+cls
+echo ==========================================================
+
+
+echo  Installazione Ambienti Conda Mancanti
+echo ==========================================================
+echo.
+
+for %%e in (!missing_envs!) do (
+    if "%%e"=="classification" (
+        echo.
+        echo --- Installazione dell'ambiente 'classification' ---
+        call conda env create -f "%~dp0..\..\envs\classification.yml"
+    )
+    if "%%e"=="object_detection" (
+        echo.
+        echo --- Installazione dell'ambiente 'object_detection' ---
+        call conda env create -f "%~dp0..\..\envs\object_detection.yml"
+    )
+    if "%%e"=="segmentation" (
+        echo.
+        echo --- Installazione dell'ambiente 'segmentation' ---
+        call conda env create -f "%~dp0..\..\envs\segmentation.yml"
+    )
+    if "%%e"=="anomaly_detection" (
+        echo.
+        echo --- Installazione dell'ambiente 'anomaly_detection' ---
+        call conda env create -f "%~dp0..\..\envs\anomaly_detection.yml"
+    )
+)
+
+echo.
+
+echo ==========================================================
+
+
+echo  Installazione completata.
+echo ==========================================================
+echo.
+
+echo Premi un tasto per continuare e avviare il menu principale...
+pause >nul
+goto menu
+
+REM --- Fine sezione di controllo ---
+
 :menu
 cls
 python -c "import pyfiglet; print(pyfiglet.figlet_format('ARTIFACT').rstrip())"
@@ -17,10 +110,9 @@ echo  2. Test
 echo  3. Crea Nuovo Progetto
 echo  4. Salva Modifiche Dati (DVC)
 echo  5. Etichetta Dati (Labeling)
-echo  6. setup ambienti virtuali
 echo ===============================================
 
-set /p choice="Digita il numero dell'opzione (1-6): "
+set /p choice="Digita il numero dell'opzione (1-5): "
 
 if "%choice%"=="1" (
     call "%~dp0run_training.bat"
@@ -37,10 +129,10 @@ if "%choice%"=="3" (
     set /p modello="Nome del nuovo modello: "
     echo.
     echo Scegli il tipo di algoritmo:
-    echo   1. classification
-    echo   2. object_detection
-    echo   3. segmentation
-    echo   4. anomaly_detection
+    echo   1. Classification
+    echo   2. Object_detection
+    echo   3. Segmentation
+    echo   4. Anomaly_detection
     set /p algo_choice="Inserisci il numero (1-4): "
 
     if "!algo_choice!"=="1" set model_type=classification
@@ -85,7 +177,7 @@ if "%choice%"=="4" (
         echo ERRORE: Impossibile attivare l'ambiente Conda 'dvc'.
         goto end
     )
-    pushd "%~dp0..\.."
+    pushd "%~dp0..\..\"
     python scripts\dvc_manager.py
     popd
     call conda deactivate
@@ -101,33 +193,6 @@ if "%choice%"=="5" (
     )
     call labelimg
     call conda deactivate
-    goto menu
-)
-if "%choice%"=="6" (
-    cls
-    echo --- Setup Iniziale Ambienti Virtuali ---
-    echo.
-    echo Scegli l'ambiente da creare:
-    echo   1. classification
-    echo   2. object_detection
-    echo   3. segmentation
-    echo   4. anomaly_detection
-    set /p env_choice="Inserisci il numero (1-4): "
-
-    if "!env_choice!"=="1" (
-        call conda env create -f "%~dp0..\..\envs\classification.yml"
-    ) else if "!env_choice!"=="2" (
-        call conda env create -f "%~dp0..\..\envs\object_detection.yml"
-    ) else if "!env_choice!"=="3" (
-        call conda env create -f "%~dp0..\..\envs\segmentation.yml"
-    ) else if "!env_choice!"=="4" (
-        call conda env create -f "%~dp0..\..\envs\anomaly_detection.yml"
-    ) else (
-        echo Scelta non valida.
-    )
-    echo.
-    echo Premi un tasto per tornare al menu principale...
-    pause >nul
     goto menu
 )
 
