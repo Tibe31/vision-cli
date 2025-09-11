@@ -1,0 +1,24 @@
+name: object_detection
+channels:
+  - conda-forge
+  - defaults
+
+dependencies:
+  - python=3.9
+  - pip
+
+  - pip:
+    - ultralytics
+    - tqdm
+    - numpy<2
+    - pandas
+    - seaborn
+    - matplotlib
+    - opencv-python
+    - pillow
+    - PyYAML
+    - requests
+    - scipy
+    - psutil
+    - py-cpuinfo
+    - ultralytics-thop
