@@ -18,10 +18,7 @@ for %%e in (%envs_to_check%) do (
     echo Verifico l'ambiente: %%e
     conda env list | findstr /B /C:"%%e " >nul
     if errorlevel 1 (
-        echo  -> Ambiente '%%e' non trovato.
         set "missing_envs=!missing_envs! %%e"
-    ) else (
-        echo  -> Ambiente '%%e' trovato.
     )
 )
 

@@ -12,7 +12,6 @@ if not defined commessa (
     pause
     exit /b
 )
-
 echo.
 
 REM --- Chiamata allo script Python per la selezione interattiva del modello ---
