@@ -1,106 +1,103 @@
-# Piattaforma di Intelligenza Artificiale
+# ARTIFACT – Imago Deep Learning Platform
 
-Questo repository funge da monorepo per la gestione centralizzata di progetti di Machine Learning. È progettato per garantire riproducibilità, manutenibilità e scalabilità, separando nettamente il codice sorgente dalla gestione dei dati e degli artefatti di training.
+**ARTIFACT** è una piattaforma modulare per la gestione di progetti di Machine Learning, sviluppata per garantire **riproducibilità**, **scalabilità** e **semplicità d’uso**.  
 
-## Filosofia di Progettazione
+Il sistema fornisce un’interfaccia unica (script `.bat` su Windows, estendibile a script Python per cross-platform) che consente di gestire l’intero ciclo di vita di un progetto ML:  
+- Creazione del progetto  
+- Preparazione ed etichettatura dei dati  
+- Versionamento con DVC  
+- Training, test ed esportazione dei modelli  
 
-La piattaforma si basa su due directory principali:
+---
 
-1.  `ai-engine`: Contiene tutto il codice riutilizzabile, gli script di training, i test e le utility. Questa è la "mente" della piattaforma.
-2.  `ai-data`: Contiene i dataset, gli artefatti dei modelli (pesi, log, metriche) e le configurazioni delle pipeline. Questa è la "memoria" della piattaforma, gestita tramite **DVC (Data Version Control)** per tracciare file di grandi dimensioni senza appesantire il repository Git.
+## Filosofia
 
-Questa separazione permette di lavorare sul codice (`ai-engine`) in modo indipendente dai dati specifici di un progetto (`ai-data`), favorendo la modularità e il riutilizzo.
+- Separazione tra **codice** (`ai-engine`) e **dati/artefatti** (`ai-data`)  
+- Automazione delle operazioni più comuni tramite interfaccia testuale  
+- Tracciabilità completa dei dataset e dei modelli tramite **DVC**  
+- Supporto a più task di computer vision (classification, object detection, segmentation, anomaly detection)  
+
+---
+
+## Algoritmi Supportati
+
+La piattaforma permette di addestrare **4 tipologie di algoritmi di visione artificiale**:
+
+1. **Classification** – riconoscimento e categorizzazione di immagini.  
+2. **Object Detection** – individuazione e localizzazione di oggetti tramite bounding box.  
+3. **Segmentation** – segmentazione semantica/pixel-wise delle immagini.  
+4. **Anomaly Detection** – rilevamento di anomalie o difetti visivi.  
 
 ---
 
 ## Struttura della Piattaforma
 
-```
 C:/AI_projects/
 ├── ai-data/
-│   ├── .dvc/         # Metadati e cache di DVC
-│   ├── artifacts/    # Artefatti di training (modelli, log, output)
-│   ├── data/         # Dataset (immagini, csv, etc.), tracciati con DVC
-│   └── templates/    # Template di configurazione per nuovi progetti
+│ ├── .dvc/ # Metadati e cache DVC
+│ ├── artifacts/ # Artefatti (modelli, log, output dei training)
+│ ├── data/ # Dataset grezzi e processati, tracciati con DVC
+│ └── templates/ # Template di configurazione per nuovi progetti
 │
 └── ai-engine/
-    ├── scripts/      # Script di utility per la gestione del progetto
-    └── anomaly_detection/
-    └── classification/
-    └── object_detection/
-    └── segmentation/ # Codice specifico per ogni task di ML (train, test, export)
-```
+├── scripts/ # Script di utility (creazione progetto, gestione DVC, config paths)
+├── anomaly_detection/
+├── classification/
+├── object_detection/
+└── segmentation/ # Codice di training, test ed export per i diversi task
 
-### `ai-engine`
 
-Il cuore logico della piattaforma.
-- **`scripts/`**: Collezione di script Python per automatizzare le operazioni comuni:
-    - `create_project.py`: Inizializza la struttura di un nuovo progetto in `ai-data`.
-    - `dvc_manager.py`: Utility per interagire con DVC.
-    - `config_paths.py`: Gestisce i percorsi e le configurazioni globali.
-- **`{task}_detection/`**: Directory specifiche per ogni tipologia di task di Machine Learning (es. `object_detection`). Ognuna contiene la logica per:
-    - `train.py`: Avviare il training del modello.
-    - `test.py`: Valutare le performance del modello.
-    - `export.py`: Esportare il modello in un formato per l'inferenza (es. ONNX).
+### Funzionalità disponibili:
+1. **Train**  
+   Avvia il training del modello per il progetto corrente.  
+   
+2. **Test**  
+   Esegue la validazione e genera le metriche di valutazione.  
 
-### `ai-data`
+3. **Crea Nuovo Progetto**  
+   - Chiede i parametri principali: commessa, nome modello, tipo di task (classification, object detection, segmentation, anomaly detection).  
+   - Inizializza la struttura cartelle in `ai-data`.  
+   - Registra automaticamente il progetto in **DVC**.  
 
-Il repository per tutto ciò che non è codice sorgente.
-- **`data/`**: Contiene i dataset grezzi e processati. Ogni sottodirectory corrisponde a un progetto ed è tracciata da un file `.dvc` corrispondente, che funge da puntatore ai dati reali archiviati in una risorsa remota (es. S3, GCS, etc.).
-- **`artifacts/`**: Qui vengono salvati tutti gli output generati durante il training (pesi del modello, file di log, grafici delle metriche, esempi di predizioni). La struttura rispecchia quella dei progetti in `data/`.
-- **`templates/`**: Contiene i file di configurazione di base (`ml_pipeline.yaml`, `config.yaml`) per i diversi tipi di task, usati da `create_project.py` per inizializzare un nuovo progetto con una struttura standard.
+4. **Salva Modifiche Dati (DVC)**  
+   - Attiva l’ambiente DVC.  
+   - Permette di aggiungere nuovi dati, versionarli e pusharli seguendo i messaggi riportati.
 
----
-
-## Flusso di Lavoro Tipico
-
-### 1. Creazione di un Nuovo Progetto
-
-Per creare un nuovo progetto, utilizzare lo script `create_project.py`.
-
-```bash
-python ai-engine/scripts/create_project.py --project-name "1984" --station-name "st1_example" --task-type "object_detection"
-```
-
-Questo comando creerà la struttura di directory necessaria in `ai-data/data/1984/st1_example` e `ai-data/artifacts/1984/st1_example`, e copierà i template di configurazione appropriati.
-
-### 2. Aggiunta e Versionamento dei Dati
-
-1.  Aggiungere i file del dataset nella directory del progetto appena creata (es. `ai-data/data/1984/st1_example/images`).
-2.  Usare DVC per tracciare i dati. È consigliabile usare lo script wrapper `dvc_add_safe.py` per garantire consistenza.
-
-```bash
-# Esempio di utilizzo di DVC
-cd ai-data
-dvc add data/1984/st1_example
-git add data/1984/st1_example.dvc
-git commit -m "Add dataset for project 1984/st1_example"
-dvc push
-```
-
-### 3. Configurazione della Pipeline
-
-Modificare il file `ml_pipeline.yaml` all'interno della directory del progetto (es. `ai-data/data/1984/st1_example/ml_pipeline.yaml`) per specificare iperparametri, percorsi dei dati, e altre impostazioni di training.
-
-### 4. Training del Modello
-
-Avviare il training eseguendo lo script `train.py` corrispondente al task del progetto, passando il percorso alla configurazione della pipeline.
-
-```bash
-python ai-engine/object_detection/train.py --config "C:/AI_projects/ai-data/data/1984/st1_example/ml_pipeline.yaml"
-```
-
-Gli artefatti verranno salvati automaticamente nella directory `artifacts` corrispondente.
-
-### 5. Valutazione ed Esportazione
-
-Similmente al training, usare gli script `test.py` ed `export.py` per valutare il modello e convertirlo per l'inferenza.
+5. **Etichetta Dati (Labeling)**  
+   - Permette la scelta tra labeling per object detection e segmentation. 
+   - Una volta effettuata la scelta apre i tools creati per permettere lo specifico labeling selezionato.
 
 ---
 
-## Note
+## Flusso di Lavoro
 
-- **Consistenza dei percorsi**: La piattaforma si affida a una struttura di percorsi coerente. Lo script `config_paths.py` è il punto di riferimento per la risoluzione dei percorsi radice (`ai-engine`, `ai-data`).
-- **Ambienti Virtuali**: È imperativo utilizzare un ambiente virtuale Python (`venv`, `conda`) per gestire le dipendenze di `ai-engine`. Le dipendenze possono variare tra i diversi task (es. `object_detection` vs `segmentation`).
-- **Specificità di Windows**: La presenza di file `.bat` indica un'integrazione con script di shell Windows. Per un'operatività cross-platform, considerare la migrazione a script Python o a un task runner come `make`.
-- **Submodule Git**: Il codice in `ai-engine/object_detection` sembra una versione modificata di un framework esistente (es. YOLOv5). Valutare l'uso di `git submodule` per gestire questa dipendenza in modo più pulito.
+1. **Creazione nuovo progetto**  
+   Dal menu → opzione 3 → si genera la struttura di cartelle per dataset e artefatti.  
+
+2. **Preparazione dati**  
+   - Copiare dataset nella cartella creata in `ai-data/data/`.  
+   - Etichettare con opzione 5 (Labeling).  
+
+3. **Versionamento dati**  
+   Usare l’opzione 4 per salvare dataset e artefatti su DVC e sincronizzarli con Git.  
+
+4. **Configurazione pipeline**  
+   Ogni progetto ha un file `ml_pipeline.yaml` per iperparametri, dataset path, configurazioni di training.  
+
+5. **Training e test**  
+   Dal menu, usare le opzioni 1 (Train) e 2 (Test).  
+
+---
+
+## Gestione degli Ambienti
+
+La piattaforma utilizza **ambienti Conda dedicati** per isolare le dipendenze in base al tipo di operazione da eseguire.  
+
+Gli ambienti vengono attivati **automaticamente** dagli script `.bat`:  
+- **dvc** → usato per tutte le operazioni di versionamento dei dati.  
+- **labelimg** → usato per l’etichettatura delle immagini.  
+- **altri ambienti** possono essere definiti per task di training (es. PyTorch, TensorFlow).  
+
+L’utente non deve attivare o disattivare manualmente gli ambienti: il sistema si occupa di tutto.  
+
+---
