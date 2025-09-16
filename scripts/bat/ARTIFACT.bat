@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 
 @echo off
-color 09
+color 0A
 
 REM --- Sezione di controllo e installazione degli ambienti ---
 :check_envs
@@ -10,7 +10,7 @@ cls
 echo ==========================================================
 
 
-echo  Verifica preliminare degli ambienti Conda richiesti...
+echo  Verifica preliminare degli ambienti virtuali Anaconda richiesti...
 echo ==========================================================
 echo.
 
