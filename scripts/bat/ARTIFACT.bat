@@ -11,7 +11,7 @@ echo  Verifica preliminare degli ambienti Conda richiesti...
 echo ==========================================================
 echo.
 
-set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter"
+set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter labelimg"
 set "missing_envs="
 
 for %%e in (%envs_to_check%) do (
