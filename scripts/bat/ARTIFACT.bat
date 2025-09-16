@@ -11,7 +11,7 @@ echo  Verifica preliminare degli ambienti Conda richiesti...
 echo ==========================================================
 echo.
 
-set "envs_to_check=classification object_detection segmentation anomaly_detection"
+set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter"
 set "missing_envs="
 
 for %%e in (%envs_to_check%) do (
@@ -74,6 +74,11 @@ for %%e in (!missing_envs!) do (
         echo --- Installazione dell'ambiente 'anomaly_detection' ---
         call conda env create -f "%~dp0..\..\envs\anomaly_detection.yml"
     )
+    if "%%e"=="mask_painter" (
+        echo.
+        echo --- Installazione dell'ambiente 'mask_painter' ---
+        call conda env create -f "%~dp0..\..\envs\tools\mask_painter.yml"
+    )
 )
 
 echo.
@@ -106,7 +111,7 @@ echo  1. Train
 echo  2. Test
 echo  3. Crea Nuovo Progetto
 echo  4. Salva Modifiche Dati (DVC)
-echo  5. Etichetta Dati (Labeling)
+echo  5. Labeling dei dati
 echo ===============================================
 
 set /p choice="Digita il numero dell'opzione (1-5): "
@@ -182,10 +187,29 @@ if "%choice%"=="4" (
 )
 
 if "%choice%"=="5" (
+    goto labeling_menu
+)
+
+echo Scelta non valida. Riprova.
+pause
+goto menu
+
+:labeling_menu
+cls
+echo ===============================================
+echo  Scegli il tipo di labeling:
+echo ===============================================
+echo.
+echo  1. Object Detection (labelImg)
+echo  2. Segmentation (Mask Painter)
+echo.
+set /p labeling_choice="Digita il numero dell'opzione (1-2): "
+
+if "!labeling_choice!"=="1" (
     echo Attivazione dell'ambiente Conda: 'labelimg'
     call conda activate labelimg
     if errorlevel 1 (
-        echo ERRORE: Impossibile attivare l'ambiente Conda 'labelimg'.
+        echo ERRORE: Impossibile attivare l ambiente Conda 'labelimg'.
         goto end
     )
     call labelimg
@@ -193,9 +217,25 @@ if "%choice%"=="5" (
     goto menu
 )
 
+if "!labeling_choice!"=="2" (
+    echo Attivazione dell ambiente Conda: 'mask_painter'
+    call conda activate mask_painter
+    if errorlevel 1 (
+        echo ERRORE: Impossibile attivare l ambiente Conda 'mask_painter'.
+        echo Verificare che l ambiente sia installato correttamente.
+        pause
+        goto menu
+    )
+    pushd "%~dp0..\tools\mask-painter"
+    python main.py
+    popd
+    call conda deactivate
+    goto menu
+)
+
 echo Scelta non valida. Riprova.
 pause
-goto menu
+goto labeling_menu
 
 :end
 echo.
