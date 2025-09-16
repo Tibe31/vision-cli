@@ -1,6 +1,9 @@
 @echo off
 setlocal enabledelayedexpansion
 
+@echo off
+color 09
+
 REM --- Sezione di controllo e installazione degli ambienti ---
 :check_envs
 cls
