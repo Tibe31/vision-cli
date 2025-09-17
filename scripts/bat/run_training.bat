@@ -47,6 +47,7 @@ if not exist "!train_script_path_win!" (
     echo ATTENZIONE: Script di training non trovato per il tipo !model_type! (!train_script_path_win!)
 )
 
+echo.
 echo --- RIEPILOGO ---
 echo.
 

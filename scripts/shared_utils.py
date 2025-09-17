@@ -36,20 +36,24 @@ def select_model_interactively(model_dir: str, file_extension: str = None) -> st
         selected_model_path = model_files[0]
         print(f"Found single model, using: {os.path.basename(selected_model_path)}")
     else:
-        print("Multiple models found. Please choose which one to use:")
+        separator = "=" * 47
+        print(separator)
+        print("Modelli disponibili. Scegli quale usare:")
+        print(separator)
         for i, f_path in enumerate(model_files):
             print(f"  [{i+1}] {os.path.basename(f_path)}")
+        print(separator)
         
         while True:
             try:
-                choice = int(input(f"Enter model number (1-{len(model_files)}): "))
+                choice = int(input(f"Inserisci il numero del modello (1-{len(model_files)}): "))
                 if 1 <= choice <= len(model_files):
                     selected_model_path = model_files[choice - 1]
                     break
                 else:
-                    print(f"Invalid number. Please enter a number between 1 and {len(model_files)}.")
+                    print(f"Numero non valido. Inserisci un numero tra 1 e {len(model_files)}.")
             except ValueError:
-                print("Invalid input. Please enter a number.")
+                print("Input non valido. Inserisci un numero.")
     
     print(f"Loading model from: {selected_model_path}")
     return selected_model_path

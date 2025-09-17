@@ -12,7 +12,6 @@ if not defined commessa (
     pause
     exit /b
 )
-echo.
 
 REM --- Chiamata allo script Python per la selezione interattiva del modello ---
 for /f "delims=" %%i in ('python "!config_script!" parse_yaml') do set "parser_script=%%i"
@@ -55,6 +54,7 @@ if not exist "!test_script_path_win!" (
     pause
     exit /b
 )
+echo.
 
 echo --- RIEPILOGO ---
 echo.
@@ -97,6 +97,7 @@ REM Assicura che Python possa importare i moduli in scripts/
 for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
 python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!"
+echo.
 
 
 if errorlevel 1 (

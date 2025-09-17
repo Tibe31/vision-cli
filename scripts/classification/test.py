@@ -91,6 +91,7 @@ print(f"[INFO] Project: {commessa} / {modello}")
 try:
     config = Config(path=config_path)
     print(f"[INFO] Loaded configuration from: {config_path}")
+    print()
 except FileNotFoundError:
     print(f"[ERROR] Configuration file not found at: {config_path}")
     exit()
@@ -120,6 +121,7 @@ if not DATA_PATH:
     exit()
 
 # ✅ Carica modello con oggetti custom
+print()
 print(f"[INFO] Loading model: {model_path}...")
 model = load_model(model_path, compile=False)
 model.compile(

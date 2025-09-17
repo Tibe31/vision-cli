@@ -35,11 +35,15 @@ def select_model_from_yaml(commessa):
             selected_model = models[0]
             print(f"Trovato un singolo modello, selezionato automaticamente: {selected_model.get('model', 'N/A')}", file=sys.stderr)
         else:
+            separator = "=" * 47
+            print(separator, file=sys.stderr)
             print("Modelli disponibili. Scegli quale testare:", file=sys.stderr)
+            print(separator, file=sys.stderr)
             for i, model_config in enumerate(models):
                 model_name = model_config.get('model', 'N/A')
                 model_type = model_config.get('type', 'N/A')
                 print(f"  [{i+1}] {model_name} - [{model_type}]", file=sys.stderr)
+            print(separator, file=sys.stderr)
             
             while True:
                 try:
