@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 
 @echo off
-color 0A
+color 07
 
 REM --- Sezione di controllo e installazione degli ambienti ---
 :check_envs
@@ -115,9 +115,10 @@ echo  2. Test
 echo  3. Crea Nuovo Progetto
 echo  4. Salva Modifiche Dati (DVC)
 echo  5. Labeling dei dati
+echo  6. Esporta Modello in ONNX
 echo ===============================================
 
-set /p choice="Digita il numero dell'opzione (1-5): "
+set /p choice="Digita il numero dell'opzione (1-6): "
 
 if "%choice%"=="1" (
     call "%~dp0run_training.bat"
@@ -191,6 +192,11 @@ if "%choice%"=="4" (
 
 if "%choice%"=="5" (
     goto labeling_menu
+)
+
+if "%choice%"=="6" (
+    call "%~dp0run_exporting.bat"
+    goto menu
 )
 
 echo Scelta non valida. Riprova.

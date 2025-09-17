@@ -1,0 +1,229 @@
+import argparse
+import os
+import sys
+from pathlib import Path
+import yaml
+import subprocess
+import glob
+
+# Assicura che la directory degli script sia nel sys.path per importare config_paths
+scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '.'))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
+
+from config_paths import PATHS
+
+def eprint(*args, **kwargs):
+    """Stampa messaggi di interazione con l'utente su stderr."""
+    print(*args, file=sys.stderr, **kwargs)
+    sys.stderr.flush()
+
+def get_model_type_from_config(commessa, modello_name):
+    """Legge ml_pipeline.yaml, trova il modello per nome e restituisce il suo tipo."""
+    config_path = Path(PATHS["data"]) / commessa / "ml_pipeline.yaml"
+    if not config_path.exists():
+        raise FileNotFoundError(f"File ml_pipeline.yaml non trovato per la commessa {commessa} in {config_path}")
+    with open(config_path, 'r') as f:
+        full_config = yaml.safe_load(f)
+    models_list = full_config.get('models', [])
+    for model_entry in models_list:
+        if model_entry.get('model') == modello_name:
+            return model_entry.get('type')
+    raise ValueError(f"Nessuna configurazione trovata per il modello '{modello_name}' in {config_path}")
+
+def select_item_from_list(items, item_type="elemento"):
+    """Mostra una lista di item su stderr e chiede all'utente di sceglierne uno."""
+    if not items:
+        return None
+    separator = "=" * 47
+    eprint(f"\n{separator}")
+    eprint(f"Scegli un {item_type} da esportare:")
+    eprint(f"{separator}")
+    for i, item in enumerate(items):
+        name = Path(item).name
+        eprint(f"  {i + 1}. {name}")
+    eprint(f"{separator}")
+    while True:
+        try:
+            eprint(f"Inserisci il numero (1-{len(items)}) o premi Invio per annullare: ", end='')
+            choice_str = input()
+            print()
+            if not choice_str:
+                return None
+            choice = int(choice_str)
+            if 1 <= choice <= len(items):
+                return items[choice - 1]
+            else:
+                eprint("Scelta non valida. Riprova.")
+        except ValueError:
+            eprint("Input non valido. Inserisci un numero.")
+        except (KeyboardInterrupt, EOFError):
+            eprint("\nSelezione annullata.")
+            return None
+
+# --- Funzioni di conversione --- #
+
+def convert_object_detection(commessa, modello, pt_file_path):
+    eprint(f"Conversione del modello: {Path(pt_file_path).name}")
+    imgsz = 640
+    try:
+        eprint(f"Inserisci la dimensione dell'immagine (es. 640) usata per il training [default: {imgsz}]: ", end='')
+        imgsz_input = input()
+        if imgsz_input:
+            imgsz = int(imgsz_input)
+    except ValueError:
+        eprint(f"Input non valido, uso il default {imgsz}")
+    onnx_artifact_dir = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
+    onnx_artifact_dir.mkdir(parents=True, exist_ok=True)
+    model_name = Path(pt_file_path).stem
+    final_onnx_path = onnx_artifact_dir / f"{model_name}.onnx"
+    export_script_path = Path(PATHS["scripts"]) / "object_detection" / "export.py"
+    command = [sys.executable, str(export_script_path), '--weights', str(pt_file_path), '--include', 'onnx', '--opset', '12', '--imgsz', str(imgsz)]
+    try:
+        eprint(f"Eseguo comando: {' '.join(command)}")
+        subprocess.run(command, check=True, capture_output=True, text=True, cwd=Path(pt_file_path).parent)
+        generated_onnx_file = Path(pt_file_path).with_suffix('.onnx')
+        if generated_onnx_file.exists():
+            os.rename(generated_onnx_file, final_onnx_path)
+            eprint(f"\nConversione ONNX completata. Modello salvato in: {final_onnx_path}")
+        else:
+            raise FileNotFoundError(f"File ONNX non trovato in {generated_onnx_file} dopo la conversione.")
+    except (FileNotFoundError, subprocess.CalledProcessError) as e:
+        eprint("--- ERRORE durante la conversione ONNX ---")
+        if isinstance(e, subprocess.CalledProcessError):
+            eprint(f"Return code: {e.returncode}\n--- STDOUT ---\n{e.stdout}\n--- STDERR ---\n{e.stderr}")
+        else:
+            eprint(f"Errore: {e}")
+        sys.exit(1)
+
+def convert_classification(commessa, modello, model_dir_path):
+    eprint(f"Conversione del modello: {Path(model_dir_path).name}")
+    onnx_dir = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
+    onnx_dir.mkdir(parents=True, exist_ok=True)
+    model_name = Path(model_dir_path).name
+    output_onnx_path = onnx_dir / f"{model_name}.onnx"
+    
+    try:
+        # Logica per trovare l'eseguibile python dell'ambiente onnx_converter, come in train.py
+        conda_prefix = os.environ.get("CONDA_PREFIX")
+        if not conda_prefix:
+            raise FileNotFoundError("Variabile d'ambiente CONDA_PREFIX non trovata. Esegui questo script da un ambiente Conda.")
+
+        target_python_exe = os.path.join(os.path.dirname(conda_prefix), "onnx_converter", "python.exe")
+        if not os.path.exists(target_python_exe):
+            conda_base_prefix = os.path.join(os.path.dirname(os.path.dirname(conda_prefix)))
+            target_python_exe = os.path.join(conda_base_prefix, "envs", "onnx_converter", "python.exe")
+            if not os.path.exists(target_python_exe):
+                 raise FileNotFoundError(f"Impossibile trovare python.exe per l'ambiente 'onnx_converter'. Cercato in {target_python_exe}")
+
+        command = [target_python_exe, "-m", "tf2onnx.convert", "--saved-model", str(model_dir_path), "--output", str(output_onnx_path)]
+        
+        eprint(f"Eseguo comando: {' '.join(command)}")
+        subprocess.run(command, capture_output=True, text=True, check=True, shell=False)
+        eprint(f"\nConversione ONNX completata. Modello salvato in: {output_onnx_path}")
+
+    except (FileNotFoundError, subprocess.CalledProcessError) as e:
+        eprint("--- ERRORE durante la conversione ONNX ---")
+        if isinstance(e, subprocess.CalledProcessError):
+            eprint(f"Return code: {e.returncode}\n--- STDOUT ---\n{e.stdout}\n--- STDERR ---\n{e.stderr}")
+        else:
+            eprint(f"Errore: {e}")
+        sys.exit(1)
+
+def convert_segmentation(commessa, modello, ckpt_file_path):
+    eprint(f"Conversione del checkpoint: {Path(ckpt_file_path).name}")
+    original_config_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
+    with open(original_config_path, 'r') as f:
+        config = yaml.safe_load(f)
+    temp_config_path = None
+    try:
+        temp_config_file = Path(f"temp_config_export_{os.getpid()}.yaml")
+        with open(temp_config_file, 'w') as tmp_f:
+            config['inference'] = {'model_path': os.path.relpath(ckpt_file_path, PATHS["ai_projects_root"])}
+            yaml.dump(config, tmp_f)
+            temp_config_path = tmp_f.name
+        convert_script_path = PATHS["segmentation_export"]
+        final_output_dir = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
+        final_output_dir.mkdir(parents=True, exist_ok=True)
+        command = [sys.executable, convert_script_path, "--config", temp_config_path, "--output_dir", str(final_output_dir)]
+        eprint(f"Eseguo comando: {' '.join(command)}")
+        result = subprocess.run(command, check=True, capture_output=True, text=True)
+        eprint(f"Conversione ONNX completata. Output dello script:\n{result.stdout}")
+    except (FileNotFoundError, subprocess.CalledProcessError) as e:
+        eprint("--- ERRORE durante la conversione ONNX ---")
+        if isinstance(e, subprocess.CalledProcessError):
+            eprint(f"Return code: {e.returncode}\n--- STDOUT ---\n{e.stdout}\n--- STDERR ---\n{e.stderr}")
+        else:
+            eprint(f"Errore: {e}")
+        sys.exit(1)
+    finally:
+        if temp_config_path and os.path.exists(temp_config_path):
+            os.remove(temp_config_path)
+
+def main():
+    parser = argparse.ArgumentParser(description="Esporta un modello addestrato in formato ONNX.")
+    parser.add_argument("commessa", help="Numero della commessa (es. 1230)")
+    parser.add_argument("modello", nargs='?', help="Nome del modello (opzionale)")
+    parser.add_argument("--stage", choices=['select_modello', 'select_and_export'], required=True)
+    args = parser.parse_args()
+
+    try:
+        if args.stage == 'select_modello':
+            artifacts_commessa_path = Path(PATHS["artifacts"]) / args.commessa
+            if not artifacts_commessa_path.exists():
+                eprint(f"ERRORE: La cartella artifacts per la commessa '{args.commessa}' non esiste.")
+                sys.exit(1)
+            modelli_in_artifacts = sorted([d.name for d in artifacts_commessa_path.iterdir() if d.is_dir()])
+            if not modelli_in_artifacts:
+                eprint(f"ERRORE: Nessun modello trovato nella cartella artifacts per la commessa '{args.commessa}'.")
+                sys.exit(1)
+            selected_modello = select_item_from_list(modelli_in_artifacts, "modello")
+            if not selected_modello:
+                sys.exit(0)
+            model_type = get_model_type_from_config(args.commessa, selected_modello)
+            print(f"{selected_modello} {model_type}")
+
+        elif args.stage == 'select_and_export':
+            commessa, modello = args.commessa, args.modello
+            if not modello:
+                eprint("ERRORE: Il nome del modello è richiesto per questa fase.")
+                sys.exit(1)
+            model_type = get_model_type_from_config(commessa, modello)
+            models_path = Path(PATHS["artifacts"]) / commessa / modello / "models"
+            if not models_path.exists():
+                raise FileNotFoundError(f"La cartella 'models' non esiste in: {models_path}")
+            eprint(f"\nRicerca modelli in: {models_path}")
+            item_list, item_type_str = [], ""
+            if model_type == 'object_detection':
+                item_list = sorted(glob.glob(str(models_path / "**/*.pt"), recursive=True), key=os.path.getctime, reverse=True)
+                item_type_str = "modello (.pt)"
+            elif model_type == 'classification':
+                item_list = sorted([d for d in models_path.iterdir() if d.is_dir()], key=lambda d: d.stat().st_mtime, reverse=True)
+                item_type_str = "modello (cartella)"
+            elif model_type == 'segmentation':
+                item_list = sorted(glob.glob(str(models_path / "**/*.ckpt"), recursive=True), key=os.path.getctime, reverse=True)
+                item_type_str = "checkpoint (.ckpt)"
+            else:
+                eprint(f"Tipo di modello '{model_type}' non supportato per l'esportazione.")
+                sys.exit(1)
+            if not item_list:
+                raise FileNotFoundError(f"Nessun file/cartella modello compatibile (tipo: {item_type_str}) trovato in {models_path}")
+            selected_item = select_item_from_list(item_list, item_type_str)
+            if not selected_item:
+                sys.exit(0)
+            if model_type == 'classification':
+                convert_classification(commessa, modello, selected_item)
+            elif model_type == 'object_detection':
+                convert_object_detection(commessa, modello, selected_item)
+            elif model_type == 'segmentation':
+                convert_segmentation(commessa, modello, selected_item)
+
+    except (FileNotFoundError, ValueError) as e:
+        eprint(f"ERRORE: {e}")
+        sys.exit(1)
+    except (KeyboardInterrupt, EOFError):
+        eprint("\nOperazione annullata dall'utente.")
+        sys.exit(0)
+
+if __name__ == "__main__":
+    main()
