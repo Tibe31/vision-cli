@@ -100,17 +100,17 @@ def train(args: Namespace):
     callbacks = get_callbacks(config)
 
     # --- Manually override the checkpoint directory ---
-    from pytorch_lightning.callbacks import ModelCheckpoint
-    models_path = os.path.join(PATHS["artifacts"], args.commessa, args.modello, "models")
-    os.makedirs(models_path, exist_ok=True)
-    print(f"[PATH OVERRIDE] Checkpoints path explicitly set to: {models_path}")
+    # from pytorch_lightning.callbacks import ModelCheckpoint
+    # models_path = os.path.join(PATHS["artifacts"], args.commessa, args.modello, "models")
+    # os.makedirs(models_path, exist_ok=True)
+    # print(f"[PATH OVERRIDE] Checkpoints path explicitly set to: {models_path}")
 
-    # Find the ModelCheckpoint callback from anomalib's list and update its dirpath
-    for callback in callbacks:
-        if isinstance(callback, ModelCheckpoint):
-            callback.dirpath = models_path
-            print(f"[CALLBACK OVERRIDE] Found and updated ModelCheckpoint.dirpath.")
-            break
+    # # Find the ModelCheckpoint callback from anomalib's list and update its dirpath
+    # for callback in callbacks:
+        # if isinstance(callback, ModelCheckpoint):
+            # callback.dirpath = models_path
+            # print(f"[CALLBACK OVERRIDE] Found and updated ModelCheckpoint.dirpath.")
+            # break
     # --- End of override ---
 
     trainer = Trainer(**config.trainer, logger=experiment_logger, callbacks=callbacks)
@@ -138,7 +138,7 @@ def train(args: Namespace):
         # The ONNX file is in a sibling folder to the 'checkpoints' directory that contains the best model.
         checkpoints_dir = Path(trainer.checkpoint_callback.best_model_path).parent
         version_dir = checkpoints_dir.parent
-        source_onnx_path = version_dir / "weights" / "onnx" / "model.onnx"
+        source_onnx_path = version_dir / "onnx" / "model.onnx"
 
         # --- Percorso Destinazione ---
         destination_dir = artifacts_root / "onnx_models"
