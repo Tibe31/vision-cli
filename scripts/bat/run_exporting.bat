@@ -27,6 +27,7 @@ if not defined modello (
     echo.
     echo Utente ha annullato la selezione o si e' verificato un errore.
     echo Script terminato.
+	echo.
     pause
     exit /b
 )

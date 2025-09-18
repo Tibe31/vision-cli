@@ -32,7 +32,10 @@ call "!temp_vars_file!"
 del "!temp_vars_file!"
 
 if not defined model_type (
-    echo ERRORE: Impossibile trovare le informazioni per commessa '%commessa%' e modello '%modello%'.
+	echo.
+	echo Utente ha annullato la selezione o si e' verificato un errore.
+	echo Script terminato.
+	echo.
     pause
     exit /b
 )

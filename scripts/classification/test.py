@@ -100,6 +100,8 @@ from shared_utils import select_model_interactively
 
 # --- Interactive Model Selection ---
 model_path = select_model_interactively(model_dir)
+if not model_path:
+    sys.exit(0)
 # --- End of Interactive Model Selection ---
 
 # 🧠 Estrai input_shape dal nome file

@@ -47,9 +47,13 @@ def select_model_from_yaml(commessa):
             
             while True:
                 try:
-                    sys.stderr.write(f"Inserisci il numero del modello (1-{len(models)}): ")
+                    sys.stderr.write(f"Inserisci il numero (1-{len(models)}) o premi Invio per annullare: ")
                     sys.stderr.flush()
-                    choice = int(sys.stdin.readline())
+                    choice_str = sys.stdin.readline().strip()
+                    if not choice_str:
+                        print("\nSelezione annullata.")
+                        return None
+                    choice = int(choice_str)
                     if 1 <= choice <= len(models):
                         selected_model = models[choice - 1]
                         break
@@ -57,12 +61,15 @@ def select_model_from_yaml(commessa):
                         print(f"Numero non valido. Inserisci un numero tra 1 e {len(models)}.", file=sys.stderr)
                 except (ValueError, IndexError):
                     print("Input non valido. Inserisci un numero.", file=sys.stderr)
+                except (KeyboardInterrupt, EOFError):
+                    print("\nSelezione annullata.")
+                    return None
 
         if selected_model:
             # Output batch-compatible environment assignments to stdout
-            print(f"set \"modello={selected_model.get('model', '')}\"")
-            print(f"set \"model_type={selected_model.get('type', '')}\"")
-            print(f"set \"model_env={selected_model.get('env', '')}\"")
+            print(f'set "modello={selected_model.get("model", "")}"')
+            print(f'set "model_type={selected_model.get("type", "")}"')
+            print(f'set "model_env={selected_model.get("env", "")}"')
 
     except (IOError, yaml.YAMLError) as e:
         sys.stderr.write(f"ERRORE: Impossibile leggere o parsare il file ml_pipeline.yaml: {e}\n")
@@ -72,5 +79,4 @@ if __name__ == "__main__":
         commessa_arg = sys.argv[1]
         select_model_from_yaml(commessa_arg)
     else:
-        sys.stderr.write("Usage: python parse_yaml.py <commessa>\n")
         sys.exit(1)

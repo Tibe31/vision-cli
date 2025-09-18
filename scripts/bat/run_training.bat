@@ -29,9 +29,10 @@ call "!temp_vars_file!"
 del "!temp_vars_file!"
 
 if not defined modello (
-    echo ERRORE: Impossibile trovare le informazioni per commessa '%commessa%' e modello '%modello%'.
-    echo Controlla che i nomi siano corretti e che il file ml_pipeline.yaml sia valido.
-    echo Potrebbe anche mancare la libreria 'PyYAML'. Eseguire: pip install PyYAML
+	echo.
+	echo Utente ha annullato la selezione o si e' verificato un errore.
+	echo Script terminato.
+	echo.
     pause
     exit /b
 )

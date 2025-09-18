@@ -1,5 +1,6 @@
 import os
 import glob
+import sys
 
 def select_model_interactively(model_dir: str, file_extension: str = None) -> str:
     """
@@ -14,7 +15,7 @@ def select_model_interactively(model_dir: str, file_extension: str = None) -> st
         FileNotFoundError: If the model_dir does not exist or if no models are found in the directory.
 
     Returns:
-        str: The full path to the selected model file.
+        str or None: The full path to the selected model file, or None if the selection is cancelled.
     """
     if not os.path.isdir(model_dir):
         raise FileNotFoundError(f"Model directory not found at: {model_dir}")
@@ -31,10 +32,10 @@ def select_model_interactively(model_dir: str, file_extension: str = None) -> st
         error_msg = f"No '{file_extension}' model file found in directory: {model_dir}" if file_extension else f"No models found in {model_dir}"
         raise FileNotFoundError(error_msg)
     
-    selected_model_path = ""
     if len(model_files) == 1:
         selected_model_path = model_files[0]
         print(f"Found single model, using: {os.path.basename(selected_model_path)}")
+        return selected_model_path
     else:
         separator = "=" * 47
         print(separator)
@@ -46,14 +47,20 @@ def select_model_interactively(model_dir: str, file_extension: str = None) -> st
         
         while True:
             try:
-                choice = int(input(f"Inserisci il numero del modello (1-{len(model_files)}): "))
+                print(f"Inserisci il numero (1-{len(model_files)}) o premi Invio per annullare: ", end="")
+                choice_str = input()
+                if not choice_str:
+                    print("\nSelezione annullata.")
+                    return None
+                choice = int(choice_str)
                 if 1 <= choice <= len(model_files):
                     selected_model_path = model_files[choice - 1]
-                    break
+                    print(f"Loading model from: {os.path.basename(selected_model_path)}")
+                    return selected_model_path
                 else:
                     print(f"Numero non valido. Inserisci un numero tra 1 e {len(model_files)}.")
             except ValueError:
                 print("Input non valido. Inserisci un numero.")
-    
-    print(f"Loading model from: {selected_model_path}")
-    return selected_model_path
+            except (KeyboardInterrupt, EOFError):
+                print("\nSelezione annullata.")
+                return None

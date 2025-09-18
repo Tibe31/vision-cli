@@ -310,7 +310,9 @@ if __name__ == "__main__":
     
     # The function returns the full path to the model
     model_file = select_model_interactively(opt.model_dir, '.pt')
-    
+    if not model_file:
+        sys.exit(0)
+
     opt.weights = model_file
 
     # 2. Set source path

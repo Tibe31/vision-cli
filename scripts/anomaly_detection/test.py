@@ -41,7 +41,6 @@ def test(args: Namespace):
     # Selezione interattiva del checkpoint
     model_path = select_model_interactively(args.model_dir)
     if not model_path:
-        print(f"[ERROR] Nessun file .ckpt selezionato in {args.model_dir}")
         return
     print(f"[INFO] Caricamento modello da: {model_path}")
 

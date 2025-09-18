@@ -104,6 +104,8 @@ if __name__ == "__main__":
         from shared_utils import select_model_interactively
 
         model_ckpt_path = select_model_interactively(args.model_dir, '.ckpt')
+        if not model_ckpt_path:
+            sys.exit(0)
 
         model = SegmentationModels.load_from_checkpoint(
             model_ckpt_path,
