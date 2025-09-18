@@ -8,6 +8,7 @@ dependencies:
   - python=3.9
   - numpy=1.26.4
   - pip
+  - stringzilla
 
   - pip:
       - albumentations
