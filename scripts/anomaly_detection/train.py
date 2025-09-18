@@ -8,7 +8,6 @@ results.
 # Copyright (C) 2022 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-import logging
 import warnings
 import os
 import sys
@@ -28,8 +27,6 @@ from anomalib.models import get_model
 from anomalib.utils.callbacks import LoadModelCallback, get_callbacks
 from anomalib.utils.loggers import configure_logger, get_experiment_logger
 from config_paths import PATHS
-
-logger = logging.getLogger("anomalib")
 
 
 def get_parser() -> ArgumentParser:
@@ -54,8 +51,6 @@ def train(args: Namespace):
     Args:
         args (Namespace): The arguments from the command line.
     """
-
-    configure_logger(level=args.log_level)
 
     if args.log_level == "ERROR":
         warnings.filterwarnings("ignore")
@@ -114,17 +109,17 @@ def train(args: Namespace):
     # --- End of override ---
 
     trainer = Trainer(**config.trainer, logger=experiment_logger, callbacks=callbacks)
-    logger.info("Training the model.")
+    print("Training the model.")
     trainer.fit(model=model, datamodule=datamodule)
 
-    logger.info("Loading the best model weights.")
+    print("Loading the best model weights.")
     load_model_callback = LoadModelCallback(weights_path=trainer.checkpoint_callback.best_model_path)
     trainer.callbacks.insert(0, load_model_callback)  # pylint: disable=no-member
 
     if config.dataset.test_split_mode == TestSplitMode.NONE:
-        logger.info("No test set provided. Skipping test stage.")
+        print("No test set provided. Skipping test stage.")
     else:
-        logger.info("Testing the model.")
+        print("Testing the model.")
         trainer.test(model=model, datamodule=datamodule)
 
     # --- CUSTOM ONNX COPY ---
@@ -132,7 +127,7 @@ def train(args: Namespace):
         import shutil
         from pathlib import Path
 
-        logger.info("Checking for ONNX model to copy...")
+        print("Checking for ONNX model to copy...")
         
         # --- Percorso Sorgente (corrected) ---
         # The ONNX file is in a sibling folder to the 'checkpoints' directory that contains the best model.
@@ -145,15 +140,15 @@ def train(args: Namespace):
         destination_onnx_path = destination_dir / f"{args.modello}.onnx"
 
         if source_onnx_path.exists():
-            logger.info(f"Found ONNX model at {source_onnx_path}")
+            print(f"Found ONNX model at {source_onnx_path}")
             destination_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source_onnx_path, destination_onnx_path)
-            logger.info(f"Successfully copied ONNX model to {destination_onnx_path}")
+            print(f"Successfully copied ONNX model to {destination_onnx_path}")
         else:
-            logger.warning(f"Could not find ONNX model at {source_onnx_path}. Skipping copy.")
+            print(f"Could not find ONNX model at {source_onnx_path}. Skipping copy.")
 
     except Exception as e:
-        logger.error(f"--- ERRORE IMPREVISTO durante la copia del modello ONNX: {e} ---")
+        print(f"--- ERRORE IMPREVISTO durante la copia del modello ONNX: {e} ---")
 
 
 if __name__ == "__main__":
