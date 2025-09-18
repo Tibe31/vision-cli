@@ -1,21 +1,15 @@
 import os
 import sys
 import cv2
-
-# Add parent directory to sys.path to allow imports from shared_utils
-scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if scripts_dir not in sys.path:
-    sys.path.append(scripts_dir)
-
 import argparse
 import numpy as np
 import tensorflow as tf
 from tensorflow.keras.models import load_model
 from tensorflow.keras.metrics import Metric
-from sklearn.metrics import f1_score
+from sklearn.metrics import f1_score, confusion_matrix
 from utils.config_loader import Config
-
 from config_paths import PATHS
+from shared_utils import select_model_interactively
 
 # ---------------------------
 # Custom F1Score metric
@@ -96,8 +90,6 @@ except FileNotFoundError:
     print(f"[ERROR] Configuration file not found at: {config_path}")
     exit()
 
-from shared_utils import select_model_interactively
-
 # --- Interactive Model Selection ---
 model_path = select_model_interactively(model_dir)
 if not model_path:
@@ -114,7 +106,7 @@ except Exception as e:
     input_shape = (512, 512, 3)
 
 # Use settings from config file, with defaults if not present
-DATA_PATH = args.images_path 
+DATA_PATH = args.images_path
 threshold = config['test']['threshold']
 mode = config['test']['mode']
 
@@ -198,6 +190,39 @@ for directory in os.listdir(DATA_PATH):
 # Valutazione finale
 # ---------------------------
 best_threshold, best_f1 = find_best_threshold(ground_truth_labels, predicted_probabilities)
-print(f"[INFO] Totale immagini analizzate: {count_images}")
+print(f"\n[INFO] Totale immagini analizzate: {count_images}")
 print(f"[INFO] Miglior soglia trovata: {best_threshold:.3f}")
 print(f"[INFO] F1-score ottimale: {best_f1:.3f}")
+
+# Calcolo e stampa della matrice di confusione in stile nerd
+final_predictions = (np.array(predicted_probabilities) >= best_threshold).astype(int)
+cm = confusion_matrix(ground_truth_labels, final_predictions)
+
+tn, fp, fn, tp = cm.ravel()
+
+# Calcolo delle percentuali
+total_positives = tp + fn
+total_negatives = tn + fp
+
+tn_perc = (tn / total_negatives) * 100 if total_negatives > 0 else 0
+fp_perc = (fp / total_negatives) * 100 if total_negatives > 0 else 0
+fn_perc = (fn / total_positives) * 100 if total_positives > 0 else 0
+tp_perc = (tp / total_positives) * 100 if total_positives > 0 else 0
+
+
+print("\n\n[INFO] Matrice di Confusione:")
+print("-" * 55)
+print(f"| {'':^25} | {'Predicted':^25} |")
+print("-" * 55)
+print(f"| {'':^25} | {'Negative':^12} | {'Positive':^12} |")
+print("-" * 55)
+print(f"| {'Actual Negative':<25} | {tn:<5} ({tn_perc:.1f}%) | {fp:<5} ({fp_perc:.1f}%) |")
+print("-" * 55)
+print(f"| {'Actual Positive':<25} | {fn:<5} ({fn_perc:.1f}%) | {tp:<5} ({tp_perc:.1f}%) |")
+print("-" * 55)
+
+print("\nLegenda:")
+print(f"TP (True Positives): {tp} - Correttamente classificati come Positivi")
+print(f"TN (True Negatives): {tn} - Correttamente classificati come Negativi")
+print(f"FP (False Positives): {fp} - Negativi erroneamente classificati come Positivi (Errore di Tipo I)")
+print(f"FN (False Negatives): {fn} - Positivi erroneamente classificati come Negativi (Errore di Tipo II)")
