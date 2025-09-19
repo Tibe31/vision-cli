@@ -17,8 +17,8 @@ def run_command(command, cwd=None):
             print(process.stderr)
         return True
     except subprocess.CalledProcessError as e:
-        no_dvc_changes = "No changes to track" in e.stderr
-        no_git_changes = "nothing to commit" in e.stdout
+        no_dvc_changes = e.stderr and "No changes to track" in e.stderr
+        no_git_changes = e.stdout and "nothing to commit" in e.stdout
         if no_dvc_changes or no_git_changes:
             print("Nessuna modifica rilevata, loperazione è considerata riuscita.")
             if e.stdout:
@@ -31,7 +31,7 @@ def run_command(command, cwd=None):
         print(e.stderr)
         return False
 
-def dvc_commit_workflow():
+def dvc_commit_workflow(_path_exists_func=None):
     """ Gestisce il workflow interattivo per salvare le modifiche in DVC e Git. """
     print("--- Workflow di Salvataggio Dati con DVC ---")
     try:
@@ -47,7 +47,11 @@ def dvc_commit_workflow():
     target_path = repo_root / "data" / commessa
     dvc_file_path = target_path.with_suffix(".dvc")
     gitignore_path = target_path.parent / ".gitignore"
-    if not target_path.exists():
+
+    # Usa la funzione iniettata per il test o la funzione di default
+    path_exists = _path_exists_func or (lambda p: p.exists())
+
+    if not path_exists(target_path):
         print("[ERRORE] La cartella della commessa non esiste: {}".format(target_path))
         return
     

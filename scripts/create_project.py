@@ -50,6 +50,7 @@ def scaffold_project(commessa, modello, model_type):
     logs.append("[INFO] Creazione albero cartelle...")
     try:
         os.makedirs(modello_data_path / "dataset", exist_ok=True)
+        os.makedirs(modello_data_path / "onnx_models", exist_ok=True)
         os.makedirs(modello_artifacts_path / "models", exist_ok=True)
         os.makedirs(modello_artifacts_path / "onnx_models", exist_ok=True)
         os.makedirs(modello_artifacts_path / "logs", exist_ok=True)
