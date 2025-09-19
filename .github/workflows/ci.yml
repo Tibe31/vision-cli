@@ -21,13 +21,7 @@ jobs:
         python-version: 3.9 # Assuming Python 3.9, adjust if needed
         activate-environment: tests # Activate the 'tests' environment
 
-    - name: List files for debugging
-      shell: cmd
-      run: |
-        echo "Current Directory: %CD%"
-        dir /s
-
     - name: Run Test Suite
       shell: cmd # Use cmd.exe to run the batch script
       run: |
-        call ai-engine\scripts\bat\run_pytest.bat
+        call scripts\bat\run_pytest.bat
