@@ -24,6 +24,6 @@ jobs:
         use-mamba: true
 
     - name: Run Test Suite
-      shell: cmd # Use cmd.exe to run the batch script
+      shell: cmd
       run: |
-        call scripts\bat\run_pytest.bat
+        call conda run -n tests python -m pytest -v -s --ignore=ai-engine/tests/mocks ai-engine/tests/
