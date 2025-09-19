@@ -1,0 +1,27 @@
+name: Run Test Suite
+
+on: 
+  push:
+    branches: [ main, develop ] # Trigger on push to main or master branch
+  pull_request:
+    branches: [ main, develop ] # Trigger on pull request to main or master branch
+
+jobs:
+  build:
+    runs-on: windows-latest # Use a Windows runner as the project uses .bat files
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3 # Action to checkout the code
+
+    - name: Set up Conda Environment
+      uses: conda-incubator/setup-miniconda@v2
+      with:
+        auto-update-conda: true
+        python-version: 3.9 # Assuming Python 3.9, adjust if needed
+        activate-environment: tests # Activate the 'tests' environment
+
+    - name: Run Test Suite
+      shell: cmd # Use cmd.exe to run the batch script
+      run: |
+        call ai-engine\scripts\bat\run_pytest.bat
