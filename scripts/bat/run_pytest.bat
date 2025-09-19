@@ -3,16 +3,16 @@
 REM Imposta la directory di lavoro alla root del progetto (3 livelli sopra questo script)
 pushd %~dp0..\..\..
 
-echo --- Attivazione ambiente Conda 'test2' ---
-call conda activate test2
+echo --- Attivazione ambiente Conda 'tests' ---
+call conda activate tests
 if errorlevel 1 (
     echo.
-    echo ERRORE: Impossibile attivare l'ambiente Conda 'test2'.
+    echo ERRORE: Impossibile attivare l'ambiente Conda 'tests'.
     goto end_script
 )
 
 echo.
-echo --- Verifica dipendenze di test ---
+echo --- Verifica dipendenze di tests ---
 pip show pytest >nul 2>&1 || (echo Installazione di pytest... && pip install pytest)
 pip show dvc >nul 2>&1 || (echo Installazione di dvc... && pip install dvc)
 
