@@ -14,7 +14,7 @@ echo  Verifica preliminare degli ambienti virtuali Anaconda richiesti...
 echo ==========================================================
 echo.
 
-set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter labelimg"
+set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter labelimg tests"
 set "missing_envs="
 
 for %%e in (%envs_to_check%) do (
@@ -86,6 +86,11 @@ for %%e in (!missing_envs!) do (
         echo.
         echo --- Installazione dell'ambiente 'labelimg' ---
         call conda env create -f "%~dp0..\..\envs\labelimg.yml"
+    )
+    if "%%e"=="tests" (
+        echo.
+        echo --- Installazione dell'ambiente 'tests' ---
+        call conda env create -f "%~dp0..\..\envs\tests.yml"
     )
 )
 
