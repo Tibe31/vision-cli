@@ -19,6 +19,7 @@ jobs:
       with:
         auto-update-conda: true
         python-version: 3.9 # Assuming Python 3.9, adjust if needed
+        environment-file: envs/tests.yml
         activate-environment: tests # Activate the 'tests' environment
 
     - name: Run Test Suite
