@@ -1,4 +1,4 @@
-# conda env create -f anomaly_detection.yml
+# conda env create -f labelimg.yml
 name: labelimg
 channels:
   - conda-forge

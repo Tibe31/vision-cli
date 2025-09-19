@@ -80,7 +80,12 @@ for %%e in (!missing_envs!) do (
     if "%%e"=="mask_painter" (
         echo.
         echo --- Installazione dell'ambiente 'mask_painter' ---
-        call conda env create -f "%~dp0..\..\envs\tools\mask_painter.yml"
+        call conda env create -f "%~dp0..\..\envs\mask_painter.yml"
+    )
+    if "%%e"=="labelimg" (
+        echo.
+        echo --- Installazione dell'ambiente 'labelimg' ---
+        call conda env create -f "%~dp0..\..\envs\labelimg.yml"
     )
 )
 
@@ -226,7 +231,7 @@ if "!labeling_choice!"=="1" (
         echo ERRORE: Impossibile attivare l'ambiente Conda 'labelimg'.
         goto end
     )
-    python -c "import sys; sys.path.append(r'%~dp0..'); import config_paths; import subprocess; subprocess.run(['python', config_paths.PATHS['labelimg']])"
+    call labelimg
     call conda deactivate
     goto menu
 )
@@ -240,7 +245,9 @@ if "!labeling_choice!"=="2" (
         pause
         goto menu
     )
-    python -c "import sys; sys.path.append(r'%~dp0..'); import config_paths; import subprocess; subprocess.run(['python', config_paths.PATHS['mask_painter']])"
+    pushd "%~dp0..\tools\mask-painter"
+    python main.py
+    popd
     call conda deactivate
     goto menu
 )
