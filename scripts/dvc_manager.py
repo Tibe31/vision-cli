@@ -75,8 +75,6 @@ def dvc_commit_workflow(_path_exists_func=None):
 
     if dvc_is_clean and git_is_clean:
         print("\n--- Tutto aggiornato. Nessuna modifica da salvare. ---")
-        print("Premi un tasto per tornare al menu principale...")
-        msvcrt.getch()
         return # Esce dalla funzione
 
     # Se siamo qui, ci sono modifiche. Chiedi all'utente di procedere.
