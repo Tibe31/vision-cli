@@ -187,6 +187,9 @@ if "%choice%"=="4" (
     python scripts\dvc_manager.py
     popd
     call conda deactivate
+
+    echo Premi un tasto per tornare al menu principale...
+    pause >nul
     goto menu
 )
 
@@ -212,32 +215,32 @@ echo.
 echo  1. Object Detection (labelImg)
 echo  2. Segmentation (Mask Painter)
 echo.
-set /p labeling_choice="Digita il numero dell'opzione (1-2): "
+set /p labeling_choice="Digita il numero dell'opzione (1-2) o premi Invio per annullare: "
+
+if "%labeling_choice%"=="" goto menu
 
 if "!labeling_choice!"=="1" (
     echo Attivazione dell'ambiente Conda: 'labelimg'
     call conda activate labelimg
     if errorlevel 1 (
-        echo ERRORE: Impossibile attivare l ambiente Conda 'labelimg'.
+        echo ERRORE: Impossibile attivare l'ambiente Conda 'labelimg'.
         goto end
     )
-    call labelimg
+    python -c "import sys; sys.path.append(r'%~dp0..'); import config_paths; import subprocess; subprocess.run(['python', config_paths.PATHS['labelimg']])"
     call conda deactivate
     goto menu
 )
 
 if "!labeling_choice!"=="2" (
-    echo Attivazione dell ambiente Conda: 'mask_painter'
+    echo Attivazione dell'ambiente Conda: 'mask_painter'
     call conda activate mask_painter
     if errorlevel 1 (
-        echo ERRORE: Impossibile attivare l ambiente Conda 'mask_painter'.
-        echo Verificare che l ambiente sia installato correttamente.
+        echo ERRORE: Impossibile attivare l'ambiente Conda 'mask_painter'.
+        echo Verificare che l'ambiente sia installato correttamente.
         pause
         goto menu
     )
-    pushd "%~dp0..\tools\mask-painter"
-    python main.py
-    popd
+    python -c "import sys; sys.path.append(r'%~dp0..'); import config_paths; import subprocess; subprocess.run(['python', config_paths.PATHS['mask_painter']])"
     call conda deactivate
     goto menu
 )
