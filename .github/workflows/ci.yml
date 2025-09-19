@@ -26,4 +26,4 @@ jobs:
     - name: Run Test Suite
       shell: cmd
       run: |
-        call conda run -n tests python -m pytest -v -s --ignore=ai-engine/tests/mocks ai-engine/tests/
+        call conda run -n tests python -m pytest -v -s --ignore=tests/mocks tests/
