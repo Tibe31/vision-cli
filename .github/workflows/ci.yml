@@ -21,6 +21,7 @@ jobs:
         python-version: 3.9 # Assuming Python 3.9, adjust if needed
         environment-file: envs/tests.yml
         activate-environment: tests # Activate the 'tests' environment
+        use-mamba: true
 
     - name: Run Test Suite
       shell: cmd # Use cmd.exe to run the batch script
