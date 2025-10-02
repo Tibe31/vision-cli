@@ -54,6 +54,7 @@ def scaffold_project(commessa, modello, model_type):
         os.makedirs(modello_artifacts_path / "models", exist_ok=True)
         os.makedirs(modello_artifacts_path / "onnx_models", exist_ok=True)
         os.makedirs(modello_artifacts_path / "logs", exist_ok=True)
+        os.makedirs(modello_artifacts_path / "test_folder", exist_ok=True)
         logs.append("[OK]   Cartelle create con successo.")
     except OSError as e:
         logs.append(f"[ERRORE] Impossibile creare le cartelle: {e}")
