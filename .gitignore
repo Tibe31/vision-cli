@@ -2,3 +2,4 @@
 *.yaml
 __pycache__/
 *.success
+pytest_cache/
