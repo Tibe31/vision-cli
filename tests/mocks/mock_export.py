@@ -4,8 +4,12 @@ from pathlib import Path
 
 # Questo mock script simula le due fasi dello script di esportazione reale.
 
-# Determina la root del progetto (4 livelli sopra lo script mock)
-project_root = Path(__file__).parent.parent.parent.parent
+# Determina la root del progetto dalla variabile d'ambiente fornita dal test
+project_root_str = os.environ.get("PROJECT_ROOT")
+if not project_root_str:
+    project_root = Path(__file__).parent.parent.parent.parent
+else:
+    project_root = Path(project_root_str)
 
 # Fase 1: Lo script viene chiamato per ottenere le informazioni sul modello.
 # Il test si aspetta che l'output su stdout sia ESATTAMENTE 'nome_modello tipo_algoritmo'
