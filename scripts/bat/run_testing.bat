@@ -42,6 +42,36 @@ if not defined model_type (
 
 REM --- Definizione dei percorsi dinamicamente ---
 for /f "delims=" %%a in ('python "!config_script!" artifacts') do set "artifacts_root=%%a"
+
+REM --- Gestione della cartella di test ---
+for /f "delims=" %%d in ('python "!config_script!" data') do set "data_root=%%d"
+set "test_folder_path=!artifacts_root!/%commessa%/%modello%/test_folder"
+set "tmp_split_val_path=!data_root!/%commessa%/%modello%/tmp_split/val"
+
+REM Converto i percorsi in formato Windows per i comandi `if exist` e `xcopy`
+set "test_folder_path_win=!test_folder_path:/=\!"
+set "tmp_split_val_path_win=!tmp_split_val_path:/=\!"
+
+if not exist "!test_folder_path_win!\" (
+    echo Cartella di test non trovata. Verifico la presenza di dati temporanei...
+    if exist "!tmp_split_val_path_win!\" (
+        echo Trovata la cartella 'tmp_split/val'. Copio i dati in 'test_folder'.
+        xcopy "!tmp_split_val_path_win!\" "!test_folder_path_win!\" /E /I /Y /Q
+        if errorlevel 1 (
+            echo ERRORE: Si e' verificato un problema durante la copia dei file.
+            pause
+            exit /b
+        )
+        echo Copia completata.
+    ) else (
+        echo ATTENZIONE: La cartella '!tmp_split_val_path_win!' non esiste.
+        echo Impossibile creare automaticamente la cartella di test.
+        pause
+    )
+) else (
+    echo La cartella di test '!test_folder_path_win!' esiste gia'. Lo script prosegue.
+)
+echo.
 set "test_script_key=%model_type%_test"
 for /f "delims=" %%i in ('python "!config_script!" !test_script_key!') do set "test_script_path=%%i"
 set "test_script_path_win=!test_script_path:/=\!"
