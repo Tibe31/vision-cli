@@ -109,27 +109,36 @@ goto menu
 
 REM --- Fine sezione di controllo ---
 
+@echo off
 :menu
 cls
-python -c "import pyfiglet; print(pyfiglet.figlet_format('ARTIFACT').rstrip())"
-python -c "print('        Imago Deep Learning Platform')"
 
-echo.
+REM --- Abilita sequenze ANSI (Windows 10/11) ---
+for /F %%A in ('echo prompt $E ^| cmd') do set "ESC=%%A"
+
+REM --- Stampa "ARTIFACT" in blu ---
+python -c "import pyfiglet; print('\033[94m' + pyfiglet.figlet_format('ARTIFACT').rstrip())"
+
+REM --- Stampa "Imago Deep Learning Platform" in rosso ---
+python -c "print('\033[91m        Imago Deep Learning Platform\033[0m')"
+
+REM --- Reset colore (torna a bianco) ---
+echo %ESC%[0m
+
 echo.
 echo ===============================================
 echo  Scegli uno script da eseguire:
 echo ===============================================
 echo.
-echo  1. Train
-echo  2. Test
-echo  3. Crea Nuovo Progetto
-echo  4. Salva Modifiche Dati (DVC)
-echo  5. Labeling dei dati
-echo  6. Esporta Modello in ONNX
+echo  [93m1. Train[0m
+echo  [93m2. Test[0m
+echo  [93m3. Crea Nuovo Progetto[0m
+echo  [93m4. Salva Modifiche Dati (DVC)[0m
+echo  [93m5. Labeling dei dati[0m
+echo  [93m6. Esporta Modello in ONNX[0m
 echo ===============================================
 
 set /p choice="Digita il numero dell'opzione (1-6): "
-
 if "%choice%"=="1" (
     call "%~dp0run_training.bat"
     goto menu
