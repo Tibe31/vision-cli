@@ -1,3 +1,4 @@
 *.pt
 *.yaml
 __pycache__/
+*.success

@@ -1,6 +1,11 @@
 import sys
+import os
+from pathlib import Path
 
 # Questo mock script simula le due fasi dello script di esportazione reale.
+
+# Determina la root del progetto (4 livelli sopra lo script mock)
+project_root = Path(__file__).parent.parent.parent.parent
 
 # Fase 1: Lo script viene chiamato per ottenere le informazioni sul modello.
 # Il test si aspetta che l'output su stdout sia ESATTAMENTE 'nome_modello tipo_algoritmo'
@@ -12,7 +17,7 @@ if '--stage' in sys.argv and 'select_modello' in sys.argv:
 # Fase 2: Lo script viene chiamato per eseguire l'esportazione vera e propria.
 # Il test verifica solo che lo script venga eseguito e crei il file di successo.
 if '--stage' in sys.argv and 'select_and_export' in sys.argv:
-    with open("mock_export.success", "w") as f:
+    with open(project_root / "mock_export.success", "w") as f:
         f.write("success")
     sys.exit(0)
 

@@ -36,7 +36,7 @@ def test_environment():
     print("\n--- [SETUP] Pulizia ambiente di test... ---")
     if CONFIG_PATHS_BAK.exists():
         shutil.move(CONFIG_PATHS_BAK, CONFIG_PATHS_PY)
-    for mock_receipt in ["mock_train.success", "mock_test.success"]:
+    for mock_receipt in ["mock_train.success", "mock_test.success", "mock_export.success"]:
         if (PROJECT_ROOT / mock_receipt).exists():
             os.remove(PROJECT_ROOT / mock_receipt)
     if TEST_DATA_PATH.exists(): shutil.rmtree(TEST_DATA_PATH)
@@ -48,7 +48,7 @@ def test_environment():
     print("\n--- [TEARDOWN] Pulizia finale... ---")
     if CONFIG_PATHS_BAK.exists():
         shutil.move(CONFIG_PATHS_BAK, CONFIG_PATHS_PY)
-    for mock_receipt in ["mock_train.success", "mock_test.success"]:
+    for mock_receipt in ["mock_train.success", "mock_test.success", "mock_export.success"]:
         if (PROJECT_ROOT / mock_receipt).exists():
             os.remove(PROJECT_ROOT / mock_receipt)
     if TEST_DATA_PATH.exists(): shutil.rmtree(TEST_DATA_PATH)
@@ -69,22 +69,49 @@ def mock_enabled_config():
     print("  -- [MOCK] Abilitazione modalità mock... --")
     if CONFIG_PATHS_PY.exists():
         shutil.copy(CONFIG_PATHS_PY, CONFIG_PATHS_BAK)
-    
-    mock_path_posix = MOCKS_PATH.as_posix()
+
+    # Percorsi dinamici
+    ai_projects_root_posix = PROJECT_ROOT.as_posix()
+    ai_engine_root_posix = (PROJECT_ROOT / "ai-engine").as_posix()
+    ai_data_root_posix = (PROJECT_ROOT / "ai-data").as_posix()
+    scripts_dir_posix = (PROJECT_ROOT / "ai-engine" / "scripts").as_posix()
+    mocks_path_posix = MOCKS_PATH.as_posix()
+
     mock_content = f"""# File di configurazione MOCK per i test
 import os
-mock_path = '{mock_path_posix}'
-mock_train_path = os.path.join(mock_path, 'mock_train.py')
-mock_test_path = os.path.join(mock_path, 'mock_test.py')
-mock_export_path = os.path.join(mock_path, 'mock_export.py')
-mock_labelimg_path = os.path.join(mock_path, 'mock_labelimg.py')
-mock_mask_painter_path = os.path.join(mock_path, 'mock_mask_painter.py')
-mock_dvc_manager_path = os.path.join(mock_path, 'mock_dvc_manager.py')
 
+# Percorsi radice dinamici
+AI_PROJECTS_ROOT = '{ai_projects_root_posix}'
+AI_ENGINE_ROOT = '{ai_engine_root_posix}'
+AI_DATA_ROOT = '{ai_data_root_posix}'
+SCRIPTS_DIR = '{scripts_dir_posix}'
+MOCKS_DIR = '{mocks_path_posix}'
+
+# Percorsi degli script mock
+mock_train_path = os.path.join(MOCKS_DIR, 'mock_train.py')
+mock_test_path = os.path.join(MOCKS_DIR, 'mock_test.py')
+mock_export_path = os.path.join(MOCKS_DIR, 'mock_export.py')
+mock_labelimg_path = os.path.join(MOCKS_DIR, 'mock_labelimg.py')
+mock_mask_painter_path = os.path.join(MOCKS_DIR, 'mock_mask_painter.py')
+mock_dvc_manager_path = os.path.join(MOCKS_DIR, 'mock_dvc_manager.py')
 
 PATHS = {{
-    "data": r"C:/AI_projects/ai-data/data", "artifacts": r"C:/AI_projects/ai-data/artifacts",
-    "templates": r"C:/AI_projects/ai-data/templates", "parse_yaml": r"C:/AI_projects/ai-engine/scripts/parse_yaml.py",
+    # Percorsi radice
+    "ai_projects_root": AI_PROJECTS_ROOT,
+    "ai_engine_root": AI_ENGINE_ROOT,
+    "ai_data_root": AI_DATA_ROOT,
+
+    # Cartelle principali
+    "scripts": SCRIPTS_DIR,
+    "data": os.path.join(AI_DATA_ROOT, "data"),
+    "artifacts": os.path.join(AI_DATA_ROOT, "artifacts"),
+    "templates": os.path.join(AI_DATA_ROOT, "templates"),
+    
+    # Script reali (non mockati)
+    "parse_yaml": os.path.join(SCRIPTS_DIR, "parse_yaml.py"),
+    "update_model_config": os.path.join(SCRIPTS_DIR, "update_model_config.py"),
+
+    # Script mockati per i test
     "export_model": mock_export_path,
     "classification_train": mock_train_path, "object_detection_train": mock_train_path,
     "segmentation_train": mock_train_path, "anomaly_detection_train": mock_train_path,

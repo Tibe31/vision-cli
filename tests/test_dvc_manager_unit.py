@@ -78,10 +78,14 @@ class TestDvcCommitWorkflow:
         self.mock_run_command.return_value = True
         self.mock_subprocess_run.return_value = MagicMock(stdout="", stderr="", returncode=0)
 
-        # Mock per i percorsi
-        self.mock_path_resolve = patch('pathlib.Path.resolve', return_value=Path("C:/AI_projects/ai-engine/scripts")).start()
+        # Mock per i percorsi in modo dinamico
+        project_root = Path(__file__).parent.parent.parent
+        scripts_path = project_root / "ai-engine" / "scripts"
+        ai_engine_path = project_root / "ai-engine"
+
+        self.mock_path_resolve = patch('pathlib.Path.resolve', return_value=scripts_path).start()
         self.mock_path_parents = patch.object(Path, 'parents', new_callable=MagicMock).start()
-        self.mock_path_parents.return_value = [Path("C:/AI_projects/ai-engine"), Path("C:/AI_projects")]
+        self.mock_path_parents.return_value = [ai_engine_path, project_root]
 
         yield
         patch.stopall()
