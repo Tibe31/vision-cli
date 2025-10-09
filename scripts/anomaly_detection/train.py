@@ -144,6 +144,17 @@ def train(args: Namespace):
             destination_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source_onnx_path, destination_onnx_path)
             print(f"Successfully copied ONNX model to {destination_onnx_path}")
+
+            # --- COPIA METADATA ---
+            source_metadata_path = source_onnx_path.parent / "metadata.json"
+            destination_metadata_path = destination_dir / f"{args.modello}.json"
+
+            if source_metadata_path.exists():
+                print(f"Found metadata.json at {source_metadata_path}")
+                shutil.copy2(source_metadata_path, destination_metadata_path)
+                print(f"Successfully copied metadata.json to {destination_metadata_path}")
+            else:
+                print(f"Could not find metadata.json at {source_metadata_path}. Skipping copy.")
         else:
             print(f"Could not find ONNX model at {source_onnx_path}. Skipping copy.")
 
