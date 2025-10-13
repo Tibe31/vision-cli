@@ -80,14 +80,14 @@ Inizializza la struttura per un nuovo progetto.
 Guida l'utente nel versionamento dei dati.
 
 **Flusso di lavoro:**
-1.  **Attivazione Ambiente**: Viene attivato l'ambiente `dvc`.
+1.  **Attivazione Ambiente**: Viene attivato l'ambiente `dvc` (`conda activate dvc`).
 2.  **Esecuzione DVC Manager**: Lo script `dvc_manager.py` astrae i comandi `dvc add`, `dvc commit`, `dvc push` e `git commit/push` in un'interfaccia guidata.
 
 ### 5. Pull di un Dataset Esistente (DVC)
 Scarica i dati di una commessa esistente dal remote storage di DVC.
 
 **Flusso di lavoro:**
-1.  **Apri un terminale** nella cartella `ai-data`.
+1.  **Apri un terminale** nella cartella `ai-data` e attivate l'ambiente virtuale (`conda activate dvc`).
 2.  **Aggiorna il repository Git** per ottenere i file `.dvc` più recenti con il comando: `git pull`
 3.  **Scarica i dati** usando DVC. Specifica il file `.dvc` della commessa che ti interessa (es. `data/1234.dvc`): `dvc pull data/1234.dvc`
 4.  **Attendi il completamento**: DVC scaricherà i file necessari nella cartella `ai-data/data/<numero_commessa>`.
