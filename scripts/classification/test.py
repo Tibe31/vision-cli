@@ -125,40 +125,44 @@ model.compile(
 print("[INFO] Modello caricato.")
 print(model.summary())
 
+# Get number of classes from the model's output layer
+num_classes = model.output_shape[-1]
+if num_classes == 1: # Handle binary case (output is a single neuron)
+    num_classes = 2
+
+print(f"[INFO] Number of classes detected: {num_classes}")
+
 count_images = 0
 ground_truth_labels = []
-predicted_probabilities = []
+predicted_labels = []
+predicted_probabilities = [] # For binary case
 
-# Create the base output directory if it doesn't exist
+# --- Directory Setup ---
 os.makedirs(args.outputs_path, exist_ok=True)
 print(f"[INFO] Saving results to: {args.outputs_path}")
 
-if mode == "folder_split":
-    # Creo le cartelle "0" e "1" dentro la cartella di output
-    output_dirs = {
-        0: os.path.join(args.outputs_path, "0"),
-        1: os.path.join(args.outputs_path, "1")
-    }
-    for d in output_dirs.values():
-        os.makedirs(d, exist_ok=True)
+# Get class names from the data directory
+class_names = sorted(os.listdir(DATA_PATH))
 
-for directory in os.listdir(DATA_PATH):
-    dir_path = os.path.join(DATA_PATH, directory)
+# Create output directories for each class prediction
+output_dirs = {cls_name: os.path.join(args.outputs_path, str(cls_name)) for cls_name in class_names}
+for d in output_dirs.values():
+    os.makedirs(d, exist_ok=True)
 
-    # In modalità standard creo sotto-cartella out/<classe>
-    if mode == "standard":
-        output_dir = os.path.join(args.outputs_path, directory)
-        os.makedirs(output_dir, exist_ok=True)
+# --- Image Processing Loop ---
+for true_class_name in class_names:
+    dir_path = os.path.join(DATA_PATH, true_class_name)
+    if not os.path.isdir(dir_path):
+        continue
 
-    print(f"[INFO] Analizzo classe: {directory}")
+    print(f"[INFO] Analyzing class: {true_class_name}")
 
     for img_name in os.listdir(dir_path):
         image_path = os.path.join(dir_path, img_name)
-
-        # Verifica che sia un'immagine leggibile
         image_bgr = cv2.imread(image_path)
+
         if image_bgr is None:
-            print(f"[WARN] File ignorato (non immagine valida): {image_path}")
+            print(f"[WARN] Skipping invalid image: {image_path}")
             continue
 
         count_images += 1
@@ -166,63 +170,97 @@ for directory in os.listdir(DATA_PATH):
         try:
             image_resized = cv2.resize(image_bgr, (input_shape[1], input_shape[0]))
         except Exception as e:
-            print(f"[ERRORE] Impossibile ridimensionare immagine: {image_path} - {e}")
+            print(f"[ERROR] Could not resize image: {image_path} - {e}")
             continue
+
         image_normalized = image_resized.astype("float32") / 255.0
         image_input = np.expand_dims(image_normalized, axis=0)
 
-        # Predizione
-        prediction = model.predict(image_input)[0][0]
-        predicted_probabilities.append(prediction)
-        ground_truth_labels.append(int(directory))
+        # --- Prediction ---
+        predictions = model.predict(image_input)[0]
 
-        output_filename = f"{prediction:.4f}_{img_name}"
+        if num_classes == 2:
+            # Binary classification logic
+            prediction_score = predictions[0]
+            predicted_probabilities.append(prediction_score)
+            predicted_class_idx = 1 if prediction_score >= threshold else 0
+            confidence = prediction_score if predicted_class_idx == 1 else 1 - prediction_score
+            output_filename = f"{confidence:.4f}_orig-{true_class_name}_{img_name}"
+            predicted_class_name = str(predicted_class_idx)
+        else:
+            # Multi-class classification logic
+            predicted_class_idx = np.argmax(predictions)
+            confidence = predictions[predicted_class_idx]
+            output_filename = f"{confidence:.4f}_orig-{true_class_name}_{img_name}"
+            predicted_class_name = class_names[predicted_class_idx]
 
-        if mode == "standard":
-            output_path = os.path.join(output_dir, output_filename)
-        else:  # folder_split
-            label_folder = 1 if prediction >= threshold else 0
-            output_path = os.path.join(output_dirs[label_folder], output_filename)
+        ground_truth_labels.append(int(true_class_name))
+        predicted_labels.append(int(predicted_class_name))
 
+        # --- Save Image ---
+        output_path = os.path.join(output_dirs[predicted_class_name], output_filename)
         cv2.imwrite(output_path, image_bgr)
 
-# ---------------------------
-# Valutazione finale
-# ---------------------------
-best_threshold, best_f1 = find_best_threshold(ground_truth_labels, predicted_probabilities)
-print(f"\n[INFO] Totale immagini analizzate: {count_images}")
-print(f"[INFO] Miglior soglia trovata: {best_threshold:.3f}")
-print(f"[INFO] F1-score ottimale: {best_f1:.3f}")
 
-# Calcolo e stampa della matrice di confusione in stile nerd
-final_predictions = (np.array(predicted_probabilities) >= best_threshold).astype(int)
+# ---------------------------
+# Final Evaluation
+# ---------------------------
+print(f"\n[INFO] Total images analyzed: {count_images}")
+
+if num_classes == 2:
+    best_threshold, best_f1 = find_best_threshold(ground_truth_labels, predicted_probabilities)
+    print(f"[INFO] Best threshold found: {best_threshold:.3f}")
+    print(f"[INFO] Optimal F1-score: {best_f1:.3f}")
+    # Use the best threshold for the final confusion matrix
+    final_predictions = (np.array(predicted_probabilities) >= best_threshold).astype(int)
+else:
+    # For multi-class, the prediction is already the final one (from argmax)
+    final_predictions = predicted_labels
+
+
+# --- Confusion Matrix ---
 cm = confusion_matrix(ground_truth_labels, final_predictions)
+print("\n\n[INFO] Confusion Matrix:")
 
-tn, fp, fn, tp = cm.ravel()
+if num_classes == 2:
+    tn, fp, fn, tp = cm.ravel()
+    total_positives = tp + fn
+    total_negatives = tn + fp
+    tn_perc = (tn / total_negatives) * 100 if total_negatives > 0 else 0
+    fp_perc = (fp / total_negatives) * 100 if total_negatives > 0 else 0
+    fn_perc = (fn / total_positives) * 100 if total_positives > 0 else 0
+    tp_perc = (tp / total_positives) * 100 if total_positives > 0 else 0
 
-# Calcolo delle percentuali
-total_positives = tp + fn
-total_negatives = tn + fp
+    print("-" * 55)
+    print(f"| {'':^25} | {'Predicted':^25} |")
+    print("-" * 55)
+    print(f"| {'':^25} | {'Negative (0)':^12} | {'Positive (1)':^12} |")
+    print("-" * 55)
+    print(f"| {'Actual Negative (0)':<25} | {tn:<5} ({tn_perc:.1f}%) | {fp:<5} ({fp_perc:.1f}%) |")
+    print("-" * 55)
+    print(f"| {'Actual Positive (1)':<25} | {fn:<5} ({fn_perc:.1f}%) | {tp:<5} ({tp_perc:.1f}%) |")
+    print("-" * 55)
+    print("\nLegend:")
+    print(f"TP (True Positives): {tp}")
+    print(f"TN (True Negatives): {tn}")
+    print(f"FP (False Positives): {fp} (Type I Error)")
+    print(f"FN (False Negatives): {fn} (Type II Error)")
 
-tn_perc = (tn / total_negatives) * 100 if total_negatives > 0 else 0
-fp_perc = (fp / total_negatives) * 100 if total_negatives > 0 else 0
-fn_perc = (fn / total_positives) * 100 if total_positives > 0 else 0
-tp_perc = (tp / total_positives) * 100 if total_positives > 0 else 0
+else: # Multi-class printing
+    class_names_int = sorted([int(c) for c in class_names])
+    header = f"| {'Actual ' + chr(92) + ' Predicted':^20} |" + "".join([f" {i:^7} |" for i in class_names_int])
+    print("-" * len(header))
+    print(header)
+    print("-" * len(header))
 
+    for i, row in enumerate(cm):
+        row_sum = np.sum(row)
+        line = f"| {class_names_int[i]:^20} |"
+        for j, val in enumerate(row):
+            perc = (val / row_sum) * 100 if row_sum > 0 else 0
+            cell = f"{val}|{perc:3.0f}%"
+            line += f" {cell:^7} |"
+        print(line)
+        print("-" * len(header))
 
-print("\n\n[INFO] Matrice di Confusione:")
-print("-" * 55)
-print(f"| {'':^25} | {'Predicted':^25} |")
-print("-" * 55)
-print(f"| {'':^25} | {'Negative':^12} | {'Positive':^12} |")
-print("-" * 55)
-print(f"| {'Actual Negative':<25} | {tn:<5} ({tn_perc:.1f}%) | {fp:<5} ({fp_perc:.1f}%) |")
-print("-" * 55)
-print(f"| {'Actual Positive':<25} | {fn:<5} ({fn_perc:.1f}%) | {tp:<5} ({tp_perc:.1f}%) |")
-print("-" * 55)
-
-print("\nLegenda:")
-print(f"TP (True Positives): {tp} - Correttamente classificati come Positivi")
-print(f"TN (True Negatives): {tn} - Correttamente classificati come Negativi")
-print(f"FP (False Positives): {fp} - Negativi erroneamente classificati come Positivi (Errore di Tipo I)")
-print(f"FN (False Negatives): {fn} - Positivi erroneamente classificati come Negativi (Errore di Tipo II)")
+    print("\nLegend: (Value|Row %)")
