@@ -83,14 +83,23 @@ Guida l'utente nel versionamento dei dati.
 1.  **Attivazione Ambiente**: Viene attivato l'ambiente `dvc`.
 2.  **Esecuzione DVC Manager**: Lo script `dvc_manager.py` astrae i comandi `dvc add`, `dvc commit`, `dvc push` e `git commit/push` in un'interfaccia guidata.
 
-### 5. Labeling dei dati
+### 5. Pull di un Dataset Esistente (DVC)
+Scarica i dati di una commessa esistente dal remote storage di DVC.
+
+**Flusso di lavoro:**
+1.  **Apri un terminale** nella cartella `ai-data`.
+2.  **Aggiorna il repository Git** per ottenere i file `.dvc` più recenti con il comando: `git pull`
+3.  **Scarica i dati** usando DVC. Specifica il file `.dvc` della commessa che ti interessa (es. `data/1234.dvc`): `dvc pull data/1234.dvc`
+4.  **Attendi il completamento**: DVC scaricherà i file necessari nella cartella `ai-data/data/<numero_commessa>`.
+
+### 6. Labeling dei dati
 Fornisce accesso a strumenti per l'etichettatura.
 
 **Flusso di lavoro:**
 1.  **Sottomenù**: L'utente sceglie tra **Object Detection (labelImg)** e **Segmentation (Mask Painter)**.
 2.  **Attivazione Ambiente e Avvio Tool**: Viene attivato l'ambiente Conda dedicato e avviata l'applicazione corrispondente.
 
-### 6. Esporta Modello in ONNX
+### 7. Esporta Modello in ONNX
 Converte un modello addestrato nel formato ONNX per l'inferenza.
 
 **Flusso di lavoro:**
