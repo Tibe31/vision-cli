@@ -14,6 +14,7 @@ try:
 except ImportError:
     comet_ml = None
 
+import onnx
 import numpy as np
 import torch
 import torch.distributed as dist
@@ -256,6 +257,7 @@ def train(hyp, opt, device, callbacks):
 
     # Resume
     best_fitness, start_epoch = 0.0, 0
+    best_val_loss, best_val_accuracy = float('inf'), 0.0 # Inizializzazione per i metadati
     if pretrained:
         if resume:
             best_fitness, start_epoch, epochs = smart_resume(ckpt, optimizer, ema, weights, epochs, resume)
@@ -467,6 +469,9 @@ def train(hyp, opt, device, callbacks):
             stop = stopper(epoch=epoch, fitness=fi)  # early stop check
             if fi > best_fitness:
                 best_fitness = fi
+                # Salva le migliori metriche per i metadati ONNX
+                best_val_loss = sum(results[4:7]) # Somma di val_loss(box, obj, cls)
+                best_val_accuracy = results[2]      # mAP@.5
             log_vals = list(mloss) + list(results) + lr
             callbacks.run("on_fit_epoch_end", log_vals, epoch, best_fitness, fi)
 
@@ -566,6 +571,17 @@ def train(hyp, opt, device, callbacks):
                     if generated_onnx_file.exists():
                         os.rename(generated_onnx_file, final_onnx_path)
                         LOGGER.info(f"Conversione ONNX completata. Modello salvato in: {final_onnx_path}")
+
+                        # --- AGGIUNTA METADATI AL MODELLO ONNX ---
+                        LOGGER.info("Aggiungo metadati di performance al modello ONNX...")
+                        if best_val_loss == float('inf') or best_val_accuracy == 0.0:
+                            LOGGER.warning("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
+                        else:
+                            onnx_model = onnx.load(str(final_onnx_path))
+                            onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_loss', value=f'{best_val_loss:.4f}'))
+                            onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_accuracy', value=f'{best_val_accuracy:.4f}')) # mAP@.5
+                            onnx.save(onnx_model, str(final_onnx_path))
+                            LOGGER.info(f"Metadati aggiunti: best_val_loss={best_val_loss:.4f}, best_val_accuracy={best_val_accuracy:.4f}")
                     else:
                         LOGGER.warning(f"ATTENZIONE: Il file ONNX non stato trovato in {generated_onnx_file} dopo la conversione.")
 

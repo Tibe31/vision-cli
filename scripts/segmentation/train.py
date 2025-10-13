@@ -2,8 +2,31 @@ import os
 import sys
 import yaml
 import argparse
+import onnx
 import pytorch_lightning as pl
-from pytorch_lightning.callbacks import ModelCheckpoint
+from pytorch_lightning.callbacks import ModelCheckpoint, Callback
+
+# Custom callback to capture best metrics
+class MetricsCaptureCallback(Callback):
+    def __init__(self, monitor='valid_loss', mode='min'):
+        super().__init__()
+        self.monitor = monitor
+        self.mode = mode
+        self.best_score = float('inf') if mode == 'min' else float('-inf')
+        self.best_metrics = {}
+
+    def on_validation_epoch_end(self, trainer, pl_module):
+        metrics = trainer.callback_metrics
+        current_score = metrics.get(self.monitor)
+
+        if current_score is None:
+            return
+
+        if (self.mode == 'min' and current_score < self.best_score) or \
+           (self.mode == 'max' and current_score > self.best_score):
+            self.best_score = current_score
+            self.best_metrics['best_val_loss'] = metrics.get('valid_loss')
+            #self.best_metrics['best_val_accuracy'] = metrics.get('valid_dataset_iou') # o 'valid_per_image_iou'
 
 # Ensure scripts directory is in sys.path to allow central config import
 scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -65,20 +88,24 @@ def main():
 
     # --- Checkpoint Callback ---
     output_cfg = config.get('output', {})
+    monitor_metric = output_cfg.get('monitor', 'valid_loss')
+    monitor_mode = output_cfg.get('mode', 'min')
+
     checkpoint_callback = ModelCheckpoint(
-        monitor=output_cfg.get('monitor', 'valid_loss'),
+        monitor=monitor_metric,
         dirpath=output_dir,
         filename=output_cfg.get('checkpoint_name', 'best_model_{epoch}-{valid_loss:.2f}'),
         save_top_k=output_cfg.get('save_top_k', 1),
-        mode=output_cfg.get('mode', 'min'),
+        mode=monitor_mode,
         verbose=True,
     )
+    metrics_capture_callback = MetricsCaptureCallback(monitor=monitor_metric, mode=monitor_mode)
 
     # --- Trainer ---
     trainer_cfg = config['training']
     trainer = pl.Trainer(
         max_epochs=trainer_cfg.get('epochs', 50),
-        callbacks=[checkpoint_callback],
+        callbacks=[checkpoint_callback, metrics_capture_callback],
         logger=False,
     )
 
@@ -123,6 +150,29 @@ def main():
             print(f"Eseguo comando: {' '.join(command)}")
             result = subprocess.run(command, check=True, capture_output=True, text=True)
             print(f"Conversione ONNX completata. Output dello script:\n{result.stdout}")
+
+            # --- AGGIUNTA METADATI AL MODELLO ONNX ---
+            # Costruisci il percorso del file ONNX basandoti sulla logica dello script di export
+            h, w = config['model']['input_size']
+            onnx_filename = f"unet_resnet34_{h}x{w}_fixed.onnx"
+            final_onnx_path = os.path.join(final_output_dir, onnx_filename)
+
+            if not os.path.exists(final_onnx_path):
+                print(f"ATTENZIONE: File ONNX non trovato in {final_onnx_path}. Salto aggiunta metadati.")
+            else:
+                print("Aggiungo metadati di performance al modello ONNX...")
+                best_metrics = metrics_capture_callback.best_metrics
+                best_loss = best_metrics.get('best_val_loss')
+                #best_accuracy = best_metrics.get('best_val_accuracy')
+
+                if best_loss is None:# or best_accuracy is None:
+                    print("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
+                else:
+                    onnx_model = onnx.load(final_onnx_path)
+                    onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_loss', value=f'{best_loss:.4f}'))
+                    #onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_accuracy', value=f'{best_accuracy:.4f}')) # dataset_iou
+                    onnx.save(onnx_model, final_onnx_path)
+                    print(f"Metadati aggiunti: best_val_loss={best_loss:.4f}") #best_val_accuracy={best_accuracy:.4f}")
 
             # 4. Pulisci il file di configurazione temporaneo
             if temp_config_path and os.path.exists(temp_config_path):

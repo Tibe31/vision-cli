@@ -3,6 +3,7 @@ import datetime
 import os
 import argparse
 import numpy as np
+import onnx
 
 # Importazione dei percorsi centralizzati
 from config_paths import PATHS
@@ -233,6 +234,20 @@ if best_model_path and os.path.isdir(best_model_path):
             print(result.stderr)
         
         print(f"\nConversione ONNX completata. Modello salvato in: {output_onnx_path}")
+
+        # --- AGGIUNTA METADATI AL MODELLO ONNX ---
+        print("Aggiungo metadati di performance al modello ONNX...")
+        best_loss = callback_instance.best_loss
+        best_accuracy = callback_instance.best_accuracy
+
+        if best_loss == np.Inf or best_accuracy == -np.Inf:
+            print("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
+        else:
+            onnx_model = onnx.load(output_onnx_path)
+            onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_loss', value=f'{best_loss:.4f}'))
+            onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_accuracy', value=f'{best_accuracy:.4f}'))
+            onnx.save(onnx_model, output_onnx_path)
+            print(f"Metadati aggiunti: best_val_loss={best_loss:.4f}, best_val_accuracy={best_accuracy:.4f}")
 
     except (subprocess.CalledProcessError, FileNotFoundError) as e:
         print("\n--- ERRORE durante la conversione ONNX ---")
