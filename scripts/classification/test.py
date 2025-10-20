@@ -5,11 +5,11 @@ import argparse
 import numpy as np
 import tensorflow as tf
 from tensorflow.keras.models import load_model
-from tensorflow.keras.metrics import Metric
 from sklearn.metrics import f1_score, confusion_matrix
 from utils.config_loader import Config
 from config_paths import PATHS
 from shared_utils import select_model_interactively
+import shutil
 
 # ---------------------------
 # Custom F1Score metric
@@ -64,7 +64,6 @@ def find_best_threshold(labels, scores):
 # ---------------------------
 # Main
 # ---------------------------
-
 parser = argparse.ArgumentParser(description="Interactive classification testing script.")
 parser.add_argument("commessa", help="Project ID (e.g., 1870)")
 parser.add_argument("modello", help="Model name (e.g., st1_seg)")
@@ -84,8 +83,7 @@ print(f"[INFO] Project: {commessa} / {modello}")
 # --- Load Config ---
 try:
     config = Config(path=config_path)
-    print(f"[INFO] Loaded configuration from: {config_path}")
-    print()
+    print(f"[INFO] Loaded configuration from: {config_path}\n")
 except FileNotFoundError:
     print(f"[ERROR] Configuration file not found at: {config_path}")
     exit()
@@ -94,18 +92,22 @@ except FileNotFoundError:
 model_path = select_model_interactively(model_dir)
 if not model_path:
     sys.exit(0)
-# --- End of Interactive Model Selection ---
 
-# 🧠 Estrai input_shape dal nome file
+# --- Clear output directory ---
+if os.path.exists(args.outputs_path):
+    shutil.rmtree(args.outputs_path)
+os.makedirs(args.outputs_path, exist_ok=True)
+print(f"[INFO] Cleared output directory: {args.outputs_path}")
+
+# ?? Estrai input_shape dal nome file
 filename = os.path.basename(model_path)
 try:
     shape_part = filename.split('_')[:4]  # es: 8_512_512_3
     input_shape = tuple(map(int, shape_part[1:]))  # (512, 512, 3)
-except Exception as e:
+except Exception:
     print(f"[ERRORE] Impossibile estrarre input_shape da: {filename}, uso default (512, 512, 3)")
     input_shape = (512, 512, 3)
 
-# Use settings from config file, with defaults if not present
 DATA_PATH = args.images_path
 threshold = config['test']['threshold']
 mode = config['test']['mode']
@@ -114,37 +116,26 @@ if not DATA_PATH:
     print("[ERROR] 'test_path' not found in config file. Please define the test data directory.")
     exit()
 
-# ✅ Carica modello con oggetti custom
-print()
-print(f"[INFO] Loading model: {model_path}...")
+# --- Load model ---
+print(f"\n[INFO] Loading model: {model_path}...")
 model = load_model(model_path, compile=False)
-model.compile(
-    optimizer="sgd",  # anche placeholder
-    loss="binary_crossentropy",
-    metrics=[F1Score(name="val_f1_score")])
+model.compile(optimizer="sgd", loss="binary_crossentropy", metrics=[F1Score(name="val_f1_score")])
 print("[INFO] Modello caricato.")
 print(model.summary())
 
-# Get number of classes from the model's output layer
+# --- Determine number of classes ---
 num_classes = model.output_shape[-1]
-if num_classes == 1: # Handle binary case (output is a single neuron)
+if num_classes == 1:
     num_classes = 2
-
 print(f"[INFO] Number of classes detected: {num_classes}")
 
 count_images = 0
 ground_truth_labels = []
 predicted_labels = []
-predicted_probabilities = [] # For binary case
+predicted_probabilities = []
 
-# --- Directory Setup ---
-os.makedirs(args.outputs_path, exist_ok=True)
-print(f"[INFO] Saving results to: {args.outputs_path}")
-
-# Get class names from the data directory
+# --- Setup output directories for each class ---
 class_names = sorted(os.listdir(DATA_PATH))
-
-# Create output directories for each class prediction
 output_dirs = {cls_name: os.path.join(args.outputs_path, str(cls_name)) for cls_name in class_names}
 for d in output_dirs.values():
     os.makedirs(d, exist_ok=True)
@@ -160,13 +151,11 @@ for true_class_name in class_names:
     for img_name in os.listdir(dir_path):
         image_path = os.path.join(dir_path, img_name)
         image_bgr = cv2.imread(image_path)
-
         if image_bgr is None:
             print(f"[WARN] Skipping invalid image: {image_path}")
             continue
 
         count_images += 1
-
         try:
             image_resized = cv2.resize(image_bgr, (input_shape[1], input_shape[0]))
         except Exception as e:
@@ -177,30 +166,41 @@ for true_class_name in class_names:
         image_input = np.expand_dims(image_normalized, axis=0)
 
         # --- Prediction ---
-        predictions = model.predict(image_input)[0]
+        predictions = model.predict(image_input, verbose=0)[0]
+        if count_images <= 3:
+            print(f"[DEBUG] Raw prediction for {img_name}: {predictions}")
 
         if num_classes == 2:
-            # Binary classification logic
-            prediction_score = predictions[0]
+            if predictions.shape[-1] == 1:       # Sigmoid
+                prediction_score = float(predictions[0])
+            elif predictions.shape[-1] == 2:     # Softmax
+                prediction_score = float(predictions[1])
+            else:
+                raise ValueError(f"Unexpected binary output shape: {predictions.shape}")
+
             predicted_probabilities.append(prediction_score)
             predicted_class_idx = 1 if prediction_score >= threshold else 0
-            confidence = prediction_score if predicted_class_idx == 1 else 1 - prediction_score
-            output_filename = f"{confidence:.4f}_orig-{true_class_name}_{img_name}"
+            confidence = prediction_score  # usa score reale del modello
             predicted_class_name = str(predicted_class_idx)
         else:
-            # Multi-class classification logic
             predicted_class_idx = np.argmax(predictions)
             confidence = predictions[predicted_class_idx]
-            output_filename = f"{confidence:.4f}_orig-{true_class_name}_{img_name}"
             predicted_class_name = class_names[predicted_class_idx]
 
         ground_truth_labels.append(int(true_class_name))
         predicted_labels.append(int(predicted_class_name))
 
         # --- Save Image ---
-        output_path = os.path.join(output_dirs[predicted_class_name], output_filename)
-        cv2.imwrite(output_path, image_bgr)
+        output_subdir = os.path.join(args.outputs_path, str(true_class_name))
+        os.makedirs(output_subdir, exist_ok=True)
 
+        # Rimuove eventuale prefisso numerico originale
+        base_name = "_".join(img_name.split("_")[1:]) if "_" in img_name else img_name
+        output_filename = f"{confidence:.6f}_{base_name}"
+        output_path = os.path.join(output_subdir, output_filename)
+
+        cv2.imwrite(output_path, image_bgr)
+        print(f"[SAVE] {output_path} | score: {prediction_score:.6f}")
 
 # ---------------------------
 # Final Evaluation
@@ -211,16 +211,13 @@ if num_classes == 2:
     best_threshold, best_f1 = find_best_threshold(ground_truth_labels, predicted_probabilities)
     print(f"[INFO] Best threshold found: {best_threshold:.3f}")
     print(f"[INFO] Optimal F1-score: {best_f1:.3f}")
-    # Use the best threshold for the final confusion matrix
     final_predictions = (np.array(predicted_probabilities) >= best_threshold).astype(int)
 else:
-    # For multi-class, the prediction is already the final one (from argmax)
     final_predictions = predicted_labels
-
 
 # --- Confusion Matrix ---
 cm = confusion_matrix(ground_truth_labels, final_predictions)
-print("\n\n[INFO] Confusion Matrix:")
+print("\n[INFO] Confusion Matrix:")
 
 if num_classes == 2:
     tn, fp, fn, tp = cm.ravel()
@@ -245,8 +242,7 @@ if num_classes == 2:
     print(f"TN (True Negatives): {tn}")
     print(f"FP (False Positives): {fp} (Type I Error)")
     print(f"FN (False Negatives): {fn} (Type II Error)")
-
-else: # Multi-class printing
+else:
     class_names_int = sorted([int(c) for c in class_names])
     header = f"| {'Actual ' + chr(92) + ' Predicted':^20} |" + "".join([f" {i:^7} |" for i in class_names_int])
     print("-" * len(header))
