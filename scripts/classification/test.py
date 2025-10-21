@@ -171,6 +171,9 @@ for true_class_name in class_names:
         if count_images <= 3:
             print(f"[DEBUG] Raw prediction for {img_name}: {predictions}")
 
+        # Inizializza filename_prefix
+        filename_prefix = "" 
+        
         if num_classes == 2:
             if predictions.shape[-1] == 1:       
                 prediction_score = float(predictions[0])
@@ -183,15 +186,19 @@ for true_class_name in class_names:
             predicted_class_idx = 1 if prediction_score >= threshold else 0
             confidence = prediction_score 
             predicted_class_name = str(predicted_class_idx)
+            
+            # CASO BINARIO: Prefisso = Score (es. "0.992345")
+            filename_prefix = f"{confidence:.6f}"
+            
         else:
             # --- Multi-Classe (N > 2) ---
             predicted_class_idx = np.argmax(predictions)
             confidence = predictions[predicted_class_idx]
-            # Otteniamo il nome della classe predetta (es. '3')
             predicted_class_name = class_names[predicted_class_idx] 
-            
-            # Assegna il valore di 'confidence' a 'prediction_score'
             prediction_score = confidence 
+            
+            # CASO MULTI-CLASSE: Prefisso = Classe Predetta (es. "3")
+            filename_prefix = predicted_class_name 
             
         ground_truth_labels.append(int(true_class_name)) 
         predicted_labels.append(int(predicted_class_name)) 
@@ -203,13 +210,12 @@ for true_class_name in class_names:
         # Rimuove eventuale prefisso numerico originale
         base_name = "_".join(img_name.split("_")[1:]) if "_" in img_name else img_name
         
-        # 🟢 CORREZIONE QUI: Usa la CLASSE PREDETTA come prefisso
-        output_filename = f"{predicted_class_name}_{base_name}" 
+        # Usa il prefisso condizionale definito sopra
+        output_filename = f"{filename_prefix}_{base_name}" 
         
         output_path = os.path.join(output_subdir, output_filename)
 
         cv2.imwrite(output_path, image_bgr)
-        # 'prediction_score' è ora definita in entrambi i rami IF/ELSE
         print(f"[SAVE] {output_path} | score: {prediction_score:.6f}") 
 
 # ---------------------------
@@ -257,7 +263,7 @@ else:
     # Stampa tabellare per la matrice di confusione multi-classe
     class_names_int = sorted([int(c) for c in class_names])
     
-    # Correzione del SyntaxError: l'intestazione con il backslash è definita separatamente
+    # Correzione del SyntaxError
     header_title = 'Actual \\ Predicted'
     header = f"| {header_title:^20} |" + "".join([f" {i:^7} |" for i in class_names_int])
     
