@@ -6,7 +6,7 @@ import numpy as np
 import tensorflow as tf
 from tensorflow.keras.models import load_model
 from sklearn.metrics import f1_score, confusion_matrix
-from utils.config_loader import Config
+from utils.config_loader import Config 
 from config_paths import PATHS
 from shared_utils import select_model_interactively
 import shutil
@@ -49,12 +49,13 @@ class F1Score(tf.keras.metrics.Metric):
 # Threshold optimization
 # ---------------------------
 def find_best_threshold(labels, scores):
+    """Calcola la soglia ottimale per massimizzare l'F1-score in classificazione binaria."""
     thresholds = np.linspace(0, 1, num=100)
     best_f1 = 0
     best_threshold = 0
     for threshold in thresholds:
         predicted = (np.array(scores) >= threshold).astype(int)
-        f1 = f1_score(labels, predicted, average='macro')
+        f1 = f1_score(labels, predicted, average='macro') 
         if f1 > best_f1:
             best_f1 = f1
             best_threshold = threshold
@@ -99,11 +100,11 @@ if os.path.exists(args.outputs_path):
 os.makedirs(args.outputs_path, exist_ok=True)
 print(f"[INFO] Cleared output directory: {args.outputs_path}")
 
-# ?? Estrai input_shape dal nome file
+# Estrai input_shape dal nome file
 filename = os.path.basename(model_path)
 try:
-    shape_part = filename.split('_')[:4]  # es: 8_512_512_3
-    input_shape = tuple(map(int, shape_part[1:]))  # (512, 512, 3)
+    shape_part = filename.split('_')[:4]  
+    input_shape = tuple(map(int, shape_part[1:]))  
 except Exception:
     print(f"[ERRORE] Impossibile estrarre input_shape da: {filename}, uso default (512, 512, 3)")
     input_shape = (512, 512, 3)
@@ -118,14 +119,14 @@ if not DATA_PATH:
 
 # --- Load model ---
 print(f"\n[INFO] Loading model: {model_path}...")
-model = load_model(model_path, compile=False)
+custom_objects = {"F1Score": F1Score}
+model = load_model(model_path, custom_objects=custom_objects, compile=False)
 model.compile(optimizer="sgd", loss="binary_crossentropy", metrics=[F1Score(name="val_f1_score")])
 print("[INFO] Modello caricato.")
-print(model.summary())
 
 # --- Determine number of classes ---
 num_classes = model.output_shape[-1]
-if num_classes == 1:
+if num_classes == 1: 
     num_classes = 2
 print(f"[INFO] Number of classes detected: {num_classes}")
 
@@ -144,7 +145,7 @@ for d in output_dirs.values():
 for true_class_name in class_names:
     dir_path = os.path.join(DATA_PATH, true_class_name)
     if not os.path.isdir(dir_path):
-        continue
+        continue 
 
     print(f"[INFO] Analyzing class: {true_class_name}")
 
@@ -171,24 +172,29 @@ for true_class_name in class_names:
             print(f"[DEBUG] Raw prediction for {img_name}: {predictions}")
 
         if num_classes == 2:
-            if predictions.shape[-1] == 1:       # Sigmoid
+            if predictions.shape[-1] == 1:       
                 prediction_score = float(predictions[0])
-            elif predictions.shape[-1] == 2:     # Softmax
+            elif predictions.shape[-1] == 2:     
                 prediction_score = float(predictions[1])
             else:
                 raise ValueError(f"Unexpected binary output shape: {predictions.shape}")
 
             predicted_probabilities.append(prediction_score)
             predicted_class_idx = 1 if prediction_score >= threshold else 0
-            confidence = prediction_score  # usa score reale del modello
+            confidence = prediction_score 
             predicted_class_name = str(predicted_class_idx)
         else:
+            # --- Multi-Classe (N > 2) ---
             predicted_class_idx = np.argmax(predictions)
             confidence = predictions[predicted_class_idx]
-            predicted_class_name = class_names[predicted_class_idx]
-
-        ground_truth_labels.append(int(true_class_name))
-        predicted_labels.append(int(predicted_class_name))
+            # Otteniamo il nome della classe predetta (es. '3')
+            predicted_class_name = class_names[predicted_class_idx] 
+            
+            # Assegna il valore di 'confidence' a 'prediction_score'
+            prediction_score = confidence 
+            
+        ground_truth_labels.append(int(true_class_name)) 
+        predicted_labels.append(int(predicted_class_name)) 
 
         # --- Save Image ---
         output_subdir = os.path.join(args.outputs_path, str(true_class_name))
@@ -196,11 +202,15 @@ for true_class_name in class_names:
 
         # Rimuove eventuale prefisso numerico originale
         base_name = "_".join(img_name.split("_")[1:]) if "_" in img_name else img_name
-        output_filename = f"{confidence:.6f}_{base_name}"
+        
+        # 🟢 CORREZIONE QUI: Usa la CLASSE PREDETTA come prefisso
+        output_filename = f"{predicted_class_name}_{base_name}" 
+        
         output_path = os.path.join(output_subdir, output_filename)
 
         cv2.imwrite(output_path, image_bgr)
-        print(f"[SAVE] {output_path} | score: {prediction_score:.6f}")
+        # 'prediction_score' è ora definita in entrambi i rami IF/ELSE
+        print(f"[SAVE] {output_path} | score: {prediction_score:.6f}") 
 
 # ---------------------------
 # Final Evaluation
@@ -213,13 +223,14 @@ if num_classes == 2:
     print(f"[INFO] Optimal F1-score: {best_f1:.3f}")
     final_predictions = (np.array(predicted_probabilities) >= best_threshold).astype(int)
 else:
-    final_predictions = predicted_labels
+    final_predictions = predicted_labels 
 
 # --- Confusion Matrix ---
 cm = confusion_matrix(ground_truth_labels, final_predictions)
 print("\n[INFO] Confusion Matrix:")
 
 if num_classes == 2:
+    # Stampa dettagliata per la matrice di confusione binaria
     tn, fp, fn, tp = cm.ravel()
     total_positives = tp + fn
     total_negatives = tn + fp
@@ -243,8 +254,13 @@ if num_classes == 2:
     print(f"FP (False Positives): {fp} (Type I Error)")
     print(f"FN (False Negatives): {fn} (Type II Error)")
 else:
+    # Stampa tabellare per la matrice di confusione multi-classe
     class_names_int = sorted([int(c) for c in class_names])
-    header = f"| {'Actual ' + chr(92) + ' Predicted':^20} |" + "".join([f" {i:^7} |" for i in class_names_int])
+    
+    # Correzione del SyntaxError: l'intestazione con il backslash è definita separatamente
+    header_title = 'Actual \\ Predicted'
+    header = f"| {header_title:^20} |" + "".join([f" {i:^7} |" for i in class_names_int])
+    
     print("-" * len(header))
     print(header)
     print("-" * len(header))
