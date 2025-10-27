@@ -1,5 +1,6 @@
 import matplotlib.pyplot as plt
 import numpy as np
+from sklearn.utils import class_weight
 
 #show all the images in the training batch
 def show_augmentations(batch_size, generator):
@@ -39,3 +40,20 @@ def show_augmentations(batch_size, generator):
 
     plt.tight_layout()
     plt.show()
+    
+    
+def calculate_auto_class_weights(train_generator):
+    if train_generator:
+        class_labels = train_generator.classes
+        unique_classes = np.unique(class_labels)
+        computed_class_weights = class_weight.compute_class_weight(
+            'balanced',
+            classes=unique_classes,
+            y=class_labels
+        )
+        class_weight_dict = dict(zip(unique_classes, computed_class_weights))
+        print(f"[INFO] Class weights calcolati automaticamente: {class_weight_dict}")
+        return class_weight_dict
+    else:
+        print("[INFO] Impossibile calcolare i class weights: train_generator non disponibile.")
+        return None

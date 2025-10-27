@@ -4,13 +4,14 @@ import os
 import argparse
 import numpy as np
 import onnx
+from sklearn.utils import class_weight
 
 # Importazione dei percorsi centralizzati
 from config_paths import PATHS
 
 from utils.config_loader import Config
 from model.image_classification_model import ImageClassificationModel
-from utils.utils import show_augmentations
+from utils.utils import show_augmentations, calculate_auto_class_weights
 from utils.callbacks import ModelCheckpointCallback
 from utils.data_splitter import perform_auto_split
 
@@ -145,11 +146,23 @@ model.compile(
     metrics=metrics
 )
 
+
+class_weights_cfg = config.cfg.get('class_weights', None)
+class_weight_dict = None # Initialize to None
+
+if class_weights_cfg and class_weights_cfg.get('enabled', False):
+    print("[INFO] Calcolo automatico dei pesi delle classi abilitato.")
+    class_weight_dict = calculate_auto_class_weights(train_generator)
+else:
+    print("[INFO] Calcolo dei pesi delle classi disabilitato.")
+    class_weight_dict = None
+
 # === Addestramento ===
 history = model.fit(
     train_generator,
     epochs=config['epochs'],
     validation_data=validation_generator,
+    class_weight=class_weight_dict,
     callbacks=[model_checkpoint_callback]
 )
 
