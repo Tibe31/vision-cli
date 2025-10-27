@@ -236,6 +236,7 @@ cm = confusion_matrix(ground_truth_labels, final_predictions)
 print("\n[INFO] Confusion Matrix:")
 
 if num_classes == 2:
+    cm = confusion_matrix(ground_truth_labels, final_predictions, labels=[0, 1])
     # Stampa dettagliata per la matrice di confusione binaria
     tn, fp, fn, tp = cm.ravel()
     total_positives = tp + fn
