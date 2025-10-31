@@ -132,7 +132,7 @@ echo %ESC%[0m
 
 echo.
 echo ===============================================
-echo  Scegli uno script da eseguire:
+echo  Scegli un task da eseguire:
 echo ===============================================
 echo.
 echo  [93m1. Train[0m
