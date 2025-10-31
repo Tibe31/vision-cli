@@ -71,13 +71,48 @@ REM Assicura che Python possa importare i moduli in scripts/
 for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=!SCRIPTS_DIR!;%PYTHONPATH%"
 
-python "!export_script_path_py!" %commessa% !modello! --stage select_and_export_openvino
+for /f "delims=" %%a in ('python "!export_script_path_py!" %commessa% !modello! --stage select_and_export_openvino') do (
+    set "openvino_model_path=%%a"
+)
+
+if not defined openvino_model_path (
+    echo.
+    echo ATTENZIONE: Lo script di esportazione non ha restituito un percorso valido.
+    pause
+    exit /b
+)
+
+echo.
+echo --- Esportazione OpenVINO completata. Modello esportato in: !openvino_model_path!
+echo.
+
+REM --- Fase 3: Quantizzazione del modello ---
+echo.
+echo --- Inizio Quantizzazione Modello ---
+echo.
+
+echo Attivazione dell'ambiente Conda: 'openvino_quant'...
+call conda activate openvino_quant
+if errorlevel 1 (
+    echo ERRORE: Impossibile attivare l'ambiente Conda 'openvino_quant'.
+    pause
+    exit /b
+)
+
+set "quant_script_path=C:/AI_projects/ai-engine/scripts/openvino/quant_openvino.py"
+set "val_dataset_path=C:/AI_projects/ai-data/data/%commessa%/!modello!/dataset/val/images"
+set "quantized_output_dir=C:/AI_projects/ai-data/artifacts/%commessa%/!modello!/quantized_models/!modello!"
+
+
+python "!quant_script_path!" --model "!openvino_model_path!" --val_dataset "!val_dataset_path!" --output_dir "!quantized_output_dir!"
 
 if errorlevel 1 (
     echo.
-    echo ATTENZIONE: Lo script di esportazione sembra essere terminato con un errore.
+    echo ATTENZIONE: Lo script di quantizzazione sembra essere terminato con un errore.
     pause
 )
+
+call conda deactivate
 
 echo.
 echo --- Processo terminato ---

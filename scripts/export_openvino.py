@@ -64,8 +64,10 @@ def select_item_from_list(items, item_type="elemento"):
 def convert_to_openvino(onnx_file_path):
     eprint(f"Conversione del modello ONNX: {Path(onnx_file_path).name}")
     # Crea la cartella di output per i modelli OpenVINO
-    output_dir = Path(onnx_file_path).parent.parent / "openvino_models"
+    output_dir = Path(onnx_file_path).parent.parent / "openvino_models" / Path(onnx_file_path).stem
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    output_model_path = output_dir / f"{Path(onnx_file_path).stem}.xml"
 
     command = ["mo", "--input_model", str(onnx_file_path), "--output_dir", str(output_dir)]
     
@@ -73,6 +75,7 @@ def convert_to_openvino(onnx_file_path):
         eprint(f"Eseguo comando: {' '.join(command)}")
         subprocess.run(command, check=True, capture_output=True, text=True)
         eprint(f"\nConversione in OpenVINO completata. Modello salvato in: {output_dir}")
+        return str(output_model_path)
     except (FileNotFoundError, subprocess.CalledProcessError) as e:
         eprint("--- ERRORE durante la conversione in OpenVINO ---")
         if isinstance(e, subprocess.CalledProcessError):
@@ -125,7 +128,9 @@ def main():
             if not selected_item:
                 sys.exit(0)
             
-            convert_to_openvino(selected_item)
+            openvino_model_path = convert_to_openvino(selected_item)
+            if openvino_model_path:
+                print(openvino_model_path) # Print the path for the batch script
 
     except (FileNotFoundError, ValueError) as e:
         eprint(f"ERRORE: {e}")

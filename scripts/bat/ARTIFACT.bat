@@ -14,7 +14,7 @@ echo  Verifica preliminare degli ambienti virtuali Anaconda richiesti...
 echo ==========================================================
 echo.
 
-set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter labelimg tests openvino_env"
+set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter labelimg tests openvino_env openvino_quant"
 set "missing_envs="
 
 for %%e in (%envs_to_check%) do (
@@ -96,6 +96,11 @@ for %%e in (!missing_envs!) do (
         echo.
         echo --- Installazione dell'ambiente 'openvino_env' ---
         call conda env create -f "%~dp0..\..\envs\openvino_env.yml"
+    )
+    if "%%e"=="openvino_quant" (
+        echo.
+        echo --- Installazione dell'ambiente 'openvino_quant' ---
+        call conda env create -f "%~dp0..\..\envs\openvino_quant.yml"
     )
 )
 
