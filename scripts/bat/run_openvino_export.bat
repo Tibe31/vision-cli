@@ -12,7 +12,7 @@ if not defined commessa (
 )
 
 REM --- Percorso allo script Python ---
-set "export_script_path_py=C:/AI_projects/ai-engine/scripts/export_openvino.py"
+set "export_script_path_py=C:/AI_projects/ai-engine/scripts/openvino/export_openvino_model.py"
 
 REM --- Fase 1: Selezione del modello ---
 for /f "tokens=1" %%a in ('python "!export_script_path_py!" !commessa! --stage select_modello') do (

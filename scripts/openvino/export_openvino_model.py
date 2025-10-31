@@ -7,7 +7,7 @@ import subprocess
 import glob
 
 # Assicura che la directory degli script sia nel sys.path per importare config_paths
-scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '.'))
+scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
