@@ -26,4 +26,4 @@ jobs:
     - name: Run Test Suite
       shell: cmd
       run: |
-        call conda run -n tests python -m pytest -v -s --ignore=tests/mocks tests/
+        call scripts\bat\run_pytest.bat

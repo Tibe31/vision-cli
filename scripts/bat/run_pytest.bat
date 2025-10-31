@@ -20,7 +20,7 @@ echo.
 echo --- Esecuzione di pytest ---
 
 REM Esegui pytest con opzioni di verbosità (-v) e per mostrare i print (-s)
-python -m pytest -v -s --ignore=ai-engine/tests/mocks ai-engine/tests/
+python -m pytest -v -s --ignore=tests/mocks tests/
 
 set pytest_exit_code=%errorlevel%
 
@@ -35,6 +35,4 @@ popd
 
 echo.
 echo --- Script di test terminato. ---
-pause
-
 exit /b %pytest_exit_code%
