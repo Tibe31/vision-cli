@@ -130,7 +130,8 @@ def main():
             
             openvino_model_path = convert_to_openvino(selected_item)
             if openvino_model_path:
-                print(openvino_model_path) # Print the path for the batch script
+                onnx_model_name = Path(selected_item).stem
+                print(f"{openvino_model_path};{onnx_model_name}")
 
     except (FileNotFoundError, ValueError) as e:
         eprint(f"ERRORE: {e}")
