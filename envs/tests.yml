@@ -8,3 +8,8 @@ dependencies:
   - pytest
   - dvc
   - pyyaml
+  - pip:
+    - nncf
+    - openvino-dev
+    - torch
+    - torchvision

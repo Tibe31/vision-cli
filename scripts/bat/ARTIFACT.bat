@@ -14,7 +14,7 @@ echo  Verifica preliminare degli ambienti virtuali Anaconda richiesti...
 echo ==========================================================
 echo.
 
-set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter labelimg tests"
+set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter labelimg tests openvino_env openvino_quant"
 set "missing_envs="
 
 for %%e in (%envs_to_check%) do (
@@ -92,6 +92,16 @@ for %%e in (!missing_envs!) do (
         echo --- Installazione dell'ambiente 'tests' ---
         call conda env create -f "%~dp0..\..\envs\tests.yml"
     )
+    if "%%e"=="openvino_env" (
+        echo.
+        echo --- Installazione dell'ambiente 'openvino_env' ---
+        call conda env create -f "%~dp0..\..\envs\openvino_env.yml"
+    )
+    if "%%e"=="openvino_quant" (
+        echo.
+        echo --- Installazione dell'ambiente 'openvino_quant' ---
+        call conda env create -f "%~dp0..\..\envs\openvino_quant.yml"
+    )
 )
 
 echo.
@@ -127,7 +137,7 @@ echo %ESC%[0m
 
 echo.
 echo ===============================================
-echo  Scegli uno script da eseguire:
+echo  Scegli un task da eseguire:
 echo ===============================================
 echo.
 echo  [93m1. Train[0m
@@ -136,9 +146,10 @@ echo  [93m3. Crea Nuovo Progetto[0m
 echo  [93m4. Salva Modifiche Dati (DVC)[0m
 echo  [93m5. Labeling dei dati[0m
 echo  [93m6. Esporta Modello in ONNX[0m
+echo  [93m7. Esporta Modello in Formato Openvino[0m
 echo ===============================================
 
-set /p choice="Digita il numero dell'opzione (1-6): "
+set /p choice="Digita il numero dell'opzione (1-7): "
 if "%choice%"=="1" (
     call "%~dp0run_training.bat"
     goto menu
@@ -218,6 +229,10 @@ if "%choice%"=="5" (
 
 if "%choice%"=="6" (
     call "%~dp0run_exporting.bat"
+    goto menu
+)
+if "%choice%"=="7" (
+    call "%~dp0run_openvino_export.bat"
     goto menu
 )
 
