@@ -140,25 +140,17 @@ echo ===============================================
 echo  Scegli un task da eseguire:
 echo ===============================================
 echo.
-echo  [93m1. Train[0m
-echo  [93m2. Test[0m
-echo  [93m3. Crea Nuovo Progetto[0m
-echo  [93m4. Salva Modifiche Dati (DVC)[0m
-echo  [93m5. Labeling dei dati[0m
-echo  [93m6. Esporta Modello in ONNX[0m
-echo  [93m7. Esporta Modello in Formato Openvino[0m
+echo  [93m1. Crea Nuovo Progetto[0m
+echo  [93m2. Train[0m
+echo  [93m3. Test[0m
+echo  [93m4. Labeling dei dati[0m
+echo  [93m5. Esporta Modello in ONNX[0m
+echo  [93m6. Esporta Modello in Formato Openvino[0m
+echo  [93m7. Salva Modifiche Dati (DVC)[0m
 echo ===============================================
 
 set /p choice="Digita il numero dell'opzione (1-7): "
 if "%choice%"=="1" (
-    call "%~dp0run_training.bat"
-    goto menu
-)
-if "%choice%"=="2" (
-    call "%~dp0run_testing.bat"
-    goto menu
-)
-if "%choice%"=="3" (
     cls
     echo --- Creazione Nuovo Progetto ---
     set /p commessa="Numero della nuova commessa: "
@@ -206,7 +198,27 @@ if "%choice%"=="3" (
     pause >nul
     goto menu
 )
+if "%choice%"=="2" (
+    call "%~dp0run_training.bat"
+    goto menu
+)
+if "%choice%"=="3" (
+    call "%~dp0run_testing.bat"
+    goto menu
+)
 if "%choice%"=="4" (
+    goto labeling_menu
+)
+
+if "%choice%"=="5" (
+    call "%~dp0run_exporting.bat"
+    goto menu
+)
+if "%choice%"=="6" (
+    call "%~dp0run_openvino_export.bat"
+    goto menu
+)
+if "%choice%"=="7" (
     echo Attivazione dell'ambiente Conda: 'dvc'
     call conda activate dvc
     if errorlevel 1 (
@@ -220,19 +232,6 @@ if "%choice%"=="4" (
 
     echo Premi un tasto per tornare al menu principale...
     pause >nul
-    goto menu
-)
-
-if "%choice%"=="5" (
-    goto labeling_menu
-)
-
-if "%choice%"=="6" (
-    call "%~dp0run_exporting.bat"
-    goto menu
-)
-if "%choice%"=="7" (
-    call "%~dp0run_openvino_export.bat"
     goto menu
 )
 
