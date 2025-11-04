@@ -74,14 +74,15 @@ model_checkpoint_callback = callback_instance.get_callback()
 
 # === Dataset path ===
 dataset_root = os.path.join(PATHS["data"], args.project_number, args.station_number, "dataset")
+data_root = os.path.join(PATHS["data"], args.project_number, args.station_number)
 
 if config['auto_split']['enabled']:
     print("Eseguo auto split del dataset...")
     train_dir, val_dir, test_dir = perform_auto_split(config, args)
 else:
     print("Uso directory già divise nel dataset...")
-    train_dir = os.path.join(dataset_root, config[PATHS["training_conf_key"]])  # Es: "train"
-    val_dir = os.path.join(dataset_root, config[PATHS["validation_conf_key"]])  # Es: "val"
+    train_dir = os.path.join(data_root, config[PATHS["training_conf_key"]])  # Es: "train"
+    val_dir = os.path.join(data_root, config[PATHS["validation_conf_key"]])  # Es: "val"
     test_dir = None
 
 train_datagen = tf.keras.preprocessing.image.ImageDataGenerator(**train_augmentation_parameters)
