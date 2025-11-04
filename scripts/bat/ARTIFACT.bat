@@ -139,7 +139,6 @@ echo.
 echo ===============================================
 echo  Scegli un task da eseguire:
 echo ===============================================
-echo.
 echo  [93m1. Crea Nuovo Progetto[0m
 echo  [93m2. Train[0m
 echo  [93m3. Test[0m
