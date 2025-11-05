@@ -188,7 +188,9 @@ if "%choice%"=="1" (
     popd
     echo.
     echo Commessa !commessa! aggiunta a DVC con successo.
-    echo Ora puoi procedere a popolare la cartella dataset con le immagini del progetto.
+    echo.
+    echo Verra ora aperta la cartella in cui dovranno essere posizionate le immagini per eseguire il training. Verificare di utilizzare le immagini con il corretto pre processing eseguito in Halcon.
+    start "" "C:\AI_projects\ai-data\data\!commessa!\!modello!\dataset"
     echo.
     echo Disattivazione ambiente Conda...
     call conda deactivate
