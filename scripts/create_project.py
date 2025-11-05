@@ -61,6 +61,10 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
             os.makedirs(dataset_path / "images", exist_ok=True)
             os.makedirs(dataset_path / "labels", exist_ok=True)
             logs.append("[OK]   Cartelle 'images' e 'labels' create per object detection.")
+        elif model_type.lower() == 'segmentation':
+            os.makedirs(dataset_path / "images", exist_ok=True)
+            os.makedirs(dataset_path / "masks", exist_ok=True)
+            logs.append("[OK]   Cartelle 'images' e 'masks' create per segmentation.")
 
         logs.append("[OK]   Cartelle create con successo.")
     except OSError as e:

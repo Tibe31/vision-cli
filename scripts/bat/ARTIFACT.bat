@@ -195,6 +195,10 @@ if "%choice%"=="1" (
         echo.
         echo posizionare i txt generati con il tool di labeling all'interno della cartella labels e le immagini con nomi corrispondenti all'interno della cartella images
     )
+    if "!model_type!"=="segmentation" (
+        echo.
+        echo posizionare le maschere binarie generate con il tool di segmentazione all'interno della cartella masks e le immagini con nomi corrispondenti all'interno della cartella images
+    )
     echo.
     echo Disattivazione ambiente Conda...
     call conda deactivate
