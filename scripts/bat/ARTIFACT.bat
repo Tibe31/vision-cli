@@ -191,6 +191,10 @@ if "%choice%"=="1" (
     echo.
     echo Verra ora aperta la cartella in cui dovranno essere posizionate le immagini per eseguire il training. Verificare di utilizzare le immagini con il corretto pre processing eseguito in Halcon.
     start "" "C:\AI_projects\ai-data\data\!commessa!\!modello!\dataset"
+    if "!model_type!"=="object_detection" (
+        echo.
+        echo posizionare i txt generati con il tool di labeling all'interno della cartella labels e le immagini con nomi corrispondenti all'interno della cartella images
+    )
     echo.
     echo Disattivazione ambiente Conda...
     call conda deactivate

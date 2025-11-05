@@ -49,12 +49,19 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
     # Create Directories
     logs.append("\n[INFO] Creazione albero cartelle...")
     try:
-        os.makedirs(modello_data_path / "dataset", exist_ok=True)
+        dataset_path = modello_data_path / "dataset"
+        os.makedirs(dataset_path, exist_ok=True)
         os.makedirs(modello_data_path / "onnx_models", exist_ok=True)
         os.makedirs(modello_artifacts_path / "models", exist_ok=True)
         os.makedirs(modello_artifacts_path / "onnx_models", exist_ok=True)
         os.makedirs(modello_artifacts_path / "logs", exist_ok=True)
         os.makedirs(modello_artifacts_path / "test_folder", exist_ok=True)
+        
+        if model_type.lower() == 'object_detection':
+            os.makedirs(dataset_path / "images", exist_ok=True)
+            os.makedirs(dataset_path / "labels", exist_ok=True)
+            logs.append("[OK]   Cartelle 'images' e 'labels' create per object detection.")
+
         logs.append("[OK]   Cartelle create con successo.")
     except OSError as e:
         logs.append(f"[ERRORE] Impossibile creare le cartelle: {e}")
