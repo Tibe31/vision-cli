@@ -149,11 +149,34 @@ echo  [93m7. Salva Modifiche Dati (DVC)[0m
 echo ===============================================
 
 set /p choice="Digita il numero dell'opzione (1-7): "
-if "%choice%"=="1" (
+if "%choice%"=="1" goto choice_1
+if "%choice%"=="2" goto choice_2
+if "%choice%"=="3" goto choice_3
+if "%choice%"=="4" goto choice_4
+if "%choice%"=="5" goto choice_5
+if "%choice%"=="6" goto choice_6
+if "%choice%"=="7" goto choice_7
+goto choice_invalid
+
+:choice_1
     cls
     echo --- Creazione Nuovo Progetto ---
     set /p commessa="Numero della nuova commessa: "
+    if "!commessa!"=="" (
+        echo.
+        echo [ERRORE] Il numero della commessa non puo essere vuoto.
+        echo.
+        pause
+        goto menu
+    )
     set /p modello="Nome del nuovo modello: "
+    if "!modello!"=="" (
+        echo.
+        echo [ERRORE] Il nome del modello non puo essere vuoto.
+        echo.
+        pause
+        goto menu
+    )
     echo.
     echo Scegli il tipo di algoritmo:
     echo   1. Classification
@@ -183,14 +206,13 @@ if "%choice%"=="1" (
         echo ERRORE: Impossibile attivare l'ambiente Conda 'dvc'.
         goto end
     )
-    pushd ai-data
+    pushd "%~dp0..\..\..\ai-data"
     python %~dp0..\dvc_add_safe.py data/!commessa!
     popd
     echo.
     echo Commessa !commessa! aggiunta a DVC con successo.
     echo.
     echo Verra ora aperta la cartella in cui dovranno essere posizionate le immagini per eseguire il training. Verificare di utilizzare le immagini con il corretto pre processing eseguito in Halcon.
-    start "" "C:\AI_projects\ai-data\data\!commessa!\!modello!\dataset"
     if "!model_type!"=="object_detection" (
         echo.
         echo posizionare i txt generati con il tool di labeling all'interno della cartella labels e le immagini con nomi corrispondenti all'interno della cartella images
@@ -199,35 +221,42 @@ if "%choice%"=="1" (
         echo.
         echo posizionare le maschere binarie generate con il tool di segmentazione all'interno della cartella masks e le immagini con nomi corrispondenti all'interno della cartella images
     )
+    if "!model_type!"=="anomaly_detection" (
+        echo.
+        echo posizionare nella cartella train qualche decina di immagini NORMALI - esenti da difetti; nella cartella abnormal alcune immagini di DIFETTI; nella cartella test alcune immagini NORMALI
+    )
     echo.
     echo Disattivazione ambiente Conda...
     call conda deactivate
-
-    echo Premi un tasto per tornare al menu principale...
-    pause >nul
+    echo.
+    echo Premi un tasto per aprire la cartella del progetto e tornare al menu principale...
+    pause
+    set "temp_bat_file=%TEMP%\open_explorer_%RANDOM%.bat"
+    echo explorer "C:\AI_projects\ai-data\data\!commessa!\!modello!\dataset" > "!temp_bat_file!"
+    call "!temp_bat_file!"
+    del "!temp_bat_file!"
     goto menu
-)
-if "%choice%"=="2" (
+
+:choice_2
     call "%~dp0run_training.bat"
     goto menu
-)
-if "%choice%"=="3" (
+
+:choice_3
     call "%~dp0run_testing.bat"
     goto menu
-)
-if "%choice%"=="4" (
-    goto labeling_menu
-)
 
-if "%choice%"=="5" (
+:choice_4
+    goto labeling_menu
+
+:choice_5
     call "%~dp0run_exporting.bat"
     goto menu
-)
-if "%choice%"=="6" (
+
+:choice_6
     call "%~dp0run_openvino_export.bat"
     goto menu
-)
-if "%choice%"=="7" (
+
+:choice_7
     echo Attivazione dell'ambiente Conda: 'dvc'
     call conda activate dvc
     if errorlevel 1 (
@@ -242,11 +271,11 @@ if "%choice%"=="7" (
     echo Premi un tasto per tornare al menu principale...
     pause >nul
     goto menu
-)
 
-echo Scelta non valida. Riprova.
-pause
-goto menu
+:choice_invalid
+    echo Scelta non valida. Riprova.
+    pause
+    goto menu
 
 :labeling_menu
 cls
