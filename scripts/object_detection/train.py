@@ -29,6 +29,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 from config_paths import PATHS
+from data_splitter import perform_auto_split
 
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[0]  # YOLOv5 root directory
@@ -745,11 +746,23 @@ def main(opt, callbacks=Callbacks()):
 
         # Dynamically create data.yaml from config.yaml content
         dataset_path = Path(PATHS["data"]) / opt.project_number / opt.station_number / "dataset"
+
+        if config.get('auto_split', {}).get('enabled', False):
+            print("Eseguo auto split del dataset...")
+            train_dir, val_dir, test_dir = perform_auto_split(config, opt)
+            train_path_final = train_dir
+            val_path_final = val_dir
+            test_path_final = test_dir
+        else:
+            train_path_final = config.get(PATHS["training_conf_key"])
+            val_path_final = config.get(PATHS["validation_conf_key"])
+            test_path_final = config.get(PATHS["testing_conf_key"])
+
         data_config = {
             'path': str(dataset_path.resolve()),
-            'train': config.get(PATHS["training_conf_key"]),
-            'val': config.get(PATHS["validation_conf_key"]),
-            'test': config.get(PATHS["testing_conf_key"]),
+            'train': train_path_final,
+            'val': val_path_final,
+            'test': test_path_final,
             'nc': config.get('nc'),
             'names': config.get('names')
         }

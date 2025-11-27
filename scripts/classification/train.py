@@ -13,7 +13,7 @@ from utils.config_loader import Config
 from model.image_classification_model import ImageClassificationModel
 from utils.utils import show_augmentations, calculate_auto_class_weights
 from utils.callbacks import ModelCheckpointCallback
-from utils.data_splitter import perform_auto_split
+from data_splitter import perform_auto_split
 
 # === PARSING ARGOMENTI ===
 parser = argparse.ArgumentParser()
