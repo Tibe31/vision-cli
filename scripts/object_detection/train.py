@@ -30,6 +30,7 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 from data_splitter import perform_auto_split
+from export import run as export_run
 
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[0]  # YOLOv5 root directory
@@ -556,18 +557,18 @@ def train(hyp, opt, device, callbacks):
                     # Percorso dello script di export
                     export_script_path = Path(__file__).parent / 'export.py'
 
-                    # Comando di conversione
-                    command = [
-                        sys.executable,  # Usa l'interprete python corrente
-                        str(export_script_path),
-                        '--weights', str(best_pt_path),
-                        '--include', 'onnx',
-                        '--opset', '12',  # Opset comune e compatibile
-                        '--imgsz', str(imgsz)
-                    ]
-
-                    LOGGER.info(f"Eseguo comando: {' '.join(command)}")
-                    subprocess.run(command, check=True, capture_output=True, text=True)
+                    # Conversione ONNX in-process (evita problemi di shell/quote)
+                    imgsz_export = (imgsz, imgsz) if isinstance(imgsz, int) else imgsz
+                    LOGGER.info(
+                        f"Eseguo export ONNX (weights={best_pt_path}, imgsz={imgsz_export}, opset=12, device={device})"
+                    )
+                    export_run(
+                        weights=str(best_pt_path),
+                        include=("onnx",),
+                        opset=12,
+                        imgsz=imgsz_export,
+                        device=str(device),
+                    )
 
                     # Sposta il file generato
                     generated_onnx_file = best_pt_path.with_suffix('.onnx')
