@@ -5,7 +5,22 @@ REM --- Definizione dello script di configurazione centrale ---
 set "config_script=C:/AI_projects/ai-engine/scripts/config_paths.py"
 
 REM --- Richiesta Input Utente ---
-echo Inserisci il nome della commessa (es. 1230):
+REM --- Mostra commesse disponibili in ai-data/data ---
+set "data_root=%~dp0..\..\..\ai-data\data"
+echo.
+echo Commesse disponibili:
+set "commessa="
+set "commessa_listed=0"
+if exist "%data_root%" (
+    for /d %%d in ("%data_root%\*") do (
+        echo   - %%~nxd
+        set "commessa_listed=1"
+    )
+) else (
+    echo   [ATTENZIONE] Percorso non trovato.
+)
+echo.
+echo Digita il numero della commessa (es. 1230):
 set /p commessa=
 if not defined commessa (
     echo Errore: Nessuna commessa inserita. Script terminato.
