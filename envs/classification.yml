@@ -16,5 +16,4 @@ dependencies:
     - numpy==1.26.4
     - scikit-learn
     - opencv-python
-    - onnx
-    - protobuf==3.20.0
+    - protobuf==3.19.0

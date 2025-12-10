@@ -328,8 +328,8 @@ def export_onnx(model, im, file, opset, dynamic, simplify, prefix=colorstr("ONNX
         export_onnx(model, im, file_path, opset=12, dynamic=True, simplify=True)
         ```
     """
-    check_requirements("onnx>=1.12.0")
     import onnx
+    check_requirements("onnx>=1.12.0")
 
     LOGGER.info(f"\n{prefix} starting export with onnx {onnx.__version__}...")
     f = str(file.with_suffix(".onnx"))
