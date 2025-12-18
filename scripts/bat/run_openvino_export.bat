@@ -131,7 +131,7 @@ if not defined val_dataset_path (
 set "quantized_output_dir=C:/AI_projects/ai-data/artifacts/%commessa%/!modello!/quantized_models/!onnx_model_name!"
 
 
-python "!quant_script_path!" --model "!openvino_model_path!" --val_dataset "!val_dataset_path!" --output_dir "!quantized_output_dir!"
+python "!quant_script_path!" --model "!openvino_model_path!" --val_dataset "!val_dataset_path!" --output_dir "!quantized_output_dir!" --model_name "!onnx_model_name!"
 
 if errorlevel 1 (
     echo.

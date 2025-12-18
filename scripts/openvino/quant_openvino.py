@@ -40,6 +40,7 @@ def main():
     parser.add_argument("--model", required=True, help="Path to the OpenVINO model.xml file.")
     parser.add_argument("--val_dataset", required=True, help="Path to the validation dataset.")
     parser.add_argument("--output_dir", required=True, help="Directory to save the quantized model.")
+    parser.add_argument("--model_name", required=True, help="Name of the model to use for the output file.")
     parser.add_argument("--max_val_images", type=int, default=500, help="Maximum number of validation images to use.")
     args = parser.parse_args()
 
@@ -80,7 +81,7 @@ def main():
 
     # Step 4: Save the quantized model
     os.makedirs(args.output_dir, exist_ok=True)
-    output_model_path = os.path.join(args.output_dir, "quantized_.xml")
+    output_model_path = os.path.join(args.output_dir, f"{args.model_name}_quantized.xml")
 
     ov.save_model(quantized_model, output_model_path)
 
