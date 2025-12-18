@@ -101,7 +101,33 @@ if errorlevel 1 (
 )
 
 set "quant_script_path=C:/AI_projects/ai-engine/scripts/openvino/quant_openvino.py"
-set "val_dataset_path=C:/AI_projects/ai-data/data/%commessa%/!modello!/dataset/val/images"
+REM --- Logica di ricerca dataset di validazione (non vuoto) ---
+set "val_dataset_path="
+set "val_path_1=C:\AI_projects\ai-data\data\%commessa%\!modello!\dataset\val"
+set "val_path_2=C:\AI_projects\ai-data\data\%commessa%\!modello!\tmp_split\val"
+
+echo Info: Controllo per il dataset di validazione...
+
+REM Controlla il primo percorso
+if exist "!val_path_1!\" (
+    dir /a /b "!val_path_1!" | findstr . >nul
+    if not errorlevel 1 (
+        set "val_dataset_path=!val_path_1!"
+        echo Info: Trovato dataset di validazione non vuoto in: !val_dataset_path!
+    )
+)
+
+REM Se il primo percorso non e' stato usato, controlla il secondo
+if not defined val_dataset_path (
+    if exist "!val_path_2!\" (
+        dir /a /b "!val_path_2!" | findstr . >nul
+        if not errorlevel 1 (
+            set "val_dataset_path=!val_path_2!"
+            echo Info: Trovato dataset di validazione non vuoto in: !val_dataset_path!
+        )
+    )
+)
+
 set "quantized_output_dir=C:/AI_projects/ai-data/artifacts/%commessa%/!modello!/quantized_models/!onnx_model_name!"
 
 
