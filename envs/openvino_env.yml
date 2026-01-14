@@ -6,4 +6,5 @@ dependencies:
   - python=3.10
   - pip
   - onnx
-  - openvino-dev
+  - pip:
+    - openvino-dev

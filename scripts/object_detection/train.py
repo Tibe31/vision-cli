@@ -30,6 +30,7 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 from data_splitter import perform_auto_split
+from export import run as export_run
 
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[0]  # YOLOv5 root directory
@@ -151,9 +152,10 @@ def train(hyp, opt, device, callbacks):
     (w.parent if evolve else w).mkdir(parents=True, exist_ok=True)  # make dir
     last, best = w / "last.pt", w / "best.pt"
 
-    # Hyperparameters
-    if isinstance(hyp, str):
-        with open(hyp, errors="ignore") as f:
+    # Hyperparameters (accept both string and Path inputs)
+    if isinstance(hyp, (str, os.PathLike)):
+        hyp_path = Path(hyp)
+        with open(hyp_path, errors="ignore") as f:
             hyp = yaml.safe_load(f)  # load hyps dict
     LOGGER.info(colorstr("hyperparameters: ") + ", ".join(f"{k}={v}" for k, v in hyp.items()))
     opt.hyp = hyp.copy()  # for saving hyps to checkpoints
@@ -406,7 +408,8 @@ def train(hyp, opt, device, callbacks):
                     imgs = nn.functional.interpolate(imgs, size=ns, mode="bilinear", align_corners=False)
 
             # Forward
-            with torch.cuda.amp.autocast(amp):
+            # Use new torch.amp.autocast API to avoid deprecation warning
+            with torch.amp.autocast("cuda", enabled=amp):
                 pred = model(imgs)  # forward
                 loss, loss_items = compute_loss(pred, targets.to(device))  # loss scaled by batch_size
                 if RANK != -1:
@@ -554,18 +557,18 @@ def train(hyp, opt, device, callbacks):
                     # Percorso dello script di export
                     export_script_path = Path(__file__).parent / 'export.py'
 
-                    # Comando di conversione
-                    command = [
-                        sys.executable,  # Usa l'interprete python corrente
-                        str(export_script_path),
-                        '--weights', str(best_pt_path),
-                        '--include', 'onnx',
-                        '--opset', '12',  # Opset comune e compatibile
-                        '--imgsz', str(imgsz)
-                    ]
-
-                    LOGGER.info(f"Eseguo comando: {' '.join(command)}")
-                    subprocess.run(command, check=True, capture_output=True, text=True)
+                    # Conversione ONNX in-process (evita problemi di shell/quote)
+                    imgsz_export = (imgsz, imgsz) if isinstance(imgsz, int) else imgsz
+                    LOGGER.info(
+                        f"Eseguo export ONNX (weights={best_pt_path}, imgsz={imgsz_export}, opset=12, device={device})"
+                    )
+                    export_run(
+                        weights=str(best_pt_path),
+                        include=("onnx",),
+                        opset=12,
+                        imgsz=imgsz_export,
+                        device=str(device),
+                    )
 
                     # Sposta il file generato
                     generated_onnx_file = best_pt_path.with_suffix('.onnx')
@@ -694,122 +697,67 @@ def main(opt, callbacks=Callbacks()):
         For detailed usage, refer to:
         https://github.com/ultralytics/yolov5/tree/master/models
     """
-    if RANK in {-1, 0}:
-        print_args(vars(opt))
-        check_git_status()
-        check_requirements(ROOT / "requirements.txt")
+    # --- Load project configuration (config.yaml) ---
+    config_path = Path(PATHS["data"]) / opt.project_number / opt.station_number / "config.yaml"
+    if not config_path.exists():
+        raise FileNotFoundError(f"Configuration file not found at: {config_path}")
+    with open(config_path, "r") as f:
+        project_cfg = yaml.safe_load(f) or {}
 
-    # Resume (from specified or most recent last.pt)
-    if opt.resume and not check_comet_resume(opt) and not opt.evolve:
-        last = Path(check_file(opt.resume) if isinstance(opt.resume, str) else get_latest_run())
-        opt_yaml = last.parent.parent / "opt.yaml"  # train options yaml
-        opt_data = opt.data  # original dataset
-        if opt_yaml.is_file():
-            with open(opt_yaml, errors="ignore") as f:
-                d = yaml.safe_load(f)
-        else:
-            d = torch_load(last, map_location="cpu")["opt"]
-        opt = argparse.Namespace(**d)  # replace
-        opt.cfg, opt.weights, opt.resume = "", str(last), True  # reinstate
-        if is_url(opt_data):
-            opt.data = check_file(opt_data)  # avoid HUB resume auth timeout
+    # --- Resolve dataset paths ---
+    dataset_root = Path(PATHS["data"]) / opt.project_number / opt.station_number / "dataset"
+    train_dir = project_cfg.get(PATHS["training_conf_key"], "train")
+    val_dir = project_cfg.get(PATHS["validation_conf_key"], "val")
+    test_dir = project_cfg.get(PATHS["testing_conf_key"])
+
+    # Auto-split handling (returns absolute image folder paths)
+    if project_cfg.get("auto_split", {}).get("enabled"):
+        train_dir, val_dir, test_dir = perform_auto_split(project_cfg, opt)
+        data_path_entry = ""  # absolute paths already provided
     else:
-        # Custom logic to load config from project structure
-        config_path = Path(PATHS["data"]) / opt.project_number / opt.station_number / "config.yaml"
+        # Standard structure: dataset/<split>/images
+        train_dir = str(Path(train_dir) / "images")
+        val_dir = str(Path(val_dir) / "images")
+        test_dir = str(Path(test_dir) / "images") if test_dir else None
+        data_path_entry = str(dataset_root)
 
-        if not config_path.is_file():
-            raise FileNotFoundError(f"Configuration file not found: {config_path}")
+    # --- Build data dict for YOLO ---
+    names = project_cfg.get("names", {})
+    nc = project_cfg.get("nc", len(names))
+    data_dict = {
+        "path": data_path_entry,
+        "train": train_dir,
+        "val": val_dir,
+        "names": names,
+        "nc": nc,
+    }
+    if test_dir:
+        data_dict["test"] = test_dir
+    opt.data = data_dict
 
-        with open(config_path, errors="ignore") as f:
-            config = yaml.safe_load(f)
+    # --- Override training options from config.yaml when present ---
+    weights_cfg = project_cfg.get("weights")
+    if weights_cfg:
+        weights_path = Path(weights_cfg)
+        if not weights_path.is_absolute():
+            weights_path = Path(__file__).parent / weights_path
+        opt.weights = str(weights_path)
 
-        print(f"[RIEPILOGO] Dimensione Immagine in Input: {config.get('imgsz', 'N/A')}")
-        print(f"[RIEPILOGO] Numero Epoche: {config.get('epochs', 'N/A')}")
+    if project_cfg.get("img"):
+        opt.imgsz = project_cfg["img"]
+    if project_cfg.get("batch"):
+        opt.batch_size = project_cfg["batch"]
+    if project_cfg.get("epochs"):
+        opt.epochs = project_cfg["epochs"]
+    if project_cfg.get("patience") is not None:
+        opt.patience = project_cfg["patience"]
+    if project_cfg.get("hyperparameters"):
+        opt.hyp = project_cfg["hyperparameters"]
 
-        # Override opt with values from config.yaml
-        opt.epochs = config.get('epochs', opt.epochs)
-        opt.batch_size = config.get('batch_size', opt.batch_size)
-        opt.imgsz = config.get('imgsz', opt.imgsz)
-        opt.optimizer = config.get('optimizer', opt.optimizer)
-        opt.cos_lr = config.get('cos_lr', opt.cos_lr)
-        opt.patience = config.get('patience', opt.patience)
-        opt.seed = config.get('seed', opt.seed)
-        opt.save_period = config.get('save_period', opt.save_period)
-        opt.freeze = config.get('freeze', opt.freeze)
-        opt.name = config.get('run_name', 'train')
-        opt.albumentations = config.get('albumentations', opt.albumentations)
-
-        # Set up output directory first to save dynamic data.yaml
-        opt.project = str(Path(PATHS["artifacts"]) / opt.project_number / opt.station_number / "yolo")
-        opt.save_dir = str(increment_path(Path(opt.project) / opt.name, exist_ok=opt.exist_ok))
-        Path(opt.save_dir).mkdir(parents=True, exist_ok=True)
-
-        # Dynamically create data.yaml from config.yaml content
-        dataset_path = Path(PATHS["data"]) / opt.project_number / opt.station_number / "dataset"
-
-        if config.get('auto_split', {}).get('enabled', False):
-            print("Eseguo auto split del dataset...")
-            train_dir, val_dir, test_dir = perform_auto_split(config, opt)
-            train_path_final = train_dir
-            val_path_final = val_dir
-            test_path_final = test_dir
-        else:
-            train_path_final = config.get(PATHS["training_conf_key"])
-            val_path_final = config.get(PATHS["validation_conf_key"])
-            test_path_final = config.get(PATHS["testing_conf_key"])
-
-        data_config = {
-            'path': str(dataset_path.resolve()),
-            'train': train_path_final,
-            'val': val_path_final,
-            'test': test_path_final,
-            'nc': config.get('nc'),
-            'names': config.get('names')
-        }
-
-        for key, value in data_config.items():
-            if key != 'test' and value is None:  # test is optional
-                raise ValueError(f"Missing required key '{key}' in config.yaml for data configuration")
-
-        dynamic_data_yaml_path = Path(opt.save_dir) / "dynamic_data.yaml"
-        with open(dynamic_data_yaml_path, 'w') as f:
-            yaml.dump(data_config, f, default_flow_style=False)
-
-        opt.data = str(dynamic_data_yaml_path)  # Set opt.data to our new file
-
-        # Path parameters & hyperparameters
-        model_yaml_name = config.get('model_yaml')  # This is now optional
-        if model_yaml_name:
-            opt.cfg = str(Path(PATHS["scripts"]) / "object_detection" / "models" / model_yaml_name)
-        else:
-            opt.cfg = ''  # Rely on weights to define the model architecture
-
-        opt.hyp = config.get('hyperparameters')  # Pass the dictionary directly
-        if not isinstance(opt.hyp, dict):
-            raise ValueError("Missing 'hyperparameters' dictionary in config.yaml")
-
-        weights_name = config.get('weights')
-        if weights_name:
-            # Check for weights file in scripts/object_detection first
-            object_detection_dir = Path(PATHS["scripts"]) / "object_detection"
-            potential_path = object_detection_dir / weights_name
-            if potential_path.is_file():
-                opt.weights = str(potential_path)
-            else:
-                # Otherwise, assume it's a standard name (e.g., 'yolov5s.pt') for auto-download
-                opt.weights = str(object_detection_dir / weights_name)
-        else:
-            opt.weights = ''
-
-        # Final checks on paths (opt.hyp is now a dict, so we don't check it as a file)
-        opt.data = check_file(opt.data)
-        opt.cfg = check_yaml(opt.cfg)
-        assert len(opt.cfg) or len(opt.weights), "either --cfg or --weights must be specified"
-
-        if opt.evolve:
-            if opt.project == str(ROOT / "runs/train"):
-                opt.project = str(ROOT / "runs/evolve")
-            opt.exist_ok, opt.resume = opt.resume, False
+    # Save artifacts under ai-data/artifacts/<commessa>/<modello>/models
+    opt.project = str(Path(PATHS["artifacts"]) / opt.project_number / opt.station_number / "models")
+    opt.name = f"{opt.project_number}_{opt.station_number}"
+    opt.save_dir = str(increment_path(Path(opt.project) / opt.name, exist_ok=opt.exist_ok))
 
     # DDP mode
     device = select_device(opt.device, batch_size=opt.batch_size)

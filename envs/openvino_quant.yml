@@ -5,7 +5,11 @@ channels:
 dependencies:
   - python=3.10
   - pip
-  - nncf
-  - torch==2.7.1+cu118
-  - torchvision==0.22.1+cu118
-  - openvino
+  - openvino==2024.0.0
+  - onnx
+  - pip:
+    - --extra-index-url https://download.pytorch.org/whl/cu118
+    - torch
+    - torchvision
+    - pillow
+    - nncf==2.10.0

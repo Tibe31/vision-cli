@@ -5,8 +5,46 @@ REM --- Definizione dello script di configurazione centrale ---
 set "config_script=C:/AI_projects/ai-engine/scripts/config_paths.py"
 
 REM --- Richiesta Input Utente ---
-echo Inserisci il nome della commessa (es. 1230):
-set /p commessa=
+REM --- Mostra commesse disponibili in ai-data/data ---
+set "data_root=%~dp0..\..\..\ai-data\data"
+echo.
+echo ===============================================
+echo  Commesse disponibili. Scegli quale usare:
+echo ===============================================
+set "commessa="
+set "commessa_listed=0"
+set "idx=0"
+if exist "%data_root%" (
+    for /d %%d in ("%data_root%\*") do (
+        set /a idx+=1
+        for %%n in ("%%~nxd") do echo   [!idx!] %%~n
+        if "!idx!" NEQ "" set "commessa_listed=1"
+    )
+) else (
+    echo   [ATTENZIONE] Percorso non trovato.
+)
+echo ===============================================
+echo.
+echo Digita il numero della commessa (es. 1230 oppure indice):
+set /p commessa_input=
+
+:: Normalizza input (trim spazi)
+set "commessa_input=%commessa_input: =%"
+
+:: Prova sempre a mappare l'input come indice della lista
+set "commessa_resolved="
+set "idx=0"
+for /d %%d in ("%data_root%\*") do (
+    set /a idx+=1
+    if "!idx!"=="%commessa_input%" set "commessa_resolved=%%~nxd"
+)
+
+:: Se mappato, usa la commessa risolta, altrimenti l'input come nome
+if defined commessa_resolved (
+    set "commessa=%commessa_resolved%"
+) else (
+    set "commessa=%commessa_input%"
+)
 if not defined commessa (
     echo Errore: Nessuna commessa inserita. Script terminato.
     pause

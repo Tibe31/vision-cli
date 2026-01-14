@@ -12,8 +12,8 @@ class ModelCheckpointCallback:
         self.log_dir = log_dir
         
         # Inizializza i valori migliori qui
-        self.best_accuracy = -np.Inf
-        self.best_loss = np.Inf
+        self.best_accuracy = -np.inf
+        self.best_loss = np.inf
 
         os.makedirs(os.path.dirname(checkpoint_filepath), exist_ok=True)
         os.makedirs(log_dir, exist_ok=True)
@@ -30,8 +30,8 @@ class ModelCheckpointCallback:
                 self.log_file = os.path.join(log_dir, "performance_monitor.txt")
 
                 # Questi sono i migliori valori *di questa specifica run*, non globali
-                self.current_run_best_accuracy = -np.Inf
-                self.current_run_best_loss = np.Inf
+                self.current_run_best_accuracy = -np.inf
+                self.current_run_best_loss = np.inf
                 self.tolerance = 0.001
 
             def on_epoch_end(self, epoch, logs=None):
