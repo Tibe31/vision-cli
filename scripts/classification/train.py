@@ -4,6 +4,9 @@ import os
 import argparse
 import numpy as np
 import onnx
+import shutil
+import random
+from pathlib import Path
 from sklearn.utils import class_weight
 
 # Importazione dei percorsi centralizzati
@@ -13,7 +16,8 @@ from utils.config_loader import Config
 from model.image_classification_model import ImageClassificationModel
 from utils.utils import show_augmentations, calculate_auto_class_weights
 from utils.callbacks import ModelCheckpointCallback
-from data_splitter import perform_auto_split
+# Nota: per la classificazione gestiamo uno split dedicato (cartelle per classe)
+# senza riutilizzare il perform_auto_split pensato per object detection.
 
 # === PARSING ARGOMENTI ===
 parser = argparse.ArgumentParser()
@@ -76,9 +80,85 @@ model_checkpoint_callback = callback_instance.get_callback()
 dataset_root = os.path.join(PATHS["data"], args.project_number, args.station_number, "dataset")
 data_root = os.path.join(PATHS["data"], args.project_number, args.station_number)
 
+def perform_classification_auto_split(config):
+    """
+    Esegue lo split per dataset di classificazione organizzato in cartelle per classe
+    (es: dataset/0, dataset/1, ...). Crea le cartelle train/val/test mantenendo la
+    struttura per classe.
+    """
+    auto_cfg = config.get('auto_split', {}) or {}
+    val_split = auto_cfg.get('val_split', 0.2)
+    test_split = auto_cfg.get('test_split', 0.0)
+
+    project_root = Path(PATHS["data"]) / args.project_number / args.station_number
+
+    # Sorgente: se auto_split è abilitato ignora source_dir e usa sempre dataset/ del progetto
+    source_root = project_root / "dataset"
+
+    if not source_root.exists():
+        raise FileNotFoundError(f"Cartella dataset non trovata: {source_root}")
+
+    class_dirs = [d for d in source_root.iterdir() if d.is_dir()]
+    if not class_dirs:
+        raise FileNotFoundError(f"Nessuna cartella di classe trovata in {source_root}")
+
+    project_root = Path(PATHS["data"]) / args.project_number / args.station_number
+    # Forziamo tmp_split allo stesso livello di dataset e ignoriamo path assoluti configurati
+    output_dir_name = auto_cfg.get('output_dir', 'tmp_split')
+    if Path(output_dir_name).is_absolute():
+        output_dir = project_root / 'tmp_split'
+    else:
+        output_dir = project_root / output_dir_name
+    if output_dir.exists():
+        shutil.rmtree(output_dir)
+
+    splits = {
+        "train": output_dir / "train",
+        "val": output_dir / "val",
+        "test": output_dir / "test",
+    }
+    for split_path in splits.values():
+        split_path.mkdir(parents=True, exist_ok=True)
+
+    image_extensions = {'.jpg', '.jpeg', '.png', '.bmp', '.gif'}
+
+    for class_dir in class_dirs:
+        images = [f for f in class_dir.iterdir() if f.is_file() and f.suffix.lower() in image_extensions]
+        random.shuffle(images)  # primo shuffle
+        random.shuffle(images)  # secondo shuffle per ridurre effetti di ordinamenti consecutivi
+
+        num_images = len(images)
+        num_val = int(num_images * val_split)
+        num_test = int(num_images * test_split)
+        if val_split > 0 and num_images > 0 and num_val == 0:
+            num_val = 1
+        num_train = num_images - num_val - num_test
+        if num_train < 0:
+            total_split = val_split + test_split
+            num_train = 0
+            num_val = int(num_images * (val_split / total_split)) if total_split > 0 else 0
+            num_test = num_images - num_val
+
+        # Piano di assegnazione randomizzato per evitare blocchi consecutivi simili
+        plan = ["train"] * num_train + ["val"] * num_val + ["test"] * num_test
+        random.shuffle(plan)
+
+        split_assignments = {"train": [], "val": [], "test": []}
+        for img_path, dest in zip(images, plan):
+            split_assignments[dest].append(img_path)
+
+        for split_name, file_list in split_assignments.items():
+            dest_class_dir = splits[split_name] / class_dir.name
+            dest_class_dir.mkdir(parents=True, exist_ok=True)
+            for img_path in file_list:
+                shutil.copy(img_path, dest_class_dir)
+
+    return str(splits["train"]), str(splits["val"]), str(splits["test"])
+
+
 if config['auto_split']['enabled']:
-    print("Eseguo auto split del dataset...")
-    train_dir, val_dir, test_dir = perform_auto_split(config, args)
+    print("Eseguo auto split del dataset (classificazione)...")
+    train_dir, val_dir, test_dir = perform_classification_auto_split(config.cfg)
 else:
     print("Uso directory già divise nel dataset...")
     train_dir = os.path.join(data_root, config[PATHS["training_conf_key"]])  # Es: "train"
