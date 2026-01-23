@@ -15,8 +15,6 @@ from jsonargparse.namespace import Namespace
 from omegaconf import DictConfig, ListConfig, OmegaConf
 from pytorch_lightning.callbacks import Callback, ModelCheckpoint
 
-from anomalib.deploy import ExportMode
-
 from .cdf_normalization import CdfNormalizationCallback
 from .graph import GraphLogger
 from .metrics_configuration import MetricsConfigurationCallback
@@ -136,19 +134,21 @@ def get_callbacks(config: DictConfig | ListConfig) -> list[Callback]:
                 )
             )
         if config.optimization.export_mode is not None:
-            from .export import (  # pylint: disable=import-outside-toplevel
-                ExportCallback,
-            )
-
-            logger.info("Setting model export to %s", config.optimization.export_mode)
-            callbacks.append(
-                ExportCallback(
-                    input_size=config.model.input_size,
-                    dirpath=config.project.path,
-                    filename="model",
-                    export_mode=ExportMode(config.optimization.export_mode),
+            try:
+                from anomalib.deploy.export import ExportMode  # pylint: disable=import-outside-toplevel
+                from .export import ExportCallback  # pylint: disable=import-outside-toplevel
+            except Exception as exc:
+                warnings.warn(f"Export callback disabled due to missing dependencies: {exc}")
+            else:
+                logger.info("Setting model export to %s", config.optimization.export_mode)
+                callbacks.append(
+                    ExportCallback(
+                        input_size=config.model.input_size,
+                        dirpath=config.project.path,
+                        filename="model",
+                        export_mode=ExportMode(config.optimization.export_mode),
+                    )
                 )
-            )
         else:
             warnings.warn(f"Export option: {config.optimization.export_mode} not found. Defaulting to no model export")
 
