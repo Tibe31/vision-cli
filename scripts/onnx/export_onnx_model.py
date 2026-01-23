@@ -160,6 +160,18 @@ def convert_segmentation(commessa, modello, ckpt_file_path):
         if temp_config_path and os.path.exists(temp_config_path):
             os.remove(temp_config_path)
 
+def convert_anomaly_detection(commessa, modello):
+    onnx_dir = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
+    if not onnx_dir.exists():
+        raise FileNotFoundError(f"La cartella 'onnx_models' non esiste in: {onnx_dir}")
+    item_list = sorted(glob.glob(str(onnx_dir / "**/*.onnx"), recursive=True), key=os.path.getctime, reverse=True)
+    if not item_list:
+        raise FileNotFoundError(f"Nessun file modello ONNX (.onnx) trovato in {onnx_dir}")
+    selected_item = select_item_from_list(item_list, "modello (.onnx)")
+    if not selected_item:
+        sys.exit(0)
+    eprint(f"Modello ONNX gia presente: {selected_item}")
+
 def main():
     parser = argparse.ArgumentParser(description="Esporta un modello addestrato in formato ONNX.")
     parser.add_argument("commessa", help="Numero della commessa (es. 1230)")
@@ -197,12 +209,18 @@ def main():
             if model_type == 'object_detection':
                 item_list = sorted(glob.glob(str(models_path / "**/*.pt"), recursive=True), key=os.path.getctime, reverse=True)
                 item_type_str = "modello (.pt)"
+            elif model_type == 'yolov5_segmentation':
+                item_list = sorted(glob.glob(str(models_path / "**/*.pt"), recursive=True), key=os.path.getctime, reverse=True)
+                item_type_str = "modello (.pt)"
             elif model_type == 'classification':
                 item_list = sorted([d for d in models_path.iterdir() if d.is_dir()], key=lambda d: d.stat().st_mtime, reverse=True)
                 item_type_str = "modello (cartella)"
             elif model_type == 'segmentation':
                 item_list = sorted(glob.glob(str(models_path / "**/*.ckpt"), recursive=True), key=os.path.getctime, reverse=True)
                 item_type_str = "checkpoint (.ckpt)"
+            elif model_type == 'anomaly_detection':
+                convert_anomaly_detection(commessa, modello)
+                return
             else:
                 eprint(f"Tipo di modello '{model_type}' non supportato per l'esportazione.")
                 sys.exit(1)
@@ -214,6 +232,8 @@ def main():
             if model_type == 'classification':
                 convert_classification(commessa, modello, selected_item)
             elif model_type == 'object_detection':
+                convert_object_detection(commessa, modello, selected_item)
+            elif model_type == 'yolov5_segmentation':
                 convert_object_detection(commessa, modello, selected_item)
             elif model_type == 'segmentation':
                 convert_segmentation(commessa, modello, selected_item)
