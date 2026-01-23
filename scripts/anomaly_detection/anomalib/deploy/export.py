@@ -24,8 +24,14 @@ from anomalib.models.components import AnomalyModule
 
 logger = logging.getLogger("anomalib")
 
+_OPENVINO_AVAILABLE = False
 if find_spec("openvino") is not None:
-    from openvino.runtime import Core, serialize
+    try:
+        from openvino.runtime import Core, serialize
+    except Exception as exc:  # pragma: no cover - defensive for partial installs
+        logger.warning("OpenVINO runtime not available: %s", exc)
+    else:
+        _OPENVINO_AVAILABLE = True
 else:
     logger.warning("OpenVINO is not installed. Please install OpenVINO to use OpenVINOInferencer.")
 
@@ -178,6 +184,9 @@ def export_to_openvino(
         metadata (dict[str, Any]): Metadata for the exported model.
         input_size (tuple[int, int]): Input size of the model. Used for adding metadata to the IR.
     """
+    if not _OPENVINO_AVAILABLE:
+        raise RuntimeError("OpenVINO runtime is not available. Install OpenVINO to export IR.")
+
     optimize_command = ["mo", "--input_model", str(onnx_path), "--output_dir", str(export_path)]
     subprocess.run(optimize_command, check=True)  # nosec
     _add_metadata_to_ir(str(export_path) + f"/{onnx_path.with_suffix('.xml').name}", metadata, input_size)
