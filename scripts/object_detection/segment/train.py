@@ -25,14 +25,23 @@ import time
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import onnx
 import torch
 import torch.distributed as dist
 import torch.nn as nn
 import yaml
 from torch.optim import lr_scheduler
 from tqdm import tqdm
+
+scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
+
+from config_paths import PATHS
+from data_splitter import perform_auto_split
 
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[1]  # YOLOv5 root directory
@@ -43,6 +52,7 @@ ROOT = Path(os.path.relpath(ROOT, Path.cwd()))  # relative
 from ultralytics.utils.patches import torch_load
 
 import segment.val as validate  # for end-of-epoch mAP
+from export import run as export_run
 from models.experimental import attempt_load
 from models.yolo import SegmentationModel
 from utils.autoanchor import check_anchors
@@ -549,6 +559,8 @@ def parse_opt(known=False):
     Supports both known and unknown args.
     """
     parser = argparse.ArgumentParser()
+    parser.add_argument("commessa", nargs="?", help="Commessa ID (project mode)")
+    parser.add_argument("modello", nargs="?", help="Modello name (project mode)")
     parser.add_argument("--weights", type=str, default=ROOT / "yolov5s-seg.pt", help="initial weights path")
     parser.add_argument("--cfg", type=str, default="", help="model.yaml path")
     parser.add_argument("--data", type=str, default=ROOT / "data/coco128-seg.yaml", help="dataset.yaml path")
@@ -613,21 +625,106 @@ def main(opt, callbacks=Callbacks()):
         if is_url(opt_data):
             opt.data = check_file(opt_data)  # avoid HUB resume auth timeout
     else:
-        opt.data, opt.cfg, opt.hyp, opt.weights, opt.project = (
-            check_file(opt.data),
-            check_yaml(opt.cfg),
-            check_yaml(opt.hyp),
-            str(opt.weights),
-            str(opt.project),
-        )  # checks
-        assert len(opt.cfg) or len(opt.weights), "either --cfg or --weights must be specified"
-        if opt.evolve:
-            if opt.project == str(ROOT / "runs/train-seg"):  # if default project name, rename to runs/evolve-seg
-                opt.project = str(ROOT / "runs/evolve-seg")
-            opt.exist_ok, opt.resume = opt.resume, False  # pass resume to exist_ok and disable resume
-        if opt.name == "cfg":
-            opt.name = Path(opt.cfg).stem  # use model.yaml as name
-        opt.save_dir = str(increment_path(Path(opt.project) / opt.name, exist_ok=opt.exist_ok))
+        if opt.commessa and opt.modello:
+            config_path = Path(PATHS["data"]) / opt.commessa / opt.modello / "config.yaml"
+            if not config_path.exists():
+                raise FileNotFoundError(f"Configuration file not found: {config_path}")
+
+            with open(config_path, errors="ignore") as f:
+                config = yaml.safe_load(f) or {}
+
+            imgsz_cfg = config.get("imgsz", config.get("img"))
+            batch_cfg = config.get("batch_size", config.get("batch"))
+            opt.epochs = config.get("epochs", opt.epochs)
+            if batch_cfg is not None:
+                opt.batch_size = batch_cfg
+            if imgsz_cfg is not None:
+                opt.imgsz = imgsz_cfg
+            opt.optimizer = config.get("optimizer", opt.optimizer)
+            opt.cos_lr = config.get("cos_lr", opt.cos_lr)
+            opt.patience = config.get("patience", opt.patience)
+            opt.seed = config.get("seed", opt.seed)
+            opt.save_period = config.get("save_period", opt.save_period)
+            opt.freeze = config.get("freeze", opt.freeze)
+            opt.name = config.get("run_name", f"{opt.commessa}_{opt.modello}")
+
+            opt.project = str(Path(PATHS["artifacts"]) / opt.commessa / opt.modello / "models")
+            opt.save_dir = str(increment_path(Path(opt.project) / opt.name, exist_ok=opt.exist_ok))
+            Path(opt.save_dir).mkdir(parents=True, exist_ok=True)
+
+            dataset_root = Path(PATHS["data"]) / opt.commessa / opt.modello / "dataset"
+            train_dir = config.get(PATHS["training_conf_key"], "train")
+            val_dir = config.get(PATHS["validation_conf_key"], "val")
+            test_dir = config.get(PATHS["testing_conf_key"])
+
+            if config.get("auto_split", {}).get("enabled"):
+                split_args = SimpleNamespace(project_number=opt.commessa, station_number=opt.modello)
+                train_dir, val_dir, test_dir = perform_auto_split(config, split_args)
+                data_path_entry = ""
+            else:
+                train_dir = str(Path(train_dir) / "images")
+                val_dir = str(Path(val_dir) / "images")
+                test_dir = str(Path(test_dir) / "images") if test_dir else None
+                data_path_entry = str(dataset_root)
+
+            names = config.get("names", {})
+            nc = config.get("nc", len(names))
+            data_dict = {
+                "path": data_path_entry,
+                "train": train_dir,
+                "val": val_dir,
+                "names": names,
+                "nc": nc,
+            }
+            if test_dir:
+                data_dict["test"] = test_dir
+
+            dynamic_data_yaml_path = Path(opt.save_dir) / "dynamic_data.yaml"
+            with open(dynamic_data_yaml_path, "w") as f:
+                yaml.dump(data_dict, f, default_flow_style=False)
+            opt.data = str(dynamic_data_yaml_path)
+
+            model_yaml_name = config.get("model_yaml")
+            if model_yaml_name:
+                if os.path.exists(model_yaml_name):
+                    opt.cfg = model_yaml_name
+                else:
+                    opt.cfg = str(Path(ROOT) / "models" / model_yaml_name)
+            else:
+                opt.cfg = ""
+
+            hyp_cfg = config.get("hyperparameters")
+            if hyp_cfg is not None:
+                opt.hyp = hyp_cfg
+            elif not isinstance(opt.hyp, dict):
+                opt.hyp = str(opt.hyp)
+
+            weights_cfg = config.get("weights")
+            if weights_cfg:
+                weights_path = Path(weights_cfg)
+                if not weights_path.is_absolute():
+                    weights_path = Path(ROOT) / weights_cfg
+                opt.weights = str(weights_path)
+            else:
+                opt.weights = str(opt.weights)
+
+            assert len(opt.cfg) or len(opt.weights), "either --cfg or --weights must be specified"
+        else:
+            opt.data, opt.cfg, opt.hyp, opt.weights, opt.project = (
+                check_file(opt.data),
+                check_yaml(opt.cfg),
+                check_yaml(opt.hyp),
+                str(opt.weights),
+                str(opt.project),
+            )  # checks
+            assert len(opt.cfg) or len(opt.weights), "either --cfg or --weights must be specified"
+            if opt.evolve:
+                if opt.project == str(ROOT / "runs/train-seg"):  # if default project name, rename to runs/evolve-seg
+                    opt.project = str(ROOT / "runs/evolve-seg")
+                opt.exist_ok, opt.resume = opt.resume, False  # pass resume to exist_ok and disable resume
+            if opt.name == "cfg":
+                opt.name = Path(opt.cfg).stem  # use model.yaml as name
+            opt.save_dir = str(increment_path(Path(opt.project) / opt.name, exist_ok=opt.exist_ok))
 
     # DDP mode
     device = select_device(opt.device, batch_size=opt.batch_size)
@@ -644,7 +741,89 @@ def main(opt, callbacks=Callbacks()):
 
     # Train
     if not opt.evolve:
-        train(opt.hyp, opt, device, callbacks)
+        results = train(opt.hyp, opt, device, callbacks)
+        if opt.commessa and opt.modello and RANK in {-1, 0}:
+            LOGGER.info("\n--- Inizio Conversione in ONNX ---")
+            best_pt_path = Path(opt.save_dir) / "weights" / "best.pt"
+            if best_pt_path.exists():
+                try:
+                    onnx_artifact_dir = Path(PATHS["artifacts"]) / opt.commessa / opt.modello / "onnx_models"
+                    onnx_artifact_dir.mkdir(parents=True, exist_ok=True)
+
+                    run_name = Path(opt.save_dir).name
+                    final_onnx_path = onnx_artifact_dir / f"{run_name}_best.onnx"
+
+                    if isinstance(opt.imgsz, (list, tuple)):
+                        imgsz_export = tuple(opt.imgsz)
+                    else:
+                        imgsz_export = (opt.imgsz, opt.imgsz)
+                    LOGGER.info(
+                        f"Eseguo export ONNX (weights={best_pt_path}, imgsz={imgsz_export}, opset=12, device={device})"
+                    )
+                    export_run(
+                        weights=str(best_pt_path),
+                        include=("onnx",),
+                        opset=12,
+                        imgsz=imgsz_export,
+                        device=str(device),
+                    )
+
+                    generated_onnx_file = best_pt_path.with_suffix(".onnx")
+                    if generated_onnx_file.exists():
+                        os.rename(generated_onnx_file, final_onnx_path)
+                        LOGGER.info(f"Conversione ONNX completata. Modello salvato in: {final_onnx_path}")
+
+                        LOGGER.info("Aggiungo metadati di performance al modello ONNX...")
+                        best_val_loss = float("inf")
+                        best_map50_bbox = 0.0
+                        best_map50_mask = 0.0
+                        if results:
+                            try:
+                                if len(results) >= 12:
+                                    best_val_loss = sum(results[8:12])
+                                if len(results) >= 3:
+                                    best_map50_bbox = float(results[2])
+                                if len(results) >= 7:
+                                    best_map50_mask = float(results[6])
+                            except Exception:
+                                best_val_loss = float("inf")
+
+                        if best_val_loss == float("inf") and best_map50_bbox == 0.0 and best_map50_mask == 0.0:
+                            LOGGER.warning("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
+                        else:
+                            onnx_model = onnx.load(str(final_onnx_path))
+                            if best_val_loss != float("inf"):
+                                onnx_model.metadata_props.append(
+                                    onnx.StringStringEntryProto(key="best_val_loss", value=f"{best_val_loss:.4f}")
+                                )
+                            if best_map50_bbox:
+                                onnx_model.metadata_props.append(
+                                    onnx.StringStringEntryProto(key="best_map50_bbox", value=f"{best_map50_bbox:.4f}")
+                                )
+                            if best_map50_mask:
+                                onnx_model.metadata_props.append(
+                                    onnx.StringStringEntryProto(key="best_map50_mask", value=f"{best_map50_mask:.4f}")
+                                )
+                            onnx.save(onnx_model, str(final_onnx_path))
+                            LOGGER.info(
+                                "Metadati aggiunti: "
+                                f"best_val_loss={best_val_loss:.4f}, "
+                                f"best_map50_bbox={best_map50_bbox:.4f}, "
+                                f"best_map50_mask={best_map50_mask:.4f}"
+                            )
+                    else:
+                        LOGGER.warning(
+                            f"ATTENZIONE: Il file ONNX non stato trovato in {generated_onnx_file} dopo la conversione."
+                        )
+                except subprocess.CalledProcessError as e:
+                    LOGGER.error("--- ERRORE durante la conversione ONNX ---")
+                    LOGGER.error(f"Return code: {e.returncode}")
+                    LOGGER.error(f"STDOUT: {e.stdout}")
+                    LOGGER.error(f"STDERR: {e.stderr}")
+                except Exception as e:
+                    LOGGER.error(f"--- ERRORE IMPREVISTO durante la conversione ONNX: {e} ---")
+            else:
+                LOGGER.warning("ATTENZIONE: Modello 'best.pt' non trovato. Salto la conversione in ONNX.")
 
     # Evolve hyperparameters (optional)
     else:

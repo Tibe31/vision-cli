@@ -27,10 +27,19 @@ import subprocess
 import sys
 from multiprocessing.pool import ThreadPool
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import torch
 from tqdm import tqdm
+import yaml
+
+scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
+
+from config_paths import PATHS
+from data_splitter import perform_auto_split
 
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[1]  # YOLOv5 root directory
@@ -68,6 +77,50 @@ from utils.segment.general import mask_iou, process_mask, process_mask_native, s
 from utils.segment.metrics import Metrics, ap_per_class_box_and_mask
 from utils.segment.plots import plot_images_and_masks
 from utils.torch_utils import de_parallel, select_device, smart_inference_mode
+
+
+def build_data_yaml_from_project(commessa, modello, output_dir=None):
+    config_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
+    if not config_path.exists():
+        raise FileNotFoundError(f"Configuration file not found: {config_path}")
+
+    with open(config_path, "r") as f:
+        project_cfg = yaml.safe_load(f) or {}
+
+    dataset_root = Path(PATHS["data"]) / commessa / modello / "dataset"
+    train_dir = project_cfg.get(PATHS["training_conf_key"], "train")
+    val_dir = project_cfg.get(PATHS["validation_conf_key"], "val")
+    test_dir = project_cfg.get(PATHS["testing_conf_key"])
+
+    if project_cfg.get("auto_split", {}).get("enabled"):
+        split_args = SimpleNamespace(project_number=commessa, station_number=modello)
+        train_dir, val_dir, test_dir = perform_auto_split(project_cfg, split_args)
+        data_path_entry = ""
+    else:
+        train_dir = str(Path(train_dir) / "images")
+        val_dir = str(Path(val_dir) / "images")
+        test_dir = str(Path(test_dir) / "images") if test_dir else None
+        data_path_entry = str(dataset_root)
+
+    names = project_cfg.get("names", {})
+    nc = project_cfg.get("nc", len(names))
+    data_dict = {
+        "path": data_path_entry,
+        "train": train_dir,
+        "val": val_dir,
+        "names": names,
+        "nc": nc,
+    }
+    if test_dir:
+        data_dict["test"] = test_dir
+
+    output_base = Path(output_dir) if output_dir else dataset_root
+    output_base.mkdir(parents=True, exist_ok=True)
+    data_yaml_path = output_base / "dynamic_data.yaml"
+    with open(data_yaml_path, "w") as f:
+        yaml.dump(data_dict, f, default_flow_style=False)
+
+    return data_yaml_path, project_cfg
 
 
 def save_one_txt(predn, save_conf, shape, file):
@@ -473,8 +526,11 @@ def parse_opt():
     parser.add_argument("--exist-ok", action="store_true", help="existing project/name ok, do not increment")
     parser.add_argument("--half", action="store_true", help="use FP16 half-precision inference")
     parser.add_argument("--dnn", action="store_true", help="use OpenCV DNN for ONNX inference")
+    parser.add_argument("--commessa", type=str, help="Commessa ID (project mode)")
+    parser.add_argument("--modello", type=str, help="Modello name (project mode)")
+    parser.add_argument("--model-dir", type=str, help="Path to the directory containing the trained model checkpoint")
+    parser.add_argument("--output-dir", type=str, help="Output directory for validation results")
     opt = parser.parse_args()
-    opt.data = check_yaml(opt.data)  # check YAML
     # opt.save_json |= opt.data.endswith('coco.yaml')
     opt.save_txt |= opt.save_hybrid
     print_args(vars(opt))
@@ -485,12 +541,43 @@ def main(opt):
     """Executes YOLOv5 tasks including training, validation, testing, speed, and study with configurable options."""
     check_requirements(ROOT / "requirements.txt", exclude=("tensorboard", "thop"))
 
+    if opt.commessa and opt.modello:
+        if not opt.model_dir:
+            raise ValueError("Missing --model-dir for project validation.")
+        data_yaml_path, project_cfg = build_data_yaml_from_project(opt.commessa, opt.modello, opt.output_dir)
+        opt.data = str(data_yaml_path)
+
+        from shared_utils import select_model_interactively
+
+        model_file = select_model_interactively(opt.model_dir, ".pt")
+        if not model_file:
+            return
+        opt.weights = model_file
+
+        imgsz_cfg = project_cfg.get("imgsz", project_cfg.get("img"))
+        if imgsz_cfg is not None:
+            opt.imgsz = int(imgsz_cfg)
+
+        batch_cfg = project_cfg.get("batch_size", project_cfg.get("batch"))
+        if batch_cfg is not None:
+            opt.batch_size = int(batch_cfg)
+
+        if opt.output_dir:
+            opt.project = opt.output_dir
+            opt.name = ""
+            opt.exist_ok = True
+    else:
+        opt.data = check_yaml(opt.data)  # check YAML
+
     if opt.task in ("train", "val", "test"):  # run normally
         if opt.conf_thres > 0.001:  # https://github.com/ultralytics/yolov5/issues/1466
             LOGGER.warning(f"WARNING ⚠️ confidence threshold {opt.conf_thres} > 0.001 produces invalid results")
         if opt.save_hybrid:
             LOGGER.warning("WARNING ⚠️ --save-hybrid returns high mAP from hybrid labels, not from predictions alone")
-        run(**vars(opt))
+        run_kwargs = vars(opt).copy()
+        for key in ("commessa", "modello", "model_dir", "output_dir"):
+            run_kwargs.pop(key, None)
+        run(**run_kwargs)
 
     else:
         weights = opt.weights if isinstance(opt.weights, list) else [opt.weights]
