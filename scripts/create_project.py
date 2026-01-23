@@ -12,7 +12,7 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 
-ALGORITHMS = ["classification", "object_detection", "segmentation", "anomaly_detection"]
+ALGORITHMS = ["classification", "object_detection", "segmentation", "yolov5_segmentation", "anomaly_detection"]
 
 def substitute_placeholders(data, substitutions):
     """
