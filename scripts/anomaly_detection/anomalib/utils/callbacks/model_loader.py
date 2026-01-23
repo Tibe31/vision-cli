@@ -29,4 +29,7 @@ class LoadModelCallback(Callback):
         del trainer, stage  # These variables are not used.
 
         logger.info("Loading the model from %s", self.weights_path)
-        pl_module.load_state_dict(torch.load(self.weights_path, map_location=pl_module.device)["state_dict"])
+        # PyTorch 2.6+ defaults weights_only=True, which breaks loading older Lightning checkpoints.
+        # We trust local training checkpoints here, so allow full load.
+        ckpt = torch.load(self.weights_path, map_location=pl_module.device, weights_only=False)
+        pl_module.load_state_dict(ckpt["state_dict"])
