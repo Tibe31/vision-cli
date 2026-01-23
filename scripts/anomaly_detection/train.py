@@ -58,6 +58,7 @@ def train(args: Namespace):
     # Path al file di configurazione
     cfg_path = os.path.join(PATHS["data"], args.commessa, args.modello, args.config)
     config = get_configurable_parameters(model_name=args.model, config_path=cfg_path)
+
     # Normalize paths to project_root/ai-data regardless of what's inside config.yaml
     try:
         from pathlib import Path
@@ -134,6 +135,33 @@ def train(args: Namespace):
         checkpoints_dir = Path(trainer.checkpoint_callback.best_model_path).parent
         version_dir = checkpoints_dir.parent
         source_onnx_path = version_dir / "weights" /  "onnx" / "model.onnx"
+
+        # Fallback: if export_mode is onnx but file is missing, try exporting now.
+        export_mode = None
+        if "optimization" in config and config.optimization.get("export_mode") is not None:
+            export_mode = str(config.optimization.export_mode).lower()
+        if export_mode == "onnx" and not source_onnx_path.exists():
+            print("[WARN] ONNX mancante dopo il training. Avvio export ONNX di fallback...")
+            try:
+                from anomalib.deploy.export import ExportMode, export  # pylint: disable=import-outside-toplevel
+
+                input_size = None
+                if "model" in config and config.model.get("input_size") is not None:
+                    input_size = config.model.input_size
+                if input_size is None:
+                    image_size = config.dataset.image_size
+                    input_size = (image_size, image_size) if isinstance(image_size, int) else tuple(image_size)
+
+                export(
+                    task=trainer.datamodule.test_data.task,
+                    input_size=input_size,
+                    transform=trainer.datamodule.test_data.transform.to_dict(),
+                    model=model,
+                    export_root=config.project.path,
+                    export_mode=ExportMode.ONNX,
+                )
+            except Exception as e:
+                print(f"[WARN] Export ONNX di fallback fallito: {e}")
 
         # --- Percorso Destinazione ---
         destination_dir = artifacts_root / "onnx_models"
