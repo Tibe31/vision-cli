@@ -78,7 +78,6 @@ set "test_script_path_win=!test_script_path:/=\!"
 
 set "test_images_path=!artifacts_root!/%commessa%/%modello%/test_folder"
 set "output_path=!artifacts_root!/%commessa%/%modello%/output"
-
 set "model_path=!artifacts_root!/%commessa%/%modello%/models"
 
 
@@ -102,9 +101,11 @@ echo.
 echo -----------------
 echo.
 
-echo Attivazione dell'ambiente Conda: '%model_type%'
 set "env_to_activate=%model_type%"
-if "%model_type%"=="yolov5_segmentation" set "env_to_activate=object_detection"
+if defined model_env set "env_to_activate=%model_env%"
+if "%env_to_activate%"=="yolov5_segmentation" set "env_to_activate=object_detection"
+
+echo Attivazione dell'ambiente Conda: '%env_to_activate%'
 
 REM Tentativo robusto di attivazione conda: usa CONDA_EXE se disponibile
 set "__conda_activated__=0"
@@ -119,7 +120,7 @@ if "%__conda_activated__%"=="0" (
     call conda activate %env_to_activate%
 )
 if errorlevel 1 (
-    echo ERRORE: Impossibile attivare l'ambiente Conda '%model_type%'.
+    echo ERRORE: Impossibile attivare l'ambiente Conda '%env_to_activate%'.
     pause
     exit /b
 )
@@ -134,7 +135,6 @@ for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
 python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!"
 echo.
-
 
 if errorlevel 1 (
     echo.
