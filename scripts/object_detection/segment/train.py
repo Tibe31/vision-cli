@@ -28,7 +28,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
-import onnx
 import torch
 import torch.distributed as dist
 import torch.nn as nn
@@ -42,6 +41,7 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 from data_splitter import perform_auto_split
+from onnx_utils import add_onnx_metadata
 
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[1]  # YOLOv5 root directory
@@ -791,26 +791,20 @@ def main(opt, callbacks=Callbacks()):
                         if best_val_loss == float("inf") and best_map50_bbox == 0.0 and best_map50_mask == 0.0:
                             LOGGER.warning("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
                         else:
-                            onnx_model = onnx.load(str(final_onnx_path))
+                            metadata = {}
                             if best_val_loss != float("inf"):
-                                onnx_model.metadata_props.append(
-                                    onnx.StringStringEntryProto(key="best_val_loss", value=f"{best_val_loss:.4f}")
-                                )
+                                metadata["best_val_loss"] = f"{best_val_loss:.4f}"
                             if best_map50_bbox:
-                                onnx_model.metadata_props.append(
-                                    onnx.StringStringEntryProto(key="best_map50_bbox", value=f"{best_map50_bbox:.4f}")
-                                )
+                                metadata["best_map50_bbox"] = f"{best_map50_bbox:.4f}"
                             if best_map50_mask:
-                                onnx_model.metadata_props.append(
-                                    onnx.StringStringEntryProto(key="best_map50_mask", value=f"{best_map50_mask:.4f}")
+                                metadata["best_map50_mask"] = f"{best_map50_mask:.4f}"
+                            if add_onnx_metadata(str(final_onnx_path), metadata, logger=LOGGER.info):
+                                LOGGER.info(
+                                    "Metadati aggiunti: "
+                                    f"best_val_loss={best_val_loss:.4f}, "
+                                    f"best_map50_bbox={best_map50_bbox:.4f}, "
+                                    f"best_map50_mask={best_map50_mask:.4f}"
                                 )
-                            onnx.save(onnx_model, str(final_onnx_path))
-                            LOGGER.info(
-                                "Metadati aggiunti: "
-                                f"best_val_loss={best_val_loss:.4f}, "
-                                f"best_map50_bbox={best_map50_bbox:.4f}, "
-                                f"best_map50_mask={best_map50_mask:.4f}"
-                            )
                     else:
                         LOGGER.warning(
                             f"ATTENZIONE: Il file ONNX non stato trovato in {generated_onnx_file} dopo la conversione."

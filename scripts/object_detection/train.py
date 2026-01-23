@@ -14,7 +14,6 @@ try:
 except ImportError:
     comet_ml = None
 
-import onnx
 import numpy as np
 import torch
 import torch.distributed as dist
@@ -31,6 +30,7 @@ if scripts_dir not in sys.path:
 from config_paths import PATHS
 from data_splitter import perform_auto_split
 from export import run as export_run
+from onnx_utils import add_onnx_metadata
 
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[0]  # YOLOv5 root directory
@@ -581,11 +581,12 @@ def train(hyp, opt, device, callbacks):
                         if best_val_loss == float('inf') or best_val_accuracy == 0.0:
                             LOGGER.warning("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
                         else:
-                            onnx_model = onnx.load(str(final_onnx_path))
-                            onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_loss', value=f'{best_val_loss:.4f}'))
-                            onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_accuracy', value=f'{best_val_accuracy:.4f}')) # mAP@.5
-                            onnx.save(onnx_model, str(final_onnx_path))
-                            LOGGER.info(f"Metadati aggiunti: best_val_loss={best_val_loss:.4f}, best_val_accuracy={best_val_accuracy:.4f}")
+                            metadata = {
+                                "best_val_loss": f"{best_val_loss:.4f}",
+                                "best_val_accuracy": f"{best_val_accuracy:.4f}",
+                            }
+                            if add_onnx_metadata(str(final_onnx_path), metadata, logger=LOGGER.info):
+                                LOGGER.info(f"Metadati aggiunti: best_val_loss={best_val_loss:.4f}, best_val_accuracy={best_val_accuracy:.4f}")
                     else:
                         LOGGER.warning(f"ATTENZIONE: Il file ONNX non stato trovato in {generated_onnx_file} dopo la conversione.")
 

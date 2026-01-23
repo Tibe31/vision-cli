@@ -2,7 +2,6 @@ import os
 import sys
 import yaml
 import argparse
-import onnx
 import pytorch_lightning as pl
 from pytorch_lightning.callbacks import ModelCheckpoint, Callback
 
@@ -37,6 +36,7 @@ from config_paths import PATHS
 from src.models.unet import SegmentationModels
 from src.data.datamodule import SegmentationDataModule
 from src.utils.dataset_utils import split_dataset, show_augmentation_samples
+from onnx_utils import add_onnx_metadata
 
 def load_config(config_path):
     with open(config_path, 'r') as f:
@@ -168,11 +168,11 @@ def main():
                 if best_loss is None:# or best_accuracy is None:
                     print("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
                 else:
-                    onnx_model = onnx.load(final_onnx_path)
-                    onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_loss', value=f'{best_loss:.4f}'))
-                    #onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_accuracy', value=f'{best_accuracy:.4f}')) # dataset_iou
-                    onnx.save(onnx_model, final_onnx_path)
-                    print(f"Metadati aggiunti: best_val_loss={best_loss:.4f}") #best_val_accuracy={best_accuracy:.4f}")
+                    metadata = {
+                        "best_val_loss": f"{best_loss:.4f}",
+                    }
+                    if add_onnx_metadata(final_onnx_path, metadata, logger=print):
+                        print(f"Metadati aggiunti: best_val_loss={best_loss:.4f}") #best_val_accuracy={best_accuracy:.4f}")
 
             # 4. Pulisci il file di configurazione temporaneo
             if temp_config_path and os.path.exists(temp_config_path):
