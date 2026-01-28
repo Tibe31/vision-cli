@@ -307,7 +307,7 @@ if __name__ == "__main__":
     # --- Override options with values from positional arguments ---
 
     # 1. Set weights path from model_dir, with interactive selection (recursive)
-    def select_detection_model(model_dir: str) -> str | None:
+    def select_detection_model(model_dir: str):
         """Select a .pt file inside model_dir, searching recursively in run folders."""
         if not os.path.isdir(model_dir):
             raise FileNotFoundError(f"Model directory not found at: {model_dir}")
@@ -316,11 +316,11 @@ if __name__ == "__main__":
         if not candidates:
             raise FileNotFoundError(f"No '.pt' model files found under: {model_dir}")
 
-        # Prefer best/last weights if present
+        # Prefer best weights if present
         preferred = []
         for p in candidates:
             name = os.path.basename(p).lower()
-            if name in ("best.pt", "last.pt"):
+            if name in ("best.pt"):
                 preferred.append(p)
         display_list = preferred if preferred else candidates
 
