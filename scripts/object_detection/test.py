@@ -9,6 +9,7 @@ import os
 import platform
 import sys
 from pathlib import Path
+import glob
 
 import torch
 
@@ -305,11 +306,58 @@ if __name__ == "__main__":
 
     # --- Override options with values from positional arguments ---
 
-    # 1. Set weights path from model_dir, with interactive selection
-    from shared_utils import select_model_interactively
-    
-    # The function returns the full path to the model
-    model_file = select_model_interactively(opt.model_dir, '.pt')
+    # 1. Set weights path from model_dir, with interactive selection (recursive)
+    def select_detection_model(model_dir: str) -> str | None:
+        """Select a .pt file inside model_dir, searching recursively in run folders."""
+        if not os.path.isdir(model_dir):
+            raise FileNotFoundError(f"Model directory not found at: {model_dir}")
+
+        candidates = sorted(glob.glob(os.path.join(model_dir, "**", "*.pt"), recursive=True))
+        if not candidates:
+            raise FileNotFoundError(f"No '.pt' model files found under: {model_dir}")
+
+        # Prefer best/last weights if present
+        preferred = []
+        for p in candidates:
+            name = os.path.basename(p).lower()
+            if name in ("best.pt", "last.pt"):
+                preferred.append(p)
+        display_list = preferred if preferred else candidates
+
+        if len(display_list) == 1:
+            print(f"Found single model, using: {display_list[0]}")
+            return display_list[0]
+
+        separator = "=" * 47
+        print(separator)
+        print("Modelli disponibili. Scegli quale usare:")
+        print(separator)
+        for i, f_path in enumerate(display_list):
+            rel = os.path.relpath(f_path, model_dir)
+            print(f"  [{i+1}] {rel}")
+        print(separator)
+
+        while True:
+            try:
+                print(f"Inserisci il numero (1-{len(display_list)}) o premi Invio per annullare: ", end="")
+                choice_str = input()
+                if not choice_str:
+                    print("\nSelezione annullata.")
+                    return None
+                choice = int(choice_str)
+                if 1 <= choice <= len(display_list):
+                    selected = display_list[choice - 1]
+                    print(f"Loading model from: {selected}")
+                    return selected
+                else:
+                    print(f"Numero non valido. Inserisci un numero tra 1 e {len(display_list)}.")
+            except ValueError:
+                print("Input non valido. Inserisci un numero.")
+            except (KeyboardInterrupt, EOFError):
+                print("\nSelezione annullata.")
+                return None
+
+    model_file = select_detection_model(opt.model_dir)
     if not model_file:
         sys.exit(0)
 
