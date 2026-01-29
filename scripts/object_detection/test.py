@@ -12,6 +12,7 @@ from pathlib import Path
 import glob
 
 import torch
+import yaml
 
 # Add parent directory to sys.path to allow imports from shared_utils
 scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -374,6 +375,18 @@ if __name__ == "__main__":
     if not data_path.exists():
         raise FileNotFoundError(f"Data config file not found at: {data_path}")
     opt.data = str(data_path)
+    # Override image size from config.yaml if present (img/imgsz)
+    try:
+        with open(data_path, "r") as f:
+            project_cfg = yaml.safe_load(f) or {}
+        imgsz_cfg = project_cfg.get("imgsz", project_cfg.get("img"))
+        if imgsz_cfg is not None:
+            if isinstance(imgsz_cfg, (list, tuple)):
+                opt.imgsz = list(imgsz_cfg)
+            else:
+                opt.imgsz = [int(imgsz_cfg), int(imgsz_cfg)]
+    except Exception:
+        pass
 
     # 5. Set other useful options for clean output
     opt.name = ''  # Do not create an 'exp' subfolder

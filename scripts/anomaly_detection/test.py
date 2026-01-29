@@ -29,6 +29,7 @@ def get_parser() -> ArgumentParser:
     parser.add_argument("images_path", type=str, help="Path to the directory of test images.")
     parser.add_argument("outputs_path", type=str, help="Path to the directory for output masks.")
     parser.add_argument("model_dir", type=str, help="Path to the directory containing the trained model checkpoint.")
+    parser.add_argument("--threshold", type=float, default=None, help="Override anomaly threshold (0-1).")
     return parser
 
 
@@ -81,6 +82,14 @@ def test(args: Namespace):
             config.project.path = args.outputs_path
     except Exception:
         pass
+
+    if args.threshold is not None:
+        try:
+            config.metrics.threshold.method = "manual"
+            config.metrics.threshold.manual_image = float(args.threshold)
+            config.metrics.threshold.manual_pixel = float(args.threshold)
+        except Exception:
+            pass
 
     if config.project.seed:
         seed_everything(config.project.seed)

@@ -71,6 +71,7 @@ parser.add_argument("modello", help="Model name (e.g., st1_seg)")
 parser.add_argument('images_path', type=str, help='Path to the directory of test images.')
 parser.add_argument('outputs_path', type=str, help='Path to the directory for output masks.')
 parser.add_argument('model_dir', type=str, help='Path to the directory containing the trained model checkpoint.')
+parser.add_argument('--threshold', type=float, default=None, help='Override classification threshold (0-1).')
 args = parser.parse_args()
 
 # --- Path Construction ---
@@ -110,7 +111,7 @@ except Exception:
     input_shape = (512, 512, 3)
 
 DATA_PATH = args.images_path
-threshold = config['test']['threshold']
+threshold = args.threshold if args.threshold is not None else config['test']['threshold']
 mode = config['test']['mode']
 
 if not DATA_PATH:

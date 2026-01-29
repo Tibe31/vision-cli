@@ -80,6 +80,17 @@ set "test_images_path=!artifacts_root!/%commessa%/%modello%/test_folder"
 set "output_path=!artifacts_root!/%commessa%/%modello%/output"
 set "model_path=!artifacts_root!/%commessa%/%modello%/models"
 
+set "conf_arg="
+echo.
+echo Inserisci la confidence/threshold (0-1) o premi Invio per usare i default:
+set /p conf_input=
+if defined conf_input (
+    if /I "%model_type%"=="object_detection" set "conf_arg=--conf-thres %conf_input%"
+    if /I "%model_type%"=="yolov5_segmentation" set "conf_arg=--conf-thres %conf_input%"
+    if /I "%model_type%"=="classification" set "conf_arg=--threshold %conf_input%"
+    if /I "%model_type%"=="segmentation" set "conf_arg=--threshold %conf_input%"
+    if /I "%model_type%"=="anomaly_detection" set "conf_arg=--threshold %conf_input%"
+)
 
 if not exist "!test_script_path_win!" (
     echo ERRORE: Script di test non trovato: !test_script_path_win!
@@ -133,7 +144,11 @@ echo.
 REM Assicura che Python possa importare i moduli in scripts/
 for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
-python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!"
+if defined conf_arg (
+    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !conf_arg!
+) else (
+    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!"
+)
 echo.
 
 if errorlevel 1 (
