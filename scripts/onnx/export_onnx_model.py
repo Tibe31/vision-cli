@@ -31,7 +31,7 @@ def get_model_type_from_config(commessa, modello_name):
             return model_entry.get('type')
     raise ValueError(f"Nessuna configurazione trovata per il modello '{modello_name}' in {config_path}")
 
-def select_item_from_list(items, item_type="elemento"):
+def select_item_from_list(items, item_type="elemento", display_base=None):
     """Mostra una lista di item su stderr e chiede all'utente di sceglierne uno."""
     if not items:
         return None
@@ -40,7 +40,10 @@ def select_item_from_list(items, item_type="elemento"):
     eprint(f"Scegli un {item_type} da esportare:")
     eprint(f"{separator}")
     for i, item in enumerate(items):
-        name = Path(item).name
+        if display_base:
+            name = os.path.relpath(str(item), display_base)
+        else:
+            name = Path(item).name
         eprint(f"  {i + 1}. {name}")
     eprint(f"{separator}")
     while True:
@@ -226,7 +229,8 @@ def main():
                 sys.exit(1)
             if not item_list:
                 raise FileNotFoundError(f"Nessun file/cartella modello compatibile (tipo: {item_type_str}) trovato in {models_path}")
-            selected_item = select_item_from_list(item_list, item_type_str)
+            display_base = str(models_path) if model_type in ("object_detection", "yolov5_segmentation") else None
+            selected_item = select_item_from_list(item_list, item_type_str, display_base=display_base)
             if not selected_item:
                 sys.exit(0)
             if model_type == 'classification':
