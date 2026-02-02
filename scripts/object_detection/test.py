@@ -306,10 +306,10 @@ if __name__ == "__main__":
     # --- Override options with values from positional arguments ---
 
     # 1. Set weights path from model_dir, with interactive selection
-    from shared_utils import select_model_interactively
+    from shared_utils import select_model_folder_best_pt
     
     # The function returns the full path to the model
-    model_file = select_model_interactively(opt.model_dir, '.pt')
+    model_file = select_model_folder_best_pt(opt.model_dir, "best.pt")
     if not model_file:
         sys.exit(0)
 
