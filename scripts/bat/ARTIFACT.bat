@@ -297,7 +297,7 @@ if "!labeling_choice!"=="1" (
         echo ERRORE: Impossibile attivare l'ambiente Conda 'labelimg'.
         goto end
     )
-    call labelimg
+    python "%~dp0..\launch_labelimg.py"
     call conda deactivate
     goto menu
 )
