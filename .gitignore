@@ -3,3 +3,6 @@
 __pycache__/
 *.success
 pytest_cache/
+*.pyd
+*.lib
+*.exe
