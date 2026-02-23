@@ -8,12 +8,68 @@ import argparse
 from pathlib import Path
 import random
 
-def get_input_size(model):
-    """Reads the input size from the model."""
-    input_shape = model.input(0).shape
-    height = input_shape[2]
-    width = input_shape[3]
-    return height, width
+def get_input_size(model, model_layout):
+    """Reads the input size from the model, handling dynamic shapes and different layouts."""
+    # Get the first input parameter of the model
+    input_parameter = model.get_parameters()[0]
+    input_shape = input_parameter.get_partial_shape() # Get the PartialShape directly
+
+    # Determine indices for Height and Width based on layout
+    if model_layout == ov.Layout("NCHW"):
+        H_idx, W_idx = 2, 3
+    elif model_layout == ov.Layout("NHWC"):
+        H_idx, W_idx = 1, 2
+    else:
+        # Fallback for unknown layouts, try to infer from shape
+        if len(input_shape) == 4:
+            if input_shape[3].is_static and input_shape[3].get_length() == 3: # Channels last (NHWC)
+                H_idx, W_idx = 1, 2
+            elif input_shape[1].is_static and input_shape[1].get_length() == 3: # Channels first (NCHW)
+                H_idx, W_idx = 2, 3
+            else: # Default to NHWC if heuristics fail
+                print(f"Warning: Could not determine H/W indices from layout ({model_layout}) or shape heuristics. Defaulting to NHWC indices (1,2).")
+                H_idx, W_idx = 1, 2
+        else: # Default to NHWC for non-4D
+            print(f"Warning: Could not determine H/W indices from layout ({model_layout}) for non-4D input. Defaulting to NHWC indices (1,2).")
+            H_idx, W_idx = 1, 2
+
+
+    # Check if the shape is fully static
+    if input_shape.is_static:
+        height = input_shape[H_idx].get_length()
+        width = input_shape[W_idx].get_length()
+        return height, width
+    else:
+        # If not fully static, try to get concrete values if they are defined
+        h_dim = input_shape[H_idx]
+        w_dim = input_shape[W_idx]
+
+        height = None
+        width = None
+
+        if h_dim.is_static:
+            height = h_dim.get_length()
+        else:
+            if h_dim.has_upper_bound:
+                height = h_dim.get_max_length()
+            else:
+                print("Warning: Input height dimension is dynamic and has no upper bound. Using default 224.")
+                height = 224
+
+        if w_dim.is_static:
+            width = w_dim.get_length()
+        else:
+            if w_dim.has_upper_bound:
+                width = w_dim.get_max_length()
+            else:
+                print("Warning: Input width dimension is dynamic and has no upper bound. Using default 224.")
+                width = 224
+
+        if height is None or width is None:
+            raise ValueError(f"Could not determine static height/width for dynamic input shape: {input_shape}. Please ensure your model has static input shapes or provide them explicitly.")
+        
+        print(f"Info: Model has dynamic input shape, using height={height}, width={width} for quantization.")
+        return height, width
 
 from PIL import Image
 
@@ -48,14 +104,59 @@ def main():
     core = ov.Core()
     model = core.read_model(args.model)
 
-    # Get input size from the model
-    height, width = get_input_size(model)
+    # Determine model input layout (NCHW or NHWC)
+    input_tensor = model.input(0)
+    input_shape = input_tensor.get_partial_shape()
+    
+    # Safely try to get explicit layout, if available
+    model_layout = ov.Layout() # Initialize with an empty layout
+    try:
+        if hasattr(input_tensor, 'layout'): # Check if the attribute exists
+            model_layout = input_tensor.layout
+            if not model_layout.empty:
+                print(f"Detected explicit model layout: {model_layout}")
+        else:
+            print("Warning: 'layout' attribute not found on input tensor. Relying on shape heuristics.")
+    except AttributeError:
+        # This catch block might be redundant due to hasattr, but good for safety
+        print("Warning: AttributeError when accessing 'layout' attribute. Relying on shape heuristics.")
+        pass # model_layout is already ov.Layout() (empty)
+
+    # If layout is still empty (either not present or explicitly empty), try to infer it
+    if model_layout.empty:
+        print(f"Warning: Model layout not explicitly defined. Attempting to infer from shape: {input_shape}.")
+        if len(input_shape) == 4:
+            # Heuristic: if 4D and last dim is 3 (channels), assume NHWC
+            if input_shape[3].is_static and input_shape[3].get_length() == 3:
+                model_layout = ov.Layout("NHWC")
+                print("Inferred NHWC layout based on shape heuristic (channels last).")
+            # Heuristic: if 4D and second dim is 3 (channels), assume NCHW
+            elif input_shape[1].is_static and input_shape[1].get_length() == 3:
+                model_layout = ov.Layout("NCHW")
+                print("Inferred NCHW layout based on shape heuristic (channels first).")
+            else:
+                # Default fallback if inference fails.
+                model_layout = ov.Layout("NHWC") # Default to NHWC if heuristics fail for 4D
+                print(f"Could not infer layout from shape for 4D input. Defaulting to NHWC. This might lead to issues for NCHW models.")
+        else:
+            model_layout = ov.Layout("NHWC") # Default for non-4D inputs, or if other heuristics fail
+            print(f"Could not infer layout from non-4D input shape ({len(input_shape)}D). Defaulting to NHWC. This might lead to issues.")
+
+
+    # Get input size from the model, passing the determined layout
+    height, width = get_input_size(model, model_layout)
 
     # Provide validation part of the dataset to collect statistics needed for the compression algorithm
-    transform = transforms.Compose([
+    transform_list = [
         transforms.Resize((height, width)),
         transforms.ToTensor()
-    ])
+    ]
+    # Add permutation only if the model expects NHWC layout, as ToTensor() produces NCHW
+    if model_layout == ov.Layout("NHWC"):
+        print("Adding NCHW to NHWC permutation to the transform pipeline.")
+        transform_list.append(lambda x: x.permute(1, 2, 0)) # x is a torch.Tensor of shape (C, H, W)
+
+    transform = transforms.Compose(transform_list)
     
     val_dataset = ImageDataset(args.val_dataset, transform=transform)
 
