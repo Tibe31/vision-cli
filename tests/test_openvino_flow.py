@@ -97,7 +97,7 @@ def test_quantization(safe_openvino_env, monkeypatch):
     # Call the main function of the quantization script
     val_dataset_path = safe_openvino_env / "ai-data" / "data" / TEST_COMMESSA / TEST_MODELLO / "dataset" / "val" / "images"
     output_dir = safe_openvino_env / "ai-data" / "artifacts" / TEST_COMMESSA / TEST_MODELLO / "quantized_models" / Path(ONNX_MODEL_NAME).stem
-    sys.argv = ["", "--model", str(openvino_model_path), "--val_dataset", str(val_dataset_path), "--output_dir", str(output_dir)]
+    sys.argv = ["", "--model", str(openvino_model_path), "--val_dataset", str(val_dataset_path), "--output_dir", str(output_dir), "--model_name", TEST_MODELLO]
     quant_openvino.main()
 
     # Assert that the output directory and file were created
