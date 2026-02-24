@@ -57,30 +57,42 @@ def test(args: Namespace):
         from pathlib import Path
         from omegaconf import OmegaConf
         OmegaConf.set_struct(config, False)
-        station_dir = cfg_path.parent
-        commission_dir = station_dir.parent
         
-        dataset_root = Path(PATHS["data"]) / commission_dir.name / station_dir.name / "dataset"
-        artifacts_root = Path(PATHS["artifacts"]) / commission_dir.name / station_dir.name
+        dataset_root = Path(PATHS["data"]) / args.commessa / args.modello / "dataset"
+        artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
 
         if hasattr(config, "dataset"):
-            # Force absolute dataset path and subdirs to avoid root mis-combination
-            config.dataset.path = str(dataset_root)
+            # Se root/path non è impostato o non è assoluto, usa quello calcolato
+            current_root = getattr(config.dataset, "root", getattr(config.dataset, "path", None))
+            if not current_root or not Path(current_root).is_absolute():
+                config.dataset.path = str(dataset_root)
+            
+            # Mappatura chiavi da config_paths.py
             normal_key = getattr(config.dataset, PATHS["training_conf_key"], None)
             abnormal_key = getattr(config.dataset, PATHS["abnormal_conf_key"], None)
             normal_test_key = getattr(config.dataset, PATHS["testing_conf_key"], None)
-            if normal_key:
-                config.dataset.normal_dir = str(dataset_root / str(normal_key))
-            if abnormal_key:
-                config.dataset.abnormal_dir = str(dataset_root / str(abnormal_key))
-            if normal_test_key:
-                config.dataset.normal_test_dir = Path(args.images_path)
+
+            if normal_key and not getattr(config.dataset, "normal_dir", None):
+                config.dataset.normal_dir = str(normal_key)
+            if abnormal_key and not getattr(config.dataset, "abnormal_dir", None):
+                config.dataset.abnormal_dir = str(abnormal_key)
+            
+            # Per il testing, se viene passata una cartella immagini valida via CLI, usala.
+            # Altrimenti usa quella nel config.yaml.
+            if args.images_path and os.path.isdir(args.images_path):
+                config.dataset.normal_test_dir = str(Path(args.images_path).absolute())
+            elif normal_test_key and not getattr(config.dataset, "normal_test_dir", None):
+                config.dataset.normal_test_dir = str(normal_test_key)
 
         if hasattr(config, "project"):
-            # Use the user-provided path for outputs, creating it if it doesn't exist
-            os.makedirs(args.outputs_path, exist_ok=True)
-            config.project.path = args.outputs_path
-    except Exception:
+            # Use the user-provided path for outputs if it exists, else artifacts_root
+            if args.outputs_path:
+                os.makedirs(args.outputs_path, exist_ok=True)
+                config.project.path = str(Path(args.outputs_path).absolute())
+            elif not getattr(config.project, "path", None) or not Path(config.project.path).is_absolute():
+                config.project.path = str(artifacts_root)
+    except Exception as e:
+        print(f"[WARN] Errore durante la normalizzazione dei path: {e}")
         pass
 
     if args.threshold is not None:

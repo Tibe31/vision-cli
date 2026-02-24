@@ -62,28 +62,38 @@ def train(args: Namespace):
     # Normalize paths to project_root/ai-data regardless of what's inside config.yaml
     try:
         from pathlib import Path
-        cfg_path_obj = Path(cfg_path)
-        station_dir = cfg_path_obj.parent
-        commission_dir = station_dir.parent
-            
+        from omegaconf import OmegaConf
+        OmegaConf.set_struct(config, False)
+        
+        # Determina i percorsi di base solo se necessario
         dataset_root = Path(PATHS["data"]) / args.commessa / args.modello / "dataset"
         artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
 
-        # Override using OmegaConf to ensure mutability
-        from omegaconf import OmegaConf
-        OmegaConf.set_struct(config, False)
         if hasattr(config, "dataset"):
-            config.dataset.path = str(dataset_root)
-
+            # Se root/path non è impostato o non è assoluto, usa quello calcolato
+            current_root = getattr(config.dataset, "root", getattr(config.dataset, "path", None))
+            if not current_root or not Path(current_root).is_absolute():
+                config.dataset.path = str(dataset_root)
+            
+            # Mappatura chiavi da config_paths.py (train_dir -> normal_dir, etc.)
+            # Anomalib Folder dataset si aspetta: normal_dir, abnormal_dir, normal_test_dir
             normal_key = getattr(config.dataset, PATHS["training_conf_key"], None)
             abnormal_key = getattr(config.dataset, PATHS["abnormal_conf_key"], None)
             normal_test_key = getattr(config.dataset, PATHS["testing_conf_key"], None)
-            config.dataset.normal_dir = str(dataset_root / str(normal_key))
-            config.dataset.abnormal_dir = str(dataset_root / str(abnormal_key))
-            config.dataset.normal_test_dir = str(dataset_root / str(normal_test_key))
+
+            if normal_key and not getattr(config.dataset, "normal_dir", None):
+                config.dataset.normal_dir = str(normal_key)
+            if abnormal_key and not getattr(config.dataset, "abnormal_dir", None):
+                config.dataset.abnormal_dir = str(abnormal_key)
+            if normal_test_key and not getattr(config.dataset, "normal_test_dir", None):
+                config.dataset.normal_test_dir = str(normal_test_key)
+
         if hasattr(config, "project"):
-            config.project.path = str(artifacts_root)
-    except Exception:
+            # Se project.path non è impostato o non è assoluto, usa artifacts_root
+            if not getattr(config.project, "path", None) or not Path(config.project.path).is_absolute():
+                config.project.path = str(artifacts_root)
+    except Exception as e:
+        print(f"[WARN] Errore durante la normalizzazione dei path: {e}")
         pass
 
     print(f"[RIEPILOGO] Dimensione Immagine in Input: {config.dataset.image_size}")
