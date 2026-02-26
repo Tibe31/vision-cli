@@ -35,6 +35,13 @@ import sys
 from pathlib import Path
 
 import torch
+import yaml
+
+scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
+
+from config_paths import PATHS
 
 FILE = Path(__file__).resolve()
 ROOT = FILE.parents[1]  # YOLOv5 root directory
@@ -262,6 +269,11 @@ def parse_opt():
     output preferences.
     """
     parser = argparse.ArgumentParser()
+    parser.add_argument("commessa", nargs="?", help="Commessa ID (project mode)")
+    parser.add_argument("modello", nargs="?", help="Modello name (project mode)")
+    parser.add_argument("images_path", nargs="?", help="Path to the directory of test images.")
+    parser.add_argument("outputs_path", nargs="?", help="Path to the directory for output masks.")
+    parser.add_argument("model_dir", nargs="?", help="Path to the directory containing the trained model checkpoint.")
     parser.add_argument("--weights", nargs="+", type=str, default=ROOT / "yolov5s-seg.pt", help="model path(s)")
     parser.add_argument("--source", type=str, default=ROOT / "data/images", help="file/dir/URL/glob/screen/0(webcam)")
     parser.add_argument("--data", type=str, default=ROOT / "data/coco128.yaml", help="(optional) dataset.yaml path")
@@ -299,7 +311,54 @@ def parse_opt():
 def main(opt):
     """Executes YOLOv5 model inference with given options, checking for requirements before launching."""
     check_requirements(ROOT / "requirements.txt", exclude=("tensorboard", "thop"))
-    run(**vars(opt))
+    if any((opt.commessa, opt.modello, opt.images_path, opt.outputs_path, opt.model_dir)):
+        missing = []
+        if not opt.commessa:
+            missing.append("commessa")
+        if not opt.modello:
+            missing.append("modello")
+        if not opt.images_path:
+            missing.append("images_path")
+        if not opt.outputs_path:
+            missing.append("outputs_path")
+        if not opt.model_dir:
+            missing.append("model_dir")
+        if missing:
+            raise ValueError(f"Project mode requires all positional args. Missing: {', '.join(missing)}")
+
+    if opt.commessa and opt.modello:
+        if not opt.model_dir:
+            raise ValueError("Missing model_dir for project prediction.")
+        from shared_utils import select_model_interactively
+
+        model_file = select_model_interactively(opt.model_dir, ".pt")
+        if not model_file:
+            return
+        opt.weights = model_file
+        opt.source = opt.images_path
+        opt.project = opt.outputs_path
+
+        data_path = Path(PATHS["data"]) / opt.commessa / opt.modello / "config.yaml"
+        if not data_path.exists():
+            raise FileNotFoundError(f"Data config file not found at: {data_path}")
+        opt.data = str(data_path)
+
+        with open(data_path, "r") as f:
+            project_cfg = yaml.safe_load(f) or {}
+        imgsz_cfg = project_cfg.get("imgsz", project_cfg.get("img"))
+        if imgsz_cfg is not None:
+            if isinstance(imgsz_cfg, (list, tuple)):
+                opt.imgsz = list(imgsz_cfg)
+            else:
+                opt.imgsz = [int(imgsz_cfg), int(imgsz_cfg)]
+
+        opt.name = ""
+        opt.exist_ok = True
+
+    run_kwargs = vars(opt).copy()
+    for key in ("commessa", "modello", "images_path", "outputs_path", "model_dir"):
+        run_kwargs.pop(key, None)
+    run(**run_kwargs)
 
 
 if __name__ == "__main__":

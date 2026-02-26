@@ -198,7 +198,15 @@ goto choice_invalid
 
     if "!algo_choice!"=="1" set model_type=classification
     if "!algo_choice!"=="2" set model_type=object_detection
-    if "!algo_choice!"=="3" set model_type=segmentation
+    if "!algo_choice!"=="3" (
+        echo.
+        echo Scegli il tipo di Segmentation:
+        echo   1. Instance Segmentation (Standard)
+        echo   2. YOLOv5 Segmentation
+        set /p seg_choice="Inserisci il numero (1-2): "
+        if "!seg_choice!"=="1" set model_type=segmentation
+        if "!seg_choice!"=="2" set model_type=yolov5_segmentation
+    )
     if "!algo_choice!"=="4" set model_type=anomaly_detection
 
     if not defined model_type (
@@ -225,6 +233,10 @@ goto choice_invalid
     echo.
     echo Verra ora aperta la cartella in cui dovranno essere posizionate le immagini per eseguire il training. Verificare di utilizzare le immagini con il corretto pre processing eseguito in Halcon.
     if "!model_type!"=="object_detection" (
+        echo.
+        echo posizionare i txt generati con il tool di labeling all'interno della cartella labels e le immagini con nomi corrispondenti all'interno della cartella images
+    )
+    if "!model_type!"=="yolov5_segmentation" (
         echo.
         echo posizionare i txt generati con il tool di labeling all'interno della cartella labels e le immagini con nomi corrispondenti all'interno della cartella images
     )

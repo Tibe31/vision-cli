@@ -17,7 +17,7 @@ from config_paths import PATHS
 from segmentation.src.models.unet import SegmentationModels
 
 
-def run_inference(chunks, batch_size, model, resize_size):
+def run_inference(chunks, batch_size, model, resize_size, threshold):
     """
     Run inference on a list of images (chunks) using the given model.
     """
@@ -43,12 +43,12 @@ def run_inference(chunks, batch_size, model, resize_size):
         else:
             output_binary = output.cpu().numpy()
         
-        output_binary[output_binary > 0.5] = 1
-        output_binary[output_binary <= 0.5] = 0
+        output_binary[output_binary > threshold] = 1
+        output_binary[output_binary <= threshold] = 0
         outputs.append(output_binary)
     return outputs
 
-def predict_folder(model, images_path, outputs_path, resize_size, batch_size=1):
+def predict_folder(model, images_path, outputs_path, resize_size, threshold, batch_size=1):
     """
     Run inference on all images in a folder and save the predicted masks.
     """
@@ -60,7 +60,7 @@ def predict_folder(model, images_path, outputs_path, resize_size, batch_size=1):
             image = Image.open(image_path).convert("RGB")
             image = np.array(image)
             # run_inference expects a list of images
-            batch_outputs = run_inference([image], batch_size, model, resize_size)
+            batch_outputs = run_inference([image], batch_size, model, resize_size, threshold)
             # Extract the single mask from the list
             output_binary = batch_outputs[0][0]
             base_name = os.path.splitext(os.path.basename(image_path))[0]
@@ -78,6 +78,7 @@ if __name__ == "__main__":
     parser.add_argument('images_path', type=str, help='Path to the directory of test images.')
     parser.add_argument('outputs_path', type=str, help='Path to the directory for output masks.')
     parser.add_argument('model_dir', type=str, help='Path to the directory containing the trained model checkpoint.')
+    parser.add_argument('--threshold', type=float, default=0.5, help='Mask threshold (0-1).')
     args = parser.parse_args()
 
     # --- Add the informational message ---
@@ -121,5 +122,5 @@ if __name__ == "__main__":
 
     # --- Run Prediction ---
     print(f"[INFO] Esecuzione della predizione sulla cartella: {args.images_path}")
-    predict_folder(model, args.images_path, args.outputs_path, resize_size)
+    predict_folder(model, args.images_path, args.outputs_path, resize_size, args.threshold)
     print("[INFO] Predizione completata.")

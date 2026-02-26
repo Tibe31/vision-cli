@@ -49,7 +49,9 @@ PATHS = {
     "object_detection_test": os.path.join(SCRIPTS_DIR, "object_detection", "test.py"),
     "segmentation_train": os.path.join(SCRIPTS_DIR, "segmentation", "train.py"),
     "segmentation_test": os.path.join(SCRIPTS_DIR, "segmentation", "test.py"),
-    "segmentation_export": os.path.join(SCRIPTS_DIR, "segmentation", "onnx", "convert_to_onnx.py")
+    "segmentation_export": os.path.join(SCRIPTS_DIR, "segmentation", "onnx", "convert_to_onnx.py"),
+    "yolov5_segmentation_train": os.path.join(SCRIPTS_DIR, "object_detection", "segment", "train.py"),
+    "yolov5_segmentation_test": os.path.join(SCRIPTS_DIR, "object_detection", "segment", "predict.py")
 }
 
 if __name__ == "__main__":

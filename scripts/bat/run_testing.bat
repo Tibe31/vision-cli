@@ -52,24 +52,28 @@ REM Converto i percorsi in formato Windows per i comandi `if exist` e `xcopy`
 set "test_folder_path_win=!test_folder_path:/=\!"
 set "tmp_split_val_path_win=!tmp_split_val_path:/=\!"
 
-if not exist "!test_folder_path_win!\" (
-    echo Cartella di test non trovata. Verifico la presenza di dati temporanei...
-    if exist "!tmp_split_val_path_win!\" (
-        echo Trovata la cartella 'tmp_split/val'. Copio i dati in 'test_folder'.
-        xcopy "!tmp_split_val_path_win!\" "!test_folder_path_win!\" /E /I /Y /Q
-        if errorlevel 1 (
-            echo ERRORE: Si e' verificato un problema durante la copia dei file.
-            pause
-            exit /b
-        )
-        echo Copia completata.
-    ) else (
-        echo ATTENZIONE: La cartella '!tmp_split_val_path_win!' non esiste.
-        echo Impossibile creare automaticamente la cartella di test.
-        pause
-    )
+if /I "!model_type!"=="anomaly_detection" (
+    echo [INFO] Anomaly detection rilevata. I percorsi verranno letti dal file config.yaml.
 ) else (
-    echo La cartella di test '!test_folder_path_win!' esiste gia'. Lo script prosegue.
+    if not exist "!test_folder_path_win!\" (
+        echo Cartella di test non trovata. Verifico la presenza di dati temporanei...
+        if exist "!tmp_split_val_path_win!\" (
+            echo Trovata la cartella 'tmp_split/val'. Copio i dati in 'test_folder'.
+            xcopy "!tmp_split_val_path_win!\" "!test_folder_path_win!\" /E /I /Y /Q
+            if errorlevel 1 (
+                echo ERRORE: Si e' verificato un problema durante la copia dei file.
+                pause
+                exit /b
+            )
+            echo Copia completata.
+        ) else (
+            echo ATTENZIONE: La cartella '!tmp_split_val_path_win!' non esiste.
+            echo Impossibile creare automaticamente la cartella di test.
+            pause
+        )
+    ) else (
+        echo La cartella di test '!test_folder_path_win!' esiste gia'. Lo script prosegue.
+    )
 )
 echo.
 set "test_script_key=%model_type%_test"
@@ -78,9 +82,19 @@ set "test_script_path_win=!test_script_path:/=\!"
 
 set "test_images_path=!artifacts_root!/%commessa%/%modello%/test_folder"
 set "output_path=!artifacts_root!/%commessa%/%modello%/output"
-
 set "model_path=!artifacts_root!/%commessa%/%modello%/models"
 
+set "conf_arg="
+echo.
+echo Inserisci la confidence/threshold (0-1) o premi Invio per usare i default:
+set /p conf_input=
+if defined conf_input (
+    if /I "%model_type%"=="object_detection" set "conf_arg=--conf-thres %conf_input%"
+    if /I "%model_type%"=="yolov5_segmentation" set "conf_arg=--conf-thres %conf_input%"
+    if /I "%model_type%"=="classification" set "conf_arg=--threshold %conf_input%"
+    if /I "%model_type%"=="segmentation" set "conf_arg=--threshold %conf_input%"
+    if /I "%model_type%"=="anomaly_detection" set "conf_arg=--threshold %conf_input%"
+)
 
 if not exist "!test_script_path_win!" (
     echo ERRORE: Script di test non trovato: !test_script_path_win!
@@ -102,21 +116,26 @@ echo.
 echo -----------------
 echo.
 
-echo Attivazione dell'ambiente Conda: '%model_type%'
+set "env_to_activate=%model_type%"
+if defined model_env set "env_to_activate=%model_env%"
+if "%env_to_activate%"=="yolov5_segmentation" set "env_to_activate=object_detection"
+
+echo Attivazione dell'ambiente Conda: '%env_to_activate%'
+
 REM Tentativo robusto di attivazione conda: usa CONDA_EXE se disponibile
 set "__conda_activated__=0"
 if defined CONDA_EXE (
     for %%A in ("%CONDA_EXE%") do set "__conda_bat__=%%~dpAconda.bat"
     if exist "%__conda_bat__%" (
-        call "%__conda_bat__%" activate %model_type%
+        call "%__conda_bat__%" activate %env_to_activate%
         if not errorlevel 1 set "__conda_activated__=1"
     )
 )
 if "%__conda_activated__%"=="0" (
-    call conda activate %model_type%
+    call conda activate %env_to_activate%
 )
 if errorlevel 1 (
-    echo ERRORE: Impossibile attivare l'ambiente Conda '%model_type%'.
+    echo ERRORE: Impossibile attivare l'ambiente Conda '%env_to_activate%'.
     pause
     exit /b
 )
@@ -129,11 +148,18 @@ echo.
 REM Assicura che Python possa importare i moduli in scripts/
 for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
-set "extra_test_args="
-if /I "%model_type%"=="object_detection" set "extra_test_args=--save-txt"
-python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !extra_test_args!
-echo.
 
+if defined conf_arg (
+    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !conf_arg!
+) else (
+    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!"
+)
+
+#set "extra_test_args="
+#if /I "%model_type%"=="object_detection" set "extra_test_args=--save-txt"
+#python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !extra_test_args!
+
+echo.
 
 if errorlevel 1 (
     echo.

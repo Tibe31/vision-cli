@@ -3,7 +3,6 @@ import datetime
 import os
 import argparse
 import numpy as np
-import onnx
 import shutil
 import random
 from pathlib import Path
@@ -16,6 +15,7 @@ from utils.config_loader import Config
 from model.image_classification_model import ImageClassificationModel
 from utils.utils import show_augmentations, calculate_auto_class_weights
 from utils.callbacks import ModelCheckpointCallback
+from onnx_utils import add_onnx_metadata
 # Nota: per la classificazione gestiamo uno split dedicato (cartelle per classe)
 # senza riutilizzare il perform_auto_split pensato per object detection.
 
@@ -337,11 +337,12 @@ if best_model_path and os.path.isdir(best_model_path):
         if best_loss == np.Inf or best_accuracy == -np.Inf:
             print("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
         else:
-            onnx_model = onnx.load(output_onnx_path)
-            onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_loss', value=f'{best_loss:.4f}'))
-            onnx_model.metadata_props.append(onnx.StringStringEntryProto(key='best_val_accuracy', value=f'{best_accuracy:.4f}'))
-            onnx.save(onnx_model, output_onnx_path)
-            print(f"Metadati aggiunti: best_val_loss={best_loss:.4f}, best_val_accuracy={best_accuracy:.4f}")
+            metadata = {
+                "best_val_loss": f"{best_loss:.4f}",
+                "best_val_accuracy": f"{best_accuracy:.4f}",
+            }
+            if add_onnx_metadata(output_onnx_path, metadata, logger=print):
+                print(f"Metadati aggiunti: best_val_loss={best_loss:.4f}, best_val_accuracy={best_accuracy:.4f}")
 
     except (subprocess.CalledProcessError, FileNotFoundError) as e:
         print("\n--- ERRORE durante la conversione ONNX ---")

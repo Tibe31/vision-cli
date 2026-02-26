@@ -49,23 +49,25 @@ echo.
 echo -----------------
 echo.
 
-echo Attivazione dell'ambiente Conda: '!model_type!'...
+set "env_to_activate=!model_type!"
+if "!env_to_activate!"=="yolov5_segmentation" set "env_to_activate=object_detection"
+echo Attivazione dell'ambiente Conda: '!env_to_activate!'...
 
 REM Tentativo robusto di attivazione conda
 set "__conda_activated__=0"
 if defined CONDA_EXE (
     for %%A in ("%CONDA_EXE%") do set "__conda_bat__=%%~dpAconda.bat"
     if exist "!__conda_bat__!" (
-        call "!__conda_bat__!" activate !model_type!
+        call "!__conda_bat__!" activate !env_to_activate!
         if not errorlevel 1 set "__conda_activated__=1"
     )
 )
 if "%__conda_activated__%"=="0" (
-    call conda activate !model_type!
+    call conda activate !env_to_activate!
 )
 
 if errorlevel 1 (
-    echo ERRORE: Impossibile attivare l'ambiente Conda '!model_type!'.
+    echo ERRORE: Impossibile attivare l'ambiente Conda '!env_to_activate!'.
     pause
     exit /b
 )
