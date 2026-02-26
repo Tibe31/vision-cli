@@ -148,11 +148,17 @@ echo.
 REM Assicura che Python possa importare i moduli in scripts/
 for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
+
 if defined conf_arg (
     python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !conf_arg!
 ) else (
     python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!"
 )
+
+#set "extra_test_args="
+#if /I "%model_type%"=="object_detection" set "extra_test_args=--save-txt"
+#python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !extra_test_args!
+
 echo.
 
 if errorlevel 1 (

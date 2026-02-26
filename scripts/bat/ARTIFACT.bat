@@ -14,7 +14,7 @@ echo  Verifica preliminare degli ambienti virtuali Anaconda richiesti...
 echo ==========================================================
 echo.
 
-set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter labelimg tests openvino_env openvino_quant"
+set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter labelimg tests openvino_env openvino_quant preprocessing"
 set "missing_envs="
 
 for %%e in (%envs_to_check%) do (
@@ -102,6 +102,11 @@ for %%e in (!missing_envs!) do (
         echo --- Installazione dell'ambiente 'openvino_quant' ---
         call conda env create -f "%~dp0..\..\envs\openvino_quant.yml"
     )
+    if "%%e"=="preprocessing" (
+        echo.
+        echo --- Installazione dell'ambiente 'preprocessing' ---
+        call conda env create -f "%~dp0..\..\envs\preprocessing.yml"
+    )
 )
 
 echo.
@@ -140,23 +145,29 @@ echo ===============================================
 echo  Scegli un task da eseguire:
 echo ===============================================
 echo  [93m1. Crea Nuovo Progetto[0m
-echo  [93m2. Train[0m
-echo  [93m3. Test[0m
-echo  [93m4. Labeling dei dati[0m
-echo  [93m5. Esporta Modello in ONNX[0m
-echo  [93m6. Esporta Modello in Formato Openvino[0m
-echo  [93m7. Salva Modifiche Dati (DVC)[0m
+echo  [93m2. Preprocessing immagini[0m
+echo  [93m3. Train[0m
+echo  [93m4. Test[0m
+echo  [93m5. Labeling dei dati[0m
+echo  [93m6. Esporta Modello in ONNX[0m
+echo  [93m7. Esporta Modello in Formato Openvino[0m
+echo  [93m8. Salva Modifiche Dati (DVC)[0m
 echo ===============================================
 
-set /p choice="Digita il numero dell'opzione (1-7): "
+set /p choice="Digita il numero dell'opzione (1-8): "
 if "%choice%"=="1" goto choice_1
-if "%choice%"=="2" goto choice_2
-if "%choice%"=="3" goto choice_3
-if "%choice%"=="4" goto choice_4
-if "%choice%"=="5" goto choice_5
-if "%choice%"=="6" goto choice_6
-if "%choice%"=="7" goto choice_7
+if "%choice%"=="2" goto choice_preprocessing
+if "%choice%"=="3" goto choice_2
+if "%choice%"=="4" goto choice_3
+if "%choice%"=="5" goto choice_4
+if "%choice%"=="6" goto choice_5
+if "%choice%"=="7" goto choice_6
+if "%choice%"=="8" goto choice_7
 goto choice_invalid
+
+:choice_preprocessing
+    call "%~dp0..\tools\preprocessing-tool.bat"
+    goto menu
 
 :choice_1
     cls
@@ -309,7 +320,7 @@ if "!labeling_choice!"=="1" (
         echo ERRORE: Impossibile attivare l'ambiente Conda 'labelimg'.
         goto end
     )
-    call labelimg
+    python "%~dp0..\launch_labelimg.py"
     call conda deactivate
     goto menu
 )

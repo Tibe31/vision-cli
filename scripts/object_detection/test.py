@@ -359,6 +359,13 @@ if __name__ == "__main__":
                 return None
 
     model_file = select_detection_model(opt.model_dir)
+
+    # 1. Set weights path from model_dir, with interactive selection
+    #from shared_utils import select_model_folder_best_pt
+    
+    # The function returns the full path to the model
+    #model_file = select_model_folder_best_pt(opt.model_dir, "best.pt")
+
     if not model_file:
         sys.exit(0)
 
