@@ -27,6 +27,7 @@ os.makedirs(masks_folder, exist_ok=True)
 brush_size = 10
 drawing = False
 erase_mode = False
+autosave = False
 
 scale = 1.0
 offset_x = 0
@@ -94,6 +95,7 @@ shortcuts = [
     "Z/X : Zoom in/out   R: Reset view",
     "C : Click paint at cursor",
     "S : Save mask   Q: Next   W: Previous",
+    "A : Toggle Autosave",
     "ESC : Exit"
 ]
 
@@ -179,15 +181,20 @@ while index < len(image_files):
             cv2.circle(canvas, (cursor_x, cursor_y), int(brush_size * scale), color, 1)
 
         # Info modalità
-        mode_text = f"{'ERASER' if erase_mode else 'BRUSH'} | Size: {brush_size} | Zoom: {scale:.2f}x"
+        autosave_text = "AUTOSAVE ON" if autosave else "AUTOSAVE OFF"
+        autosave_color = (0, 255, 0) if autosave else (100, 100, 100)
+        mode_text = f"{'ERASER' if erase_mode else 'BRUSH'} | Size: {brush_size} | Zoom: {scale:.2f}x | {autosave_text}"
         cv2.putText(canvas, mode_text, (10, 30), cv2.FONT_HERSHEY_SIMPLEX,
-                    1, (0, 0, 255), 2, cv2.LINE_AA)
+                    0.8, autosave_color if autosave else (0, 0, 255), 2, cv2.LINE_AA)
 
         cv2.imshow(window_name, canvas)
         show_shortcuts()  # aggiorna la finestra shortcuts
 
         key = cv2.waitKey(1) & 0xFF
-        if key == 26:  # Ctrl+Z
+        if key == ord('a'):
+            autosave = not autosave
+            print(f"Autosave: {'ON' if autosave else 'OFF'}")
+        elif key == 26:  # Ctrl+Z
             prev = do_undo()
             if prev is not None:
                 mask = prev
@@ -221,12 +228,21 @@ while index < len(image_files):
                     else:
                         cv2.circle(mask, (x_corr, y_corr), brush_size, (255), -1)
         elif key == ord('s'):
-            cv2.imwrite(mask_path, mask)
-            print(f"Maschera salvata: {mask_path}")
+            if autosave:
+                print("Autosave attivo: la maschera viene già salvata automaticamente.")
+            else:
+                cv2.imwrite(mask_path, mask)
+                print(f"Maschera salvata: {mask_path}")
         elif key == ord('q'):
+            if autosave:
+                cv2.imwrite(mask_path, mask)
+                print(f"Autosave: maschera salvata: {mask_path}")
             break
         elif key == ord('w'):
             if index > 0:
+                if autosave:
+                    cv2.imwrite(mask_path, mask)
+                    print(f"Autosave: maschera salvata: {mask_path}")
                 index -= 2
                 break
             else:
