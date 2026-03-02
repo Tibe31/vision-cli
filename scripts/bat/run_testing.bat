@@ -96,6 +96,7 @@ if defined conf_input (
     if /I "%model_type%"=="anomaly_detection" set "conf_arg=--threshold %conf_input%"
 )
 
+
 if not exist "!test_script_path_win!" (
     echo ERRORE: Script di test non trovato: !test_script_path_win!
     pause
@@ -154,10 +155,6 @@ if defined conf_arg (
 ) else (
     python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!"
 )
-
-#set "extra_test_args="
-#if /I "%model_type%"=="object_detection" set "extra_test_args=--save-txt"
-#python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !extra_test_args!
 
 echo.
 

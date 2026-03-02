@@ -17,76 +17,152 @@ from config_paths import PATHS
 from segmentation.src.models.unet import SegmentationModels
 
 
-def run_inference(chunks, batch_size, model, resize_size, threshold):
+# ---------------------------------------------------------------------------
+# PyTorch inference
+# ---------------------------------------------------------------------------
+
+def run_inference_pytorch(chunks, batch_size, model, resize_size, threshold):
     """
-    Run inference on a list of images (chunks) using the given model.
+    Run inference on a list of numpy images using the PyTorch model.
+    resize_size: (H, W)
+    Returns list of binary mask arrays, each shape (H_model, W_model).
     """
-    transform = transforms.Compose(
-        [
-            transforms.ToTensor(),
-            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-            transforms.Resize(resize_size),
-        ]
-    )
+    transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        transforms.Resize(resize_size),
+    ])
     outputs = []
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     model = model.to(device)
     for i in range(0, len(chunks), batch_size):
         batch = chunks[i : i + batch_size]
-        if transform:
-            batch_tensor = torch.stack([transform(image) for image in batch])
+        batch_tensor = torch.stack([transform(image) for image in batch])
         with torch.no_grad():
             output = model(batch_tensor.to(device))
         output = output.sigmoid()
-        if len(output.shape) == 4:
-            output_binary = output[:, 0].cpu().numpy()
-        else:
-            output_binary = output.cpu().numpy()
-        
-        output_binary[output_binary > threshold] = 1
-        output_binary[output_binary <= threshold] = 0
+        output_binary = output[:, 0].cpu().numpy() if len(output.shape) == 4 else output.cpu().numpy()
+        output_binary = (output_binary > threshold).astype(np.float32)
         outputs.append(output_binary)
     return outputs
 
-def predict_folder(model, images_path, outputs_path, resize_size, threshold, batch_size=1):
+
+# ---------------------------------------------------------------------------
+# ONNX inference
+# ---------------------------------------------------------------------------
+
+def get_onnx_input_size(ort_session):
     """
-    Run inference on all images in a folder and save the predicted masks.
+    Read (H, W) from the ONNX model's input shape.
+    Returns (H, W) as ints. Falls back to (512, 512) if dimensions are dynamic.
     """
-    os.makedirs(outputs_path, exist_ok=True)
-    image_files = glob.glob(os.path.join(images_path, "*.png"))
-    print(f"[INFO] Trovate {len(image_files)} immagini da processare in {images_path}")
+    shape = ort_session.get_inputs()[0].shape  # e.g. [1, 3, H, W]
+    h, w = shape[2], shape[3]
+    if not (isinstance(h, int) and isinstance(w, int)):
+        print("[WARN] Dimensioni ONNX dinamiche, uso 512x512 come fallback.")
+        return (512, 512)
+    return (h, w)
+
+
+def run_inference_onnx(image_np, ort_session, resize_size, threshold):
+    """
+    Run ONNX inference on a single numpy image.
+    resize_size: (H, W)
+    Returns binary mask array shape (H_model, W_model).
+    Sigmoid is already included in the exported model.
+    """
+    transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        transforms.Resize(resize_size),
+    ])
+    tensor = transform(image_np).unsqueeze(0).numpy()  # [1, 3, H, W]
+    ort_outputs = ort_session.run(None, {"input": tensor})
+    pred = ort_outputs[0][0, 0]  # [H, W]
+    return (pred > threshold).astype(np.float32)
+
+
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
+
+def create_debug_overlay(image_np, mask_np, alpha=0.45):
+    """Blend original image with a red overlay where mask == 1."""
+    overlay = image_np.astype(np.float32)
+    red = np.zeros_like(overlay)
+    red[..., 0] = 255
+    mask_3ch = np.stack([mask_np, mask_np, mask_np], axis=-1)
+    blended = np.where(mask_3ch > 0, overlay * (1 - alpha) + red * alpha, overlay)
+    return Image.fromarray(blended.clip(0, 255).astype(np.uint8))
+
+
+def predict_folder(images_path, output_path, resize_size, threshold,
+                   pytorch_model=None, ort_session=None, batch_size=1):
+    """
+    Run inference on all images in images_path.
+    Exactly one of pytorch_model / ort_session must be provided.
+    Saves results to:
+      output_path/images/ -- original images (unchanged)
+      output_path/mask/   -- binary masks at original dimensions
+      output_path/debug/  -- original with red mask overlay
+    resize_size: (H, W) used for model inference.
+    """
+    out_images = os.path.join(output_path, "images")
+    out_mask   = os.path.join(output_path, "mask")
+    out_debug  = os.path.join(output_path, "debug")
+    os.makedirs(out_images, exist_ok=True)
+    os.makedirs(out_mask,   exist_ok=True)
+    os.makedirs(out_debug,  exist_ok=True)
+
+    image_files = []
+    for ext in ("*.png", "*.jpg", "*.jpeg", "*.PNG", "*.JPG", "*.JPEG"):
+        image_files.extend(glob.glob(os.path.join(images_path, ext)))
+    image_files = sorted(set(image_files))
+
+    print(f"[INFO] Trovate {len(image_files)} immagini in {images_path}")
+
     for image_path in image_files:
         try:
             image = Image.open(image_path).convert("RGB")
-            image = np.array(image)
-            # run_inference expects a list of images
-            batch_outputs = run_inference([image], batch_size, model, resize_size, threshold)
-            # Extract the single mask from the list
-            output_binary = batch_outputs[0][0]
-            base_name = os.path.splitext(os.path.basename(image_path))[0]
-            output_filename = os.path.join(outputs_path, f"{base_name}_prediction.png")
-            output_image = Image.fromarray((output_binary * 255).astype(np.uint8))
-            output_image.save(output_filename)
-            print(f"[INFO] Processata {image_path} -> {output_filename}")
+            orig_w, orig_h = image.size
+            image_np = np.array(image)
+
+            # --- inference ---
+            if pytorch_model is not None:
+                outputs = run_inference_pytorch([image_np], batch_size, pytorch_model, resize_size, threshold)
+                mask_np = outputs[0][0]  # (H_model, W_model)
+            else:
+                mask_np = run_inference_onnx(image_np, ort_session, resize_size, threshold)
+
+            # Resize mask back to original image dimensions
+            mask_pil = Image.fromarray((mask_np * 255).astype(np.uint8))
+            mask_pil = mask_pil.resize((orig_w, orig_h), Image.NEAREST)
+            mask_np_orig = np.array(mask_pil) / 255.0
+
+            base_name = os.path.splitext(os.path.basename(image_path))[0] + ".png"
+
+            image.save(os.path.join(out_images, base_name))
+            mask_pil.save(os.path.join(out_mask, base_name))
+            create_debug_overlay(image_np, mask_np_orig).save(os.path.join(out_debug, base_name))
+
+            print(f"[INFO] Processata: {os.path.basename(image_path)}")
         except Exception as e:
-            print(f"[ERRORE] Impossibile processare l'immagine {image_path}: {e}")
+            print(f"[ERRORE] Impossibile processare {image_path}: {e}")
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Segmentation prediction script.")
-    parser.add_argument('commessa', type=str, help='Commessa ID')
-    parser.add_argument('modello', type=str, help='Modello name')
-    parser.add_argument('images_path', type=str, help='Path to the directory of test images.')
-    parser.add_argument('outputs_path', type=str, help='Path to the directory for output masks.')
-    parser.add_argument('model_dir', type=str, help='Path to the directory containing the trained model checkpoint.')
-    parser.add_argument('--threshold', type=float, default=0.5, help='Mask threshold (0-1).')
+    parser.add_argument('commessa',     type=str, help='Commessa ID')
+    parser.add_argument('modello',      type=str, help='Modello name')
+    parser.add_argument('images_path',  type=str, help='Path to the directory of test images.')
+    parser.add_argument('outputs_path', type=str, help='Path to the directory for output.')
+    parser.add_argument('model_dir',    type=str, help='Path to the directory containing model checkpoints.')
+    parser.add_argument('--threshold',  type=float, default=0.5, help='Mask threshold (0-1).')
     args = parser.parse_args()
-
-    # --- Add the informational message ---
-    print("-" * 60)
-    print("INFO: Prima di testare, assicurati che tutti i file '.ckpt' del modello siano nella directory corretta.")
-    print(f"Lo script cercherà i modelli in: {args.model_dir}")
-    print("-" * 60)
-    # ---
 
     # --- Load Config ---
     config_path = os.path.join(PATHS["data"], args.commessa, args.modello, 'config.yaml')
@@ -97,30 +173,76 @@ if __name__ == "__main__":
         print(f"[ERRORE] File di configurazione non trovato: {config_path}")
         sys.exit(1)
 
-    model_cfg = config.get("model", {})
-    resize_size = tuple(model_cfg.get('input_size', (512, 512)))
+    model_cfg   = config.get("model", {})
+    resize_size = tuple(model_cfg.get('input_size', (512, 512)))  # default da config
 
-    # --- Load Model ---
-    try:
-        from shared_utils import select_model_interactively
+    # --- Scelta modalità di inferenza ---
+    print("=" * 47)
+    print("Scegli la modalità di inferenza:")
+    print("  [1] PyTorch (.ckpt)")
+    print("  [2] ONNX    (.onnx)")
+    print("=" * 47)
+    while True:
+        mode_str = input("Inserisci il numero (1-2): ").strip()
+        if mode_str in ("1", "2"):
+            break
+        print("Scelta non valida.")
+    use_onnx = (mode_str == "2")
 
-        model_ckpt_path = select_model_interactively(args.model_dir, '.ckpt')
-        if not model_ckpt_path:
-            sys.exit(0)
+    from shared_utils import select_model_interactively
 
-        model = SegmentationModels.load_from_checkpoint(
-            model_ckpt_path,
-            arch=model_cfg.get("architecture", "fpn"),
-            encoder_name=model_cfg.get("backbone", "resnet34"),
-            in_channels=model_cfg.get("in_channels", 3),
-            out_classes=model_cfg.get("out_classes", 1),
-        )
-        model.eval()
-    except Exception as e:
-        print(f"[ERRORE] Impossibile caricare il modello: {e}")
-        sys.exit(1)
+    pytorch_model = None
+    ort_session   = None
+
+    if use_onnx:
+        onnx_dir = os.path.join(os.path.dirname(args.model_dir), "onnx_models")
+        print("-" * 60)
+        print(f"[INFO] Modelli ONNX disponibili in: {onnx_dir}")
+        print("-" * 60)
+        try:
+            onnx_path = select_model_interactively(onnx_dir, '.onnx')
+            if not onnx_path:
+                sys.exit(0)
+            import onnxruntime
+            ort_session = onnxruntime.InferenceSession(onnx_path, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+            resize_size = get_onnx_input_size(ort_session)
+            print(f"[INFO] Dimensione inferenza letta dal modello ONNX: {resize_size[1]}x{resize_size[0]} (WxH)")
+        except Exception as e:
+            print(f"[ERRORE] Impossibile caricare il modello ONNX: {e}")
+            sys.exit(1)
+    else:
+        print("-" * 60)
+        print(f"[INFO] Checkpoint disponibili in: {args.model_dir}")
+        print("-" * 60)
+        try:
+            ckpt_path = select_model_interactively(args.model_dir, '.ckpt')
+            if not ckpt_path:
+                sys.exit(0)
+            pytorch_model = SegmentationModels.load_from_checkpoint(
+                ckpt_path,
+                arch=model_cfg.get("architecture", "fpn"),
+                encoder_name=model_cfg.get("backbone", "resnet34"),
+                in_channels=model_cfg.get("in_channels", 3),
+                out_classes=model_cfg.get("out_classes", 1),
+            )
+            pytorch_model.eval()
+            print(f"[INFO] Dimensione inferenza da config: {resize_size[1]}x{resize_size[0]} (WxH)")
+        except Exception as e:
+            print(f"[ERRORE] Impossibile caricare il modello: {e}")
+            sys.exit(1)
 
     # --- Run Prediction ---
-    print(f"[INFO] Esecuzione della predizione sulla cartella: {args.images_path}")
-    predict_folder(model, args.images_path, args.outputs_path, resize_size, args.threshold)
+    print(f"[INFO] Esecuzione predizione su: {args.images_path}")
+    predict_folder(
+        images_path=args.images_path,
+        output_path=args.outputs_path,
+        resize_size=resize_size,
+        threshold=args.threshold,
+        pytorch_model=pytorch_model,
+        ort_session=ort_session,
+    )
     print("[INFO] Predizione completata.")
+    print(f"[INFO] Output salvato in:")
+    print(f"       images/ -> {os.path.join(args.outputs_path, 'images')}")
+    print(f"       mask/   -> {os.path.join(args.outputs_path, 'mask')}")
+    print(f"       debug/  -> {os.path.join(args.outputs_path, 'debug')}")

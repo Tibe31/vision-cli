@@ -5,15 +5,22 @@ from tkinter import Tk, filedialog
 from collections import deque  # stack Undo/Redo
 
 # --- Seleziona cartella immagini ---
-Tk().withdraw()
+root = Tk()
+root.withdraw()
 images_folder = filedialog.askdirectory(title="Seleziona la cartella con le immagini")
 
 if not images_folder:
     print("Cartella non selezionata. Esco.")
     exit()
 
-# --- Crea sottocartella "mask" ---
-masks_folder = os.path.join(images_folder, "mask")
+# --- Seleziona cartella maschere ---
+masks_folder = filedialog.askdirectory(title="Seleziona la cartella delle maschere (o annulla per usare 'mask/' dentro le immagini)")
+root.destroy()
+
+if not masks_folder:
+    masks_folder = os.path.join(images_folder, "mask")
+    print(f"Nessuna cartella maschere selezionata. Uso: {masks_folder}")
+
 os.makedirs(masks_folder, exist_ok=True)
 
 # --- Parametri ---

@@ -145,6 +145,14 @@ class App(tk.Tk):
         crop_frame.pack(fill="x", padx=8, pady=8)
 
         ttk.Label(crop_frame, text="Draw rectangles on raw preview.").pack(anchor="w", padx=6, pady=2)
+        crop_opts = ttk.Frame(crop_frame)
+        crop_opts.pack(fill="x", padx=6, pady=2)
+        ttk.Label(crop_opts, text="Jitter %").pack(side="left")
+        self.crop_jitter_pct = tk.DoubleVar(value=10.0)
+        ttk.Entry(crop_opts, textvariable=self.crop_jitter_pct, width=6).pack(side="left", padx=4)
+        ttk.Label(crop_opts, text="Variants").pack(side="left", padx=6)
+        self.crop_variants = tk.IntVar(value=2)
+        ttk.Entry(crop_opts, textvariable=self.crop_variants, width=4).pack(side="left")
         btn_row = ttk.Frame(crop_frame)
         btn_row.pack(fill="x", padx=6, pady=4)
         ttk.Button(btn_row, text="Clear Crops", command=self.clear_crops).pack(side="left")
@@ -281,6 +289,8 @@ class App(tk.Tk):
             self.cutout_count,
             self.randomize_var,
             self.copies_var,
+            self.crop_jitter_pct,
+            self.crop_variants,
         ]
         for var in vars_to_bind:
             var.trace_add("write", self._on_setting_change)
@@ -519,6 +529,8 @@ class App(tk.Tk):
             "cutout": bool(self.cutout_var.get()),
             "cutout_size": float(self.cutout_size.get()),
             "cutout_count": int(self.cutout_count.get()),
+            "crop_jitter_pct": float(self.crop_jitter_pct.get()),
+            "crop_variants": int(self.crop_variants.get()),
         }
 
     def start_processing(self):
@@ -603,7 +615,7 @@ def apply_pipeline_with_order(img: Image.Image, settings: dict, order: list, ran
     raw_size = img.size
     for stage in order:
         if stage == "crop":
-            items = apply_crop_stage(items, crops, keep_full, raw_size)
+            items = apply_crop_stage(items, crops, keep_full, raw_size, settings)
         elif stage == "resize":
             items = [(tag, resize_image(im, settings["resize_w"], settings["resize_h"], settings["keep_aspect"])) for tag, im in items]
         elif stage == "color":
@@ -613,10 +625,27 @@ def apply_pipeline_with_order(img: Image.Image, settings: dict, order: list, ran
     return items
 
 
-def apply_crop_stage(items, crops, keep_full, raw_size):
+def _scaled_rect(rect, scale, iw, ih):
+    x0, y0, x1, y1 = rect
+    cx = (x0 + x1) / 2.0
+    cy = (y0 + y1) / 2.0
+    w = max(2.0, (x1 - x0) * scale)
+    h = max(2.0, (y1 - y0) * scale)
+    nx0 = int(max(0, min(iw - 1, cx - w / 2.0)))
+    ny0 = int(max(0, min(ih - 1, cy - h / 2.0)))
+    nx1 = int(max(0, min(iw - 1, cx + w / 2.0)))
+    ny1 = int(max(0, min(ih - 1, cy + h / 2.0)))
+    if abs(nx1 - nx0) < 2 or abs(ny1 - ny0) < 2:
+        return None
+    return (nx0, ny0, nx1, ny1)
+
+
+def apply_crop_stage(items, crops, keep_full, raw_size, settings):
     if not crops:
         return items
     out = []
+    jitter = max(0.0, settings.get("crop_jitter_pct", 0.0)) / 100.0
+    variants = max(0, int(settings.get("crop_variants", 0)))
     for tag, im in items:
         iw, ih = im.size
         sx = iw / raw_size[0]
@@ -634,9 +663,25 @@ def apply_crop_stage(items, crops, keep_full, raw_size):
             ry0 = max(0, min(ih - 1, ry0))
             rx1 = max(0, min(iw - 1, rx1))
             ry1 = max(0, min(ih - 1, ry1))
+            base_rect = (rx0, ry0, rx1, ry1)
             if abs(rx1 - rx0) < 2 or abs(ry1 - ry0) < 2:
                 continue
-            out.append((f"{base_tag}_crop{i+1}", im.crop((rx0, ry0, rx1, ry1))))
+
+            if variants <= 0 or jitter == 0.0:
+                out.append((f"{base_tag}_crop{i+1}", im.crop(base_rect)))
+                continue
+
+            # Two random variants: smaller (inside) and larger (outside)
+            ranges = [
+                (max(0.1, 1.0 - jitter), 1.0),  # inside
+                (1.0, 1.0 + jitter),            # outside
+            ]
+            for vi, (lo, hi) in enumerate(ranges[:variants]):
+                scale = random.uniform(lo, hi)
+                scaled = _scaled_rect(base_rect, scale, iw, ih)
+                if not scaled:
+                    continue
+                out.append((f"{base_tag}_crop{i+1}_v{vi+1}", im.crop(scaled)))
     return out if out else items
 
 
