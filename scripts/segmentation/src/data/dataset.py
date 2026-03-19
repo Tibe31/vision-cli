@@ -1,4 +1,3 @@
-import os
 from torchvision import transforms
 from torch.utils.data import Dataset
 import numpy as np
@@ -45,7 +44,7 @@ class SegmentationDataset(Dataset):
         Returns:
             int: Number of samples.
         """
-        return len(self.mask_name)
+        return len(self.image_name)
 
     def __getitem__(self, idx):
         """
@@ -61,7 +60,11 @@ class SegmentationDataset(Dataset):
         mask_path = self.mask_name[idx]
         # Load the image and the mask
         image = Image.open(image_path).convert("RGB")
-        mask = Image.open(mask_path).convert("L")  # 'L' for grayscale mask
+        if mask_path is None:
+            # Missing mask means negative sample: create an empty mask with the same size as the image.
+            mask = Image.new("L", image.size, 0)
+        else:
+            mask = Image.open(mask_path).convert("L")  # 'L' for grayscale mask
         image = np.array(image)
         mask = np.array(mask)
         # Apply transformations

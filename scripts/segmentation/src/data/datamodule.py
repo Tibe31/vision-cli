@@ -1,5 +1,6 @@
 import os
 import glob
+import warnings
 
 import pytorch_lightning as pl
 import albumentations as albu
@@ -96,10 +97,31 @@ class SegmentationDataModule(pl.LightningDataModule):
                 f"Se l'opzione 'auto_split' e' disabilitata, assicurati di aver popolato manualmente le cartelle 'train' e 'val'. "
                 f"Altrimenti, abilita 'auto_split' nel file di configurazione per eseguire la suddivisione automatica."
             )
-        mask_files = [os.path.join(masks_path, os.path.basename(f)) for f in image_files]
-        for m in mask_files:
-            if not os.path.exists(m):
-                raise FileNotFoundError(f"Mask not found: {m}")
+        mask_files = []
+        missing_masks = []
+
+        for image_file in image_files:
+            mask_file = os.path.join(masks_path, os.path.basename(image_file))
+            if os.path.exists(mask_file):
+                mask_files.append(mask_file)
+            else:
+                mask_files.append(None)
+                missing_masks.append(mask_file)
+
+        if missing_masks:
+            preview = ", ".join(os.path.basename(path) for path in missing_masks[:3])
+            warnings.warn(
+                f"Split '{split_folder}': trovate {len(missing_masks)} immagini senza mask corrispondente in "
+                f"{masks_path}. Verranno trattate come mask vuote. Esempi: {preview}",
+                stacklevel=2,
+            )
+
+        if not image_files:
+            raise FileNotFoundError(
+                f"ERRORE: Nessuna immagine trovata nello split '{split_folder}'. "
+                f"Controlla la cartella {images_path}."
+            )
+
         return image_files, mask_files
 
     def setup(self, stage=None):
