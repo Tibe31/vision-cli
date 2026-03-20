@@ -25,7 +25,7 @@ def run_inference_pytorch(chunks, batch_size, model, resize_size, threshold):
     """
     Run inference on a list of numpy images using the PyTorch model.
     resize_size: (H, W)
-    Returns list of binary mask arrays, each shape (H_model, W_model).
+    Returns list of probability maps, each shape (H_model, W_model).
     """
     transform = transforms.Compose([
         transforms.ToTensor(),
@@ -40,10 +40,9 @@ def run_inference_pytorch(chunks, batch_size, model, resize_size, threshold):
         batch_tensor = torch.stack([transform(image) for image in batch])
         with torch.no_grad():
             output = model(batch_tensor.to(device))
-        output = output.sigmoid()
-        output_binary = output[:, 0].cpu().numpy() if len(output.shape) == 4 else output.cpu().numpy()
-        output_binary = (output_binary > threshold).astype(np.float32)
-        outputs.append(output_binary)
+        output_prob = output.sigmoid()
+        output_prob = output_prob[:, 0].cpu().numpy() if len(output_prob.shape) == 4 else output_prob.cpu().numpy()
+        outputs.append(output_prob)
     return outputs
 
 
@@ -68,7 +67,7 @@ def run_inference_onnx(image_np, ort_session, resize_size, threshold):
     """
     Run ONNX inference on a single numpy image.
     resize_size: (H, W)
-    Returns binary mask array shape (H_model, W_model).
+    Returns probability map array shape (H_model, W_model).
     Sigmoid is already included in the exported model.
     """
     transform = transforms.Compose([
@@ -78,8 +77,8 @@ def run_inference_onnx(image_np, ort_session, resize_size, threshold):
     ])
     tensor = transform(image_np).unsqueeze(0).numpy()  # [1, 3, H, W]
     ort_outputs = ort_session.run(None, {"input": tensor})
-    pred = ort_outputs[0][0, 0]  # [H, W]
-    return (pred > threshold).astype(np.float32)
+    pred_prob = ort_outputs[0][0, 0].astype(np.float32)  # [H, W]
+    return pred_prob
 
 
 # ---------------------------------------------------------------------------
@@ -130,14 +129,16 @@ def predict_folder(images_path, output_path, resize_size, threshold,
             # --- inference ---
             if pytorch_model is not None:
                 outputs = run_inference_pytorch([image_np], batch_size, pytorch_model, resize_size, threshold)
-                mask_np = outputs[0][0]  # (H_model, W_model)
+                prob_np = outputs[0][0]  # (H_model, W_model)
             else:
-                mask_np = run_inference_onnx(image_np, ort_session, resize_size, threshold)
+                prob_np = run_inference_onnx(image_np, ort_session, resize_size, threshold)
 
-            # Resize mask back to original image dimensions
-            mask_pil = Image.fromarray((mask_np * 255).astype(np.uint8))
-            mask_pil = mask_pil.resize((orig_w, orig_h), Image.NEAREST)
-            mask_np_orig = np.array(mask_pil) / 255.0
+            # Resize the continuous probability map, then threshold at original resolution.
+            prob_pil = Image.fromarray((prob_np * 255).astype(np.uint8))
+            prob_pil = prob_pil.resize((orig_w, orig_h), Image.BILINEAR)
+            prob_np_orig = np.array(prob_pil).astype(np.float32) / 255.0
+            mask_np_orig = (prob_np_orig > threshold).astype(np.float32)
+            mask_pil = Image.fromarray((mask_np_orig * 255).astype(np.uint8))
 
             base_name = os.path.splitext(os.path.basename(image_path))[0] + ".png"
 
@@ -162,6 +163,13 @@ if __name__ == "__main__":
     parser.add_argument('outputs_path', type=str, help='Path to the directory for output.')
     parser.add_argument('model_dir',    type=str, help='Path to the directory containing model checkpoints.')
     parser.add_argument('--threshold',  type=float, default=0.5, help='Mask threshold (0-1).')
+    parser.add_argument(
+        '--input-size',
+        type=int,
+        nargs=2,
+        metavar=('HEIGHT', 'WIDTH'),
+        help='Override inference input size, e.g. --input-size 1024 1024. Only used for PyTorch inference.',
+    )
     args = parser.parse_args()
 
     # --- Load Config ---
@@ -175,6 +183,10 @@ if __name__ == "__main__":
 
     model_cfg   = config.get("model", {})
     resize_size = tuple(model_cfg.get('input_size', (512, 512)))  # default da config
+    resize_source = "config"
+    if args.input_size is not None:
+        resize_size = tuple(args.input_size)
+        resize_source = "CLI override"
 
     # --- Scelta modalità di inferenza ---
     print("=" * 47)
@@ -226,7 +238,7 @@ if __name__ == "__main__":
                 out_classes=model_cfg.get("out_classes", 1),
             )
             pytorch_model.eval()
-            print(f"[INFO] Dimensione inferenza da config: {resize_size[1]}x{resize_size[0]} (WxH)")
+            print(f"[INFO] Dimensione inferenza da {resize_source}: {resize_size[1]}x{resize_size[0]} (WxH)")
         except Exception as e:
             print(f"[ERRORE] Impossibile caricare il modello: {e}")
             sys.exit(1)

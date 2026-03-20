@@ -85,6 +85,7 @@ set "output_path=!artifacts_root!/%commessa%/%modello%/output"
 set "model_path=!artifacts_root!/%commessa%/%modello%/models"
 
 set "conf_arg="
+set "input_size_arg="
 echo.
 echo Inserisci la confidence/threshold (0-1) o premi Invio per usare i default:
 set /p conf_input=
@@ -94,6 +95,15 @@ if defined conf_input (
     if /I "%model_type%"=="classification" set "conf_arg=--threshold %conf_input%"
     if /I "%model_type%"=="segmentation" set "conf_arg=--threshold %conf_input%"
     if /I "%model_type%"=="anomaly_detection" set "conf_arg=--threshold %conf_input%"
+)
+
+if /I "%model_type%"=="segmentation" (
+    echo.
+    echo Inserisci la input size per l'inferenza nel formato H W ^(es. 1024 1024^) o premi Invio per usare quella di default del modello:
+    set /p input_size_input=
+    if defined input_size_input (
+        set "input_size_arg=--input-size !input_size_input!"
+    )
 )
 
 
@@ -151,9 +161,9 @@ for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
 
 if defined conf_arg (
-    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !conf_arg!
+    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !conf_arg! !input_size_arg!
 ) else (
-    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!"
+    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !input_size_arg!
 )
 
 echo.
