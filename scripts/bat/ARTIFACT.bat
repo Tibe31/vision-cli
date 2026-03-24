@@ -172,6 +172,9 @@ goto choice_invalid
 :choice_1
     cls
     echo --- Creazione Nuovo Progetto ---
+    set "algo_choice="
+    set "seg_choice="
+    set "model_type="
     set /p commessa="Numero della nuova commessa: "
     if "!commessa!"=="" (
         echo.
@@ -201,16 +204,26 @@ goto choice_invalid
     if "!algo_choice!"=="3" (
         echo.
         echo Scegli il tipo di Segmentation:
-        echo   1. Instance Segmentation (Standard)
+        echo   1. Instance Segmentation ^(Standard^)
         echo   2. YOLOv5 Segmentation
         set /p seg_choice="Inserisci il numero (1-2): "
         if "!seg_choice!"=="1" set model_type=segmentation
         if "!seg_choice!"=="2" set model_type=yolov5_segmentation
+        if not defined model_type (
+            echo.
+            echo [ERRORE] Scelta segmentation non valida.
+            echo.
+            pause
+            goto menu
+        )
     )
     if "!algo_choice!"=="4" set model_type=anomaly_detection
 
     if not defined model_type (
-        echo Scelta non valida.
+        echo.
+        echo [ERRORE] Scelta non valida.
+        echo.
+        pause
         goto menu
     )
 
