@@ -147,9 +147,12 @@ def main():
     height, width = get_input_size(model, model_layout)
 
     # Provide validation part of the dataset to collect statistics needed for the compression algorithm
+    IMAGE_NET_MEAN = [0.485, 0.456, 0.406]
+    IMAGE_NET_STD = [0.229, 0.224, 0.225]
     transform_list = [
         transforms.Resize((height, width)),
-        transforms.ToTensor()
+        transforms.ToTensor(),
+        transforms.Normalize(mean=IMAGE_NET_MEAN, std=IMAGE_NET_STD)
     ]
     # Add permutation only if the model expects NHWC layout, as ToTensor() produces NCHW
     if model_layout == ov.Layout("NHWC"):
