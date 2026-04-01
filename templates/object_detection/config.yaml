@@ -1,0 +1,55 @@
+train_dir: train
+val_dir: val
+# Classes
+names:
+  0: oggetto
+nc: 1
+weights: yolov5s.pt
+img: 640
+batch: 4
+epochs: 2
+patience: 10
+hyperparameters:
+    lr0: 0.01 # initial learning rate (SGD=1E-2, Adam=1E-3)
+    lrf: 0.01 # final OneCycleLR learning rate (lr0 * lrf)
+    momentum: 0.937 # SGD momentum/Adam beta1
+    weight_decay: 0.0005 # optimizer weight decay 5e-4
+    warmup_epochs: 3.0 # warmup epochs (fractions ok)
+    warmup_momentum: 0.8 # warmup initial momentum
+    warmup_bias_lr: 0.1 # warmup initial bias lr
+    box: 0.05 # box loss gain
+    cls: 0.5 # cls loss gain
+    cls_pw: 1.0 # cls BCELoss positive_weight
+    obj: 1.0 # obj loss gain (scale with pixels)
+    obj_pw: 1.0 # obj BCELoss positive_weight
+    iou_t: 0.20 # IoU training threshold
+    anchor_t: 4.0 # anchor-multiple threshold
+    # anchors: 3  # anchors per output layer (0 to ignore)
+    fl_gamma: 0.0 # focal loss gamma (efficientDet default gamma=1.5)
+    hsv_h: 0.015 # image HSV-Hue augmentation (fraction)
+    hsv_s: 0.2 # image HSV-Saturation augmentation (fraction)
+    hsv_v: 0.2 # image HSV-Value augmentation (fraction)
+    degrees: 3 # image rotation (+/- deg)
+    translate: 0.4 # image translation (+/- fraction)
+    scale: 0.7 # image scale (+/- gain)
+    shear: 0.0 # image shear (+/- deg)
+    perspective: 0.0 # image perspective (+/- fraction), range 0-0.001
+    flipud: 0.5 # image flip up-down (probability)
+    fliplr: 0.5 # image flip left-right (probability)
+    mosaic: 1.0 # image mosaic (probability)
+    mixup: 0.0 # image mixup (probability)
+    copy_paste: 0.0 # segment copy-paste (probability)
+
+albumentations:
+  - A.GaussianBlur (blur_limit=(3, 7), sigma_limit=(0.1, 2.0), always_apply=False, p=0.1)
+  - A.GaussianBlur (blur_limit=(3, 7), sigma_limit=0, always_apply=False, p=0.1)
+  - A.PixelDropout (dropout_prob=0.02, per_channel=False, drop_value=0, mask_drop_value=None, always_apply=False, p=0.1)
+  - A.ColorJitter(brightness=0.7 ,contrast=0.02, saturation=0.02, hue=0.05, always_apply=False, p=0.1)
+  - A.ToGray(p=0.2)
+
+auto_split:
+  enabled: true
+  source_dir: __modello__
+  output_dir: "tmp_split"
+  val_split: 0.1
+  test_split: 0.00
