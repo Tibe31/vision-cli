@@ -1,8 +1,12 @@
 import os
 import glob
 import sys
+from typing import Optional
 
-def select_model_interactively(model_dir: str, file_extension: str = None) -> str:
+
+def select_model_interactively(
+    model_dir: str, file_extension: Optional[str] = None
+) -> Optional[str]:
     """
     Scans a directory for model files and interactively asks the user to select one if multiple are found.
 
@@ -86,7 +90,9 @@ def select_model_interactively(model_dir: str, file_extension: str = None) -> st
                 return None
 
 
-def select_model_folder_best_pt(model_dir: str, model_filename: str = "best.pt") -> str:
+def select_model_folder_best_pt(
+    model_dir: str, model_filename: str = "best.pt"
+) -> Optional[str]:
     """
     Scans a directory for subfolders, lets the user pick one, and returns the path to model_filename inside it.
 

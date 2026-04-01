@@ -1,18 +1,30 @@
-"""Test This script performs inference on the test dataset and saves the output visualizations into a directory."""
+"""Anomaly detection inference script.
+
+Runs inference on a test image set and saves output visualisations.
+Paths are normalised at runtime against the project's arche-data layout
+so the script works independently of what is written in ``config.yaml``.
+
+Usage::
+
+    conda activate anomaly_detection
+    python test.py <commessa> <modello> <images_path> <outputs_path> <model_dir> [--threshold 0.5]
+"""
 
 # Copyright (C) 2022 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-from argparse import ArgumentParser, Namespace
+import logging
 import os
 import sys
-import glob
+from argparse import ArgumentParser, Namespace
+from pathlib import Path
 
-# Add parent directory to sys.path to allow imports from shared_utils
+# Ensure the shared scripts/ directory is importable.
 scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
+from omegaconf import OmegaConf
 from pytorch_lightning import Trainer, seed_everything
 
 from anomalib.config import get_configurable_parameters
@@ -22,24 +34,79 @@ from anomalib.utils.callbacks import get_callbacks
 from config_paths import PATHS
 from shared_utils import select_model_interactively
 
+logger = logging.getLogger(__name__)
+
+
 def get_parser() -> ArgumentParser:
-    parser = ArgumentParser(description="Anomaly detection testing script (uniform CLI).")
+    """Return the CLI argument parser."""
+    parser = ArgumentParser(description="Anomaly detection testing script.")
     parser.add_argument("commessa", help="Project ID (e.g., 1870)")
     parser.add_argument("modello", help="Model name (e.g., st1)")
-    parser.add_argument("images_path", type=str, help="Path to the directory of test images.")
-    parser.add_argument("outputs_path", type=str, help="Path to the directory for output masks.")
-    parser.add_argument("model_dir", type=str, help="Path to the directory containing the trained model checkpoint.")
-    parser.add_argument("--threshold", type=float, default=None, help="Override anomaly threshold (0-1).")
+    parser.add_argument("images_path", type=str, help="Path to test image directory.")
+    parser.add_argument("outputs_path", type=str, help="Path for output masks.")
+    parser.add_argument(
+        "model_dir", type=str, help="Directory containing the trained model checkpoint."
+    )
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=None,
+        help="Override anomaly threshold (0–1).",
+    )
     return parser
 
 
-def test(args: Namespace):
-    """Test an anomaly model.
+def _normalize_config_paths(
+    config,
+    dataset_root: Path,
+    artifacts_root: Path,
+    images_path: str,
+    outputs_path: str,
+) -> None:
+    """Override relative/missing paths in the anomalib config.
+
     Args:
-        args (Namespace): The arguments from the command line.
+        config: Anomalib OmegaConf config object.
+        dataset_root: Absolute path to the project dataset directory.
+        artifacts_root: Absolute path to the project artifacts directory.
+        images_path: CLI-provided test images path (may be empty string).
+        outputs_path: CLI-provided output path (may be empty string).
     """
-    from pathlib import Path
-    # Selezione interattiva del checkpoint
+    OmegaConf.set_struct(config, False)
+
+    if hasattr(config, "dataset"):
+        current_root = getattr(config.dataset, "root", getattr(config.dataset, "path", None))
+        if not current_root or not Path(current_root).is_absolute():
+            config.dataset.path = str(dataset_root)
+
+        normal_key = getattr(config.dataset, PATHS["training_conf_key"], None)
+        abnormal_key = getattr(config.dataset, PATHS["abnormal_conf_key"], None)
+        normal_test_key = getattr(config.dataset, PATHS["testing_conf_key"], None)
+
+        if normal_key and not getattr(config.dataset, "normal_dir", None):
+            config.dataset.normal_dir = str(normal_key)
+        if abnormal_key and not getattr(config.dataset, "abnormal_dir", None):
+            config.dataset.abnormal_dir = str(abnormal_key)
+
+        if images_path and os.path.isdir(images_path):
+            config.dataset.normal_test_dir = str(Path(images_path).absolute())
+        elif normal_test_key and not getattr(config.dataset, "normal_test_dir", None):
+            config.dataset.normal_test_dir = str(normal_test_key)
+
+    if hasattr(config, "project"):
+        if outputs_path:
+            os.makedirs(outputs_path, exist_ok=True)
+            config.project.path = str(Path(outputs_path).absolute())
+        elif not getattr(config.project, "path", None) or not Path(config.project.path).is_absolute():
+            config.project.path = str(artifacts_root)
+
+
+def test(args: Namespace) -> None:
+    """Run anomaly detection inference.
+
+    Args:
+        args: Parsed CLI arguments.
+    """
     model_path = select_model_interactively(args.model_dir)
     if not model_path:
         return
@@ -49,61 +116,28 @@ def test(args: Namespace):
     config = get_configurable_parameters(
         model_name=args.modello,
         config_path=cfg_path,
-        weight_file=model_path
+        weight_file=model_path,
     )
 
-    # Normalize paths to project_root/arche-data regardless of what's inside config.yaml
+    dataset_root = Path(PATHS["data"]) / args.commessa / args.modello / "dataset"
+    artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
+
     try:
-        from pathlib import Path
-        from omegaconf import OmegaConf
-        OmegaConf.set_struct(config, False)
-        
-        dataset_root = Path(PATHS["data"]) / args.commessa / args.modello / "dataset"
-        artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
-
-        if hasattr(config, "dataset"):
-            # Se root/path non è impostato o non è assoluto, usa quello calcolato
-            current_root = getattr(config.dataset, "root", getattr(config.dataset, "path", None))
-            if not current_root or not Path(current_root).is_absolute():
-                config.dataset.path = str(dataset_root)
-            
-            # Mappatura chiavi da config_paths.py
-            normal_key = getattr(config.dataset, PATHS["training_conf_key"], None)
-            abnormal_key = getattr(config.dataset, PATHS["abnormal_conf_key"], None)
-            normal_test_key = getattr(config.dataset, PATHS["testing_conf_key"], None)
-
-            if normal_key and not getattr(config.dataset, "normal_dir", None):
-                config.dataset.normal_dir = str(normal_key)
-            if abnormal_key and not getattr(config.dataset, "abnormal_dir", None):
-                config.dataset.abnormal_dir = str(abnormal_key)
-            
-            # Per il testing, se viene passata una cartella immagini valida via CLI, usala.
-            # Altrimenti usa quella nel config.yaml.
-            if args.images_path and os.path.isdir(args.images_path):
-                config.dataset.normal_test_dir = str(Path(args.images_path).absolute())
-            elif normal_test_key and not getattr(config.dataset, "normal_test_dir", None):
-                config.dataset.normal_test_dir = str(normal_test_key)
-
-        if hasattr(config, "project"):
-            # Use the user-provided path for outputs if it exists, else artifacts_root
-            if args.outputs_path:
-                os.makedirs(args.outputs_path, exist_ok=True)
-                config.project.path = str(Path(args.outputs_path).absolute())
-            elif not getattr(config.project, "path", None) or not Path(config.project.path).is_absolute():
-                config.project.path = str(artifacts_root)
-    except Exception as e:
-        print(f"[WARN] Errore durante la normalizzazione dei path: {e}")
-        pass
+        _normalize_config_paths(
+            config, dataset_root, artifacts_root, args.images_path, args.outputs_path
+        )
+    except (AttributeError, KeyError) as exc:
+        logger.warning("Config path normalization skipped: %s", exc)
 
     if args.threshold is not None:
         try:
             config.metrics.threshold.method = "manual"
             config.metrics.threshold.manual_image = float(args.threshold)
             config.metrics.threshold.manual_pixel = float(args.threshold)
-        except Exception:
-            pass
+        except (AttributeError, KeyError) as exc:
+            logger.warning("Could not override threshold: %s", exc)
 
-    if config.project.seed:
+    if config.project.get("seed") is not None:
         seed_everything(config.project.seed)
 
     datamodule = get_datamodule(config)
@@ -114,6 +148,7 @@ def test(args: Namespace):
 
     print(f"[INFO] Test completato. Risultati salvati in: {args.outputs_path}")
 
+
 if __name__ == "__main__":
-    args = get_parser().parse_args()
-    test(args)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    test(get_parser().parse_args())
