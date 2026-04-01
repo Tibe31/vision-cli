@@ -1,29 +1,29 @@
 name: Run Test Suite
 
-on: 
+on:
   push:
-    branches: [ main, develop ] # Trigger on push to main or master branch
+    branches: [main, develop]
   pull_request:
-    branches: [ main, develop ] # Trigger on pull request to main or master branch
+    branches: [main, develop]
 
 jobs:
   build:
-    runs-on: windows-latest # Use a Windows runner as the project uses .bat files
+    runs-on: windows-latest  # Project uses .bat scripts requiring a Windows runner.
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v3 # Action to checkout the code
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Set up Conda Environment
-      uses: conda-incubator/setup-miniconda@v2
-      with:
-        auto-update-conda: true
-        python-version: 3.9 # Assuming Python 3.9, adjust if needed
-        environment-file: envs/tests.yml
-        activate-environment: tests # Activate the 'tests' environment
-        use-mamba: true
+      - name: Set up Conda environment
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          auto-update-conda: true
+          python-version: "3.9"
+          environment-file: envs/tests.yml
+          activate-environment: tests
+          use-mamba: true
 
-    - name: Run Test Suite
-      shell: cmd
-      run: |
-        call scripts\bat\run_pytest.bat
+      - name: Run test suite
+        shell: cmd
+        run: |
+          call scripts\bat\run_pytest.bat
