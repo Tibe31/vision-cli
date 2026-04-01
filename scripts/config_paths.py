@@ -1,48 +1,84 @@
-'''
-Single source of truth for all paths in the project.
-Ensures that paths are consistent, dynamic, and easy to manage.
-'''
+"""Central path registry for the logos-engine platform.
+
+Provides two public constants:
+
+* ``CONFIG_KEYS`` — semantic keys used to look up directory names inside a
+  project's ``config.yaml`` (e.g. the YAML key that stores the training
+  folder path).  These are *not* filesystem paths.
+
+* ``PATHS`` — a flat dict of all resolved filesystem paths.  It also
+  contains the ``CONFIG_KEYS`` entries for backward compatibility so that
+  callers that imported them from here continue to work without changes.
+
+The data root is resolved in the following order:
+
+1. ``LOGOS_DATA_ROOT`` environment variable (absolute path).
+2. Sibling ``arche-data`` directory next to the ``logos-engine`` checkout.
+
+Command-line usage::
+
+    python config_paths.py <path_key>
+
+Example::
+
+    python config_paths.py classification_train
+    # → C:/Users/.../logos-engine/scripts/classification/train.py
+"""
+
 import os
 import sys
+from typing import Dict
 
-# Get the absolute path of the directory containing this file (scripts/)
-SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+# ---------------------------------------------------------------------------
+# Directory constants
+# ---------------------------------------------------------------------------
 
-# Get the root of the logos-engine (one level up from scripts/)
-LOGOS_ENGINE_ROOT = os.path.dirname(SCRIPTS_DIR)
+SCRIPTS_DIR: str = os.path.dirname(os.path.abspath(__file__))
+LOGOS_ENGINE_ROOT: str = os.path.dirname(SCRIPTS_DIR)
+AI_PROJECTS_ROOT: str = os.path.dirname(LOGOS_ENGINE_ROOT)
 
-# Get the root of the entire project (one level up from logos-engine/)
-AI_PROJECTS_ROOT = os.path.dirname(LOGOS_ENGINE_ROOT)
+AI_DATA_ROOT: str = os.getenv("LOGOS_DATA_ROOT") or os.path.join(
+    AI_PROJECTS_ROOT, "arche-data"
+)
 
-# Define data root dynamically: prioritize environment variable, then sibling folder
-AI_DATA_ROOT = os.getenv("LOGOS_DATA_ROOT")
-if not AI_DATA_ROOT:
-    AI_DATA_ROOT = os.path.join(AI_PROJECTS_ROOT, "arche-data")
+# ---------------------------------------------------------------------------
+# Semantic config-file keys
+# These are YAML key names used inside a project's config.yaml — NOT paths.
+# ---------------------------------------------------------------------------
 
-PATHS = {
-    # Folder names
+CONFIG_KEYS: Dict[str, str] = {
     "training_conf_key": "train_dir",
     "validation_conf_key": "val_dir",
     "testing_conf_key": "test_dir",
     "abnormal_conf_key": "abnormal_dir",
+}
 
-    # Root paths
+# ---------------------------------------------------------------------------
+# Resolved filesystem paths
+# ---------------------------------------------------------------------------
+
+PATHS: Dict[str, str] = {
+    # --- Semantic config keys (kept here for backward compatibility) ---
+    **CONFIG_KEYS,
+
+    # --- Root directories ---
     "ai_projects_root": AI_PROJECTS_ROOT,
     "ai_engine_root": LOGOS_ENGINE_ROOT,
     "ai_data_root": AI_DATA_ROOT,
 
-    # High-level directories
+    # --- High-level data directories ---
     "scripts": SCRIPTS_DIR,
     "artifacts": os.path.join(AI_DATA_ROOT, "artifacts"),
     "data": os.path.join(AI_DATA_ROOT, "data"),
     "templates": os.path.join(AI_DATA_ROOT, "templates"),
 
-    # Script paths
-    "parse_yaml": os.path.join(SCRIPTS_DIR, "parse_yaml.py"),
+    # --- Shared orchestration scripts ---
+    "model_selector": os.path.join(SCRIPTS_DIR, "model_selector.py"),
+    "parse_yaml": os.path.join(SCRIPTS_DIR, "model_selector.py"),  # backward-compat alias
     "config_paths": os.path.join(SCRIPTS_DIR, "config_paths.py"),
     "update_model_config": os.path.join(SCRIPTS_DIR, "update_model_config.py"),
 
-    # Model-specific script paths
+    # --- Task-specific training scripts ---
     "anomaly_detection_train": os.path.join(SCRIPTS_DIR, "anomaly_detection", "train.py"),
     "anomaly_detection_test": os.path.join(SCRIPTS_DIR, "anomaly_detection", "test.py"),
     "classification_train": os.path.join(SCRIPTS_DIR, "classification", "train.py"),
@@ -51,26 +87,28 @@ PATHS = {
     "object_detection_test": os.path.join(SCRIPTS_DIR, "object_detection", "test.py"),
     "segmentation_train": os.path.join(SCRIPTS_DIR, "segmentation", "train.py"),
     "segmentation_test": os.path.join(SCRIPTS_DIR, "segmentation", "test.py"),
-    "segmentation_export": os.path.join(SCRIPTS_DIR, "segmentation", "onnx", "convert_to_onnx.py"),
-    "yolov5_segmentation_train": os.path.join(SCRIPTS_DIR, "object_detection", "segment", "train.py"),
-    "yolov5_segmentation_test": os.path.join(SCRIPTS_DIR, "object_detection", "segment", "predict.py")
+    "segmentation_export": os.path.join(
+        SCRIPTS_DIR, "segmentation", "onnx", "convert_to_onnx.py"
+    ),
+    "yolov5_segmentation_train": os.path.join(
+        SCRIPTS_DIR, "object_detection", "segment", "train.py"
+    ),
+    "yolov5_segmentation_test": os.path.join(
+        SCRIPTS_DIR, "object_detection", "segment", "predict.py"
+    ),
 }
 
+
 if __name__ == "__main__":
-    '''
-    Allows fetching a specific path from the command line.
-    Example: python config_paths.py classification_train
-    '''
     if len(sys.argv) > 1:
-        path_key = sys.argv[1]
-        path_to_print = PATHS.get(path_key)
-        if path_to_print:
-            # Print the path with forward slashes for better compatibility
-            print(path_to_print.replace("\\", "/"))
+        key = sys.argv[1]
+        value = PATHS.get(key)
+        if value:
+            print(value.replace("\\", "/"))
         else:
-            sys.stderr.write(f"Error: Path key '{path_key}' not found in PATHS dictionary.\n")
+            sys.stderr.write(f"Error: key '{key}' not found.\nAvailable: {', '.join(PATHS)}\n")
             sys.exit(1)
     else:
-        print("Usage: python config_paths.py <path_key>", file=sys.stderr)
-        print("Available keys:", ", ".join(PATHS.keys()), file=sys.stderr)
+        sys.stderr.write("Usage: python config_paths.py <path_key>\n")
+        sys.stderr.write(f"Available keys: {', '.join(PATHS)}\n")
         sys.exit(1)
