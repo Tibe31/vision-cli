@@ -1,108 +1,227 @@
-# Logos Engine – Vision Learning Platform
+# Logos Engine — Vision Learning Platform
 
-**Logos Engine** è una piattaforma modulare per la gestione di progetti di Machine Learning, sviluppata per garantire **riproducibilità**, **scalabilità** e **semplicità d’uso**.
+[![CI](https://github.com/YOUR_USERNAME/logos-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/logos-engine/actions/workflows/ci.yml)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: Proprietary](https://img.shields.io/badge/license-proprietary-lightgrey.svg)]()
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
-Il sistema fornisce un’interfaccia unica (`ARTIFACT.bat`) che astrae la complessità della gestione di ambienti, percorsi e comandi, consentendo di governare l’intero ciclo di vita di un progetto ML:
-- Creazione e strutturazione del progetto
-- Etichettatura dei dati
-- Versionamento di dati e modelli con DVC
-- Training, test ed esportazione dei modelli
-
-## Filosofia
-- **Separazione tra Codice e Dati**: Il codice risiede in `logos-engine`, mentre dati, modelli e artefatti sono in `arche-data`.
-- **Automazione**: L’interfaccia testuale automatizza le operazioni ripetitive e gestisce autonomamente gli ambienti Conda.
-- **Tracciabilità**: DVC e Git garantiscono la piena riproducibilità di esperimenti e dataset.
-- **Configurazione centralizzata**: L'intero comportamento di un modello è definito da due file YAML, garantendo chiarezza e riproducibilità.
-- **Modularità**: Supporto nativo per diversi task di Computer Vision:
-    1.  **Classification**
-    2.  **Object Detection**
-    3.  **Segmentation**
-    4.  **Anomaly Detection**
+**Logos Engine** is a modular ML platform for Computer Vision built for **reproducibility**, **scalability**, and **ease of use**. It cleanly separates engine code from project data and provides a single entry-point (`ARTIFACT.bat`) that manages Conda environments, resolves paths, and orchestrates the full ML lifecycle.
 
 ---
 
-## I File di Configurazione: `ml_pipeline.yaml` e `config.yaml`
+## Architecture
 
-La configurazione di ogni progetto è governata da due file principali, che lavorano in sinergia.
+```mermaid
+flowchart TD
+    subgraph logos-engine ["logos-engine (this repo)"]
+        direction TB
+        BAT["ARTIFACT.bat\nEntry point"] --> SEL["model_selector.py\nInteractive model picker"]
+        SEL --> CFG["config_paths.py\nCentral path registry"]
+        CFG --> TRAIN["Task train scripts\nanomaly / classification\nsegmentation / object_detection"]
+        CFG --> TEST["Task test scripts"]
+        CFG --> DVC["dvc_manager.py\nDVC + Git workflow"]
+    end
 
-### `ml_pipeline.yaml`
-- **Scopo**: È il file di **registro a livello di commessa**. Si trova in `arche-data/data/<numero_commessa>/` e contiene l'elenco di tutti i modelli (o "stazioni") associati a quella specifica commessa.
-- **Struttura**: Funge da "indice". Per ogni modello, definisce attributi di alto livello come il nome, il tipo di task (es. `object_detection`) e l'ambiente Conda da utilizzare.
-- **Utilizzo**: Quando si avviano operazioni come il training o il test, questo file viene letto per primo per permettere all'utente di scegliere su quale modello della commessa operare.
+    subgraph arche-data ["arche-data (sibling repo)"]
+        direction TB
+        DATA["data/\n<commessa>/<model>/dataset"]
+        ART["artifacts/\n<commessa>/<model>/models\n                   /onnx_models"]
+        TMPL["templates/\nml_pipeline.yaml\nconfig.yaml"]
+    end
 
-### `config.yaml`
-- **Scopo**: È il file di **configurazione tecnica a livello di modello/stazione**. Si trova in `arche-data/data/<commessa>/<nome_modello>/` e contiene tutti gli iperparametri e le impostazioni specifiche per un singolo modello.
-- **Struttura**: Questo file definisce in dettaglio il comportamento del modello e del processo di training/testing. Esempi di parametri includono:
-    - **Percorsi**: Path alle cartelle di training, validazione e test.
-    - **Iperparametri di Training**: `batch_size`, numero di `epochs`, `learning_rate`.
-    - **Data Augmentation**: Elenco delle tecniche di augmentation da applicare (rotazioni, flip, cambi di luminosità, ecc.).
-    - **Architettura del Modello**: Parametri specifici della rete neurale.
-- **Utilizzo**: Una volta che il modello è stato selezionato tramite `ml_pipeline.yaml`, lo script di training/test legge questo file per ottenere tutte le direttive operative.
+    TRAIN -->|reads config| DATA
+    TRAIN -->|writes checkpoints| ART
+    DVC   -->|versions| DATA
+    SEL   -->|reads| TMPL
+```
+
+### Key Architecture Decisions
+
+| Decision | Rationale |
+|---|---|
+| **Separate repos** (`logos-engine` + `arche-data`) | Engine code is reusable across clients; each dataset lives in its own `arche-data` instance. DVC handles large-file versioning independently of code history. |
+| **`config_paths.py` as single source of truth** | All filesystem paths are resolved once at import time. BAT scripts fetch paths via `python config_paths.py <key>`, eliminating hardcoded strings. |
+| **Per-task Conda environments** | TensorFlow (classification), PyTorch Lightning (segmentation/anomaly), and YOLOv5 (object detection) have incompatible dependency trees. Isolation prevents conflicts. |
+| **`ml_pipeline.yaml` + `config.yaml`** | Two-layer config: project-level registry (`ml_pipeline.yaml`) + model-level hyperparameters (`config.yaml`). The split keeps high-level orchestration separate from low-level tuning. |
 
 ---
 
-## Guida all'Utilizzo
+## Supported Tasks
 
-L'interfaccia principale è `ARTIFACT.bat`. All'avvio, lo script verifica automaticamente la presenza degli ambienti Conda necessari. Se mancanti, guiderà l'utente nell'installazione.
+| Task | Framework | Export |
+|---|---|---|
+| **Image Classification** | TensorFlow / Keras (MobileNet) | ONNX via tf2onnx |
+| **Object Detection** | YOLOv5 (PyTorch) | ONNX / OpenVINO |
+| **Semantic Segmentation** | PyTorch Lightning + SMP (U-Net / FPN) | ONNX |
+| **Anomaly Detection** | Anomalib (PaDiM, STFPM, …) | ONNX |
 
-### 1. Train
-Questa opzione avvia il processo di addestramento di un modello.
+---
 
-**Flusso di lavoro:**
-1.  **Selezione Commessa**: Lo script chiede il numero della commessa.
-2.  **Selezione Modello**: Legge `ml_pipeline.yaml` e presenta un elenco dei modelli disponibili. L'utente ne seleziona uno.
-3.  **Attivazione Ambiente**: Il sistema determina il tipo di task dal `ml_pipeline.yaml` e attiva l'ambiente Conda corrispondente.
-4.  **Esecuzione Training**: Viene lanciato lo script di training specifico, che a sua volta legge il file `config.yaml` del modello per ottenere tutti i parametri (batch size, augmentations, percorsi, ecc.).
-5.  **Output**: Al termine, i modelli addestrati e i log vengono salvati nella cartella `arche-data/artifacts/<commessa>/<modello>`.
+## Quickstart
 
-### 2. Test
-Esegue il test di un modello addestrato su un set di immagini.
+### Prerequisites
 
-**Flusso di lavoro:**
-1.  **Selezione Commessa e Modello**: Come per il training, l'utente seleziona la commessa e il modello da testare.
-2.  **Attivazione Ambiente**: Viene attivato l'ambiente Conda corretto.
-3.  **Esecuzione Test**: Lo script di test viene eseguito usando i parametri definiti nel `config.yaml` del modello.
-4.  **Input/Output**:
-    -   **Immagini di input**: Dalla cartella `arche-data/artifacts/<commessa>/<modello>/test_folder`.
-    -   **Output**: I risultati vengono salvati in `arche-data/artifacts/<commessa>/<modello>/output`.
+- [Anaconda](https://www.anaconda.com/) or Miniconda
+- [Git](https://git-scm.com/)
+- [DVC](https://dvc.org/) (installed into the `dvc` Conda env, see below)
+- Windows 10/11 (BAT scripts require `cmd.exe`)
 
-### 3. Crea Nuovo Progetto
-Inizializza la struttura per un nuovo progetto.
+### 1 — Clone both repositories as siblings
 
-**Flusso di lavoro:**
-1.  **Input Utente**: Vengono richiesti: numero commessa, nome modello, tipo di algoritmo.
-2.  **Creazione Struttura**: Lo script `create_project.py` genera le cartelle e, soprattutto:
-    -   **Crea/Aggiorna `ml_pipeline.yaml`**: Aggiunge il nuovo modello al file di registro della commessa.
-    -   **Copia `config.yaml`**: Copia il template di `config.yaml` appropriato per il tipo di task in `arche-data/data/<commessa>/<nome_modello>/`.
-3.  **Versionamento DVC**: La nuova cartella dati (`arche-data/data/<commessa>`) viene automaticamente aggiunta al tracciamento di DVC.
+```bash
+git clone https://github.com/YOUR_USERNAME/logos-engine.git
+git clone https://github.com/YOUR_USERNAME/arche-data.git
+# Both must live in the same parent folder, e.g.:
+#   Develop/Mio/logos-engine/
+#   Develop/Mio/arche-data/
+```
 
-### 4. Salva Modifiche Dati (DVC)
-Guida l'utente nel versionamento dei dati.
+Alternatively, set the `LOGOS_DATA_ROOT` environment variable to point to any
+`arche-data` location:
 
-**Flusso di lavoro:**
-1.  **Attivazione Ambiente**: Viene attivato l'ambiente `dvc` (`conda activate dvc`).
-2.  **Esecuzione DVC Manager**: Lo script `dvc_manager.py` astrae i comandi `dvc add`, `dvc commit`, `dvc push` e `git commit/push` in un'interfaccia guidata.
+```bat
+set LOGOS_DATA_ROOT=C:\path\to\arche-data
+```
 
-### 5. Pull di un Dataset Esistente (DVC)
-Scarica i dati di una commessa esistente dal remote storage di DVC.
+### 2 — Create the task environments
 
-**Flusso di lavoro:**
-1.  **Apri un terminale** nella cartella `arche-data` e attivate l'ambiente virtuale (`conda activate dvc`).
-2.  **Aggiorna il repository Git** per ottenere i file `.dvc` più recenti con il comando: `git pull`
-3.  **Scarica i dati** usando DVC. Specifica il file `.dvc` della commessa che ti interessa (es. `data/1234.dvc`): `dvc pull data/1234.dvc`
-4.  **Attendi il completamento**: DVC scaricherà i file necessari nella cartella `arche-data/data/<numero_commessa>`.
+Each Computer Vision task has its own Conda environment defined in `envs/`:
 
-### 6. Labeling dei dati
-Fornisce accesso a strumenti per l'etichettatura.
+```bat
+conda env create -f envs/classification.yml
+conda env create -f envs/anomaly_detection.yml
+conda env create -f envs/segmentation.yml
+conda env create -f envs/object_detection.yml
+conda env create -f envs/dvc.yml
+```
 
-**Flusso di lavoro:**
-1.  **Sottomenù**: L'utente sceglie tra **Object Detection (labelImg)** e **Segmentation (Mask Painter)**.
-2.  **Attivazione Ambiente e Avvio Tool**: Viene attivato l'ambiente Conda dedicato e avviata l'applicazione corrispondente.
+### 3 — Run the test suite
 
-### 7. Esporta Modello in ONNX
-Converte un modello addestrato nel formato ONNX per l'inferenza.
+```bat
+conda activate tests
+conda env create -f envs/tests.yml   # first time only
+scripts\bat\run_pytest.bat
+```
 
-**Flusso di lavoro:**
-1.  **Selezione Commessa e Modello**: L'utente seleziona il modello da esportare.
-2.  **Selezione Checkpoint**: Lo script chiede quale specifico file di modello (es. `best.pt`) convertire.
-3.  **Attivazione Ambiente** e **Esecuzione**: Lo script esegue la conversione e salva il file `.onnx` nella cartella degli artefatti del modello.
+### 4 — Launch the platform
+
+```bat
+scripts\bat\ARTIFACT.bat
+```
+
+---
+
+## Repository Layout
+
+```
+logos-engine/
+├── .github/workflows/ci.yml       # GitHub Actions CI
+├── envs/                           # Per-task Conda environment files
+├── scripts/
+│   ├── config_paths.py             # ← Central path registry (single source of truth)
+│   ├── model_selector.py           # Interactive YAML model picker (stdout: SET commands)
+│   ├── dvc_manager.py              # Interactive DVC + Git save workflow
+│   ├── create_project.py           # Project scaffolding
+│   ├── anomaly_detection/
+│   │   ├── train.py
+│   │   └── test.py
+│   ├── classification/
+│   │   ├── train.py
+│   │   ├── test.py
+│   │   └── model/image_classification_model.py
+│   ├── segmentation/
+│   │   ├── train.py
+│   │   ├── test.py
+│   │   └── src/                    # PyTorch Lightning modules
+│   ├── object_detection/           # YOLOv5 wrappers
+│   └── bat/                        # Windows batch entry points
+├── tests/
+│   ├── test_artifact_flow.py       # Integration tests (mock scripts)
+│   ├── test_dvc_manager_unit.py    # Unit tests (no side effects)
+│   └── mocks/
+├── pyproject.toml                  # Project metadata, ruff + mypy config
+└── README.md
+```
+
+---
+
+## Configuration Files
+
+### `arche-data/data/<commessa>/ml_pipeline.yaml`
+
+Project-level registry. Lists all models for a client project (*commessa*):
+
+```yaml
+project_name: 1230
+models:
+  - model: st1
+    type: anomaly_detection
+    env: anomaly_detection
+  - model: st2
+    type: classification
+    env: classification
+```
+
+### `arche-data/data/<commessa>/<model>/config.yaml`
+
+Model-level hyperparameters. Consumed directly by the task training script:
+
+```yaml
+epochs: 50
+batch_size: 16
+lr: 0.001
+model:
+  input_shape: [224, 224, 3]
+  num_classes: 2
+  dropout: 0.3
+  gaussian_noise: 0.1
+augmentation:
+  train:
+    horizontal_flip: true
+    rotation_range: 15
+  val: {}
+```
+
+---
+
+## Development
+
+### Code style
+
+The project uses [Ruff](https://docs.astral.sh/ruff/) for linting and formatting.
+Run a full check with:
+
+```bash
+pip install ruff
+ruff check scripts/ tests/
+ruff format scripts/ tests/
+```
+
+Optional static typing via [Mypy](https://mypy.readthedocs.io/):
+
+```bash
+pip install mypy
+mypy scripts/
+```
+
+### Pre-commit hooks (recommended)
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+See `.pre-commit-config.yaml` for the configured hooks.
+
+---
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on branching, commit
+messages, and the pull-request workflow.
+
+---
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for a version history.

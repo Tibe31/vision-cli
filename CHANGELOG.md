@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to **Logos Engine** are documented here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [Unreleased]
+
+### Added
+- `pyproject.toml` — project is now installable with `pip install -e .`; includes `ruff` and `mypy` configuration.
+- `model_selector.py` — canonical file replacing the misnamed `parse_yaml.py`; `parse_yaml.py` kept as a backward-compatible shim.
+- `CONFIG_KEYS` dict in `config_paths.py` separating semantic YAML key constants from filesystem paths.
+- `CONTRIBUTING.md` and `CHANGELOG.md`.
+- `.pre-commit-config.yaml` with `ruff`, `ruff-format`, and `mypy` hooks.
+- `InterpolationMode.NEAREST` for binary mask resizing in `segmentation/src/data/dataset.py` (fixes silent IoU degradation).
+- Dedicated helper functions `_normalize_config_paths` and `_copy_onnx_artifacts` extracted from `anomaly_detection/train.py`.
+- `main(args)` entry-point in `classification/train.py`; script no longer executes on import.
+- Module-level `logging.getLogger(__name__)` in `anomaly_detection/train.py`, `anomaly_detection/test.py`, and `dvc_manager.py`.
+- Type hints on all public function signatures across core scripts.
+- Google-style docstrings on all public APIs.
+- GitHub Actions CI updated to `actions/checkout@v4` and `conda-incubator/setup-miniconda@v3`.
+
+### Fixed
+- **Bug**: `artifacts_root` and `dataset_root` were defined inside a `try` block in `anomaly_detection/train.py`, causing `UnboundLocalError` if path normalisation raised an exception.
+- **Bug**: `segmentation/src/utils/utils.py` imported from a non-existent package `src.segmentation.models.unet` (correct path: `src.models.unet`).
+- **Bug**: `ImageClassificationModel.__init__` silently ignored the `drop_rate` argument; public API now matches implementation.
+- **Bug**: `classification/train.py` executed training logic at module import time (missing `if __name__ == "__main__"` guard).
+- **Bug**: Mask resizing in `SegmentationDataset` used bilinear interpolation on binary labels, introducing non-integer pixel values.
+- **Bug**: `configure_optimizers` in `SegmentationModels` contained an unreachable `return` statement.
+- `update_model_config.py` referenced wrong script name (`configure_paths.py`) and wrong PATHS key (`data_root`) in error messages.
+- `test_dvc_manager_unit.py` resolved `SCRIPTS_PATH` three levels above the test file instead of two, pointing outside the repository.
+- `run_pytest.bat` moved three directory levels up from `scripts/bat/`, assuming a monorepo layout; now moves two levels to the repository root.
+- `test_artifact_flow.py` wrote `.success` receipt files to `AI_ENGINE_ROOT.parent` (outside the repo); now uses pytest's `tmp_path_factory`.
+- `dvc_manager.py` imported `msvcrt` (Windows-only, unused after refactor).
+- `parse_yaml.py` imported `json` and `tempfile` which were never used.
+- `classification/utils/utils.py` re-imported `matplotlib` and `numpy` inside function bodies (already imported at module level).
+
+### Changed
+- Image normalisation in `SegmentationDataset` reordered to `ToTensor → Resize → Normalize` (previously Normalize preceded Resize).
+- `dvc_manager.py` `run_command` fixed apostrophe in "l'operazione" success message.
+- `perform_classification_auto_split` now accepts explicit parameters instead of closing over module-level `args`; double shuffle removed (single seeded shuffle).
+- `anomaly_detection/test.py` seed check changed from truthiness (`if seed:`) to `if seed is not None:` to correctly handle `seed=0`.
+
+---
+
+## [0.0.1] — Initial working version
+
+- Functional ML pipeline covering classification, object detection, segmentation, and anomaly detection.
+- DVC integration for dataset versioning.
+- ARTIFACT.bat entry point with Conda environment management.
+- Centralised path registry (`config_paths.py`).
