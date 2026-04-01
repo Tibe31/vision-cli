@@ -80,8 +80,8 @@ class TestDvcCommitWorkflow:
 
         # Mock per i percorsi in modo dinamico
         project_root = Path(__file__).parent.parent.parent
-        scripts_path = project_root / "ai-engine" / "scripts"
-        ai_engine_path = project_root / "ai-engine"
+        scripts_path = project_root / "logos-engine" / "scripts"
+        ai_engine_path = project_root / "logos-engine"
 
         self.mock_path_resolve = patch('pathlib.Path.resolve', return_value=scripts_path).start()
         self.mock_path_parents = patch.object(Path, 'parents', new_callable=MagicMock).start()

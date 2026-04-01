@@ -8,14 +8,16 @@ import sys
 # Get the absolute path of the directory containing this file (scripts/)
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Get the root of the ai-engine (one level up from scripts/)
-AI_ENGINE_ROOT = os.path.dirname(SCRIPTS_DIR)
+# Get the root of the logos-engine (one level up from scripts/)
+LOGOS_ENGINE_ROOT = os.path.dirname(SCRIPTS_DIR)
 
-# Get the root of the entire project (one level up from ai-engine/)
-AI_PROJECTS_ROOT = os.path.dirname(AI_ENGINE_ROOT)
+# Get the root of the entire project (one level up from logos-engine/)
+AI_PROJECTS_ROOT = os.path.dirname(LOGOS_ENGINE_ROOT)
 
-# Define other key directories based on the roots
-AI_DATA_ROOT = os.path.join(AI_PROJECTS_ROOT, "ai-data")
+# Define data root dynamically: prioritize environment variable, then sibling folder
+AI_DATA_ROOT = os.getenv("LOGOS_DATA_ROOT")
+if not AI_DATA_ROOT:
+    AI_DATA_ROOT = os.path.join(AI_PROJECTS_ROOT, "arche-data")
 
 PATHS = {
     # Folder names
@@ -26,7 +28,7 @@ PATHS = {
 
     # Root paths
     "ai_projects_root": AI_PROJECTS_ROOT,
-    "ai_engine_root": AI_ENGINE_ROOT,
+    "ai_engine_root": LOGOS_ENGINE_ROOT,
     "ai_data_root": AI_DATA_ROOT,
 
     # High-level directories

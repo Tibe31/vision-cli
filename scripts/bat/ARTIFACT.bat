@@ -134,8 +134,8 @@ for /F %%A in ('echo prompt $E ^| cmd') do set "ESC=%%A"
 REM --- Stampa "ARTIFACT" in blu ---
 python -c "import pyfiglet; print('\033[94m' + pyfiglet.figlet_format('ARTIFACT').rstrip())"
 
-REM --- Stampa "Imago Deep Learning Platform" in rosso ---
-python -c "print('\033[91m        Imago Deep Learning Platform\033[0m')"
+REM --- Stampa "Logos Vision Platform" in rosso ---
+python -c "print('\033[91m        Logos Vision Platform\033[0m')"
 
 REM --- Reset colore (torna a bianco) ---
 echo %ESC%[0m
@@ -238,7 +238,7 @@ goto choice_invalid
         echo ERRORE: Impossibile attivare l'ambiente Conda 'dvc'.
         goto end
     )
-    pushd "%~dp0..\..\..\ai-data"
+    pushd "%~dp0..\..\..\arche-data"
     python %~dp0..\dvc_add_safe.py data/!commessa!
     popd
     echo.
@@ -267,8 +267,9 @@ goto choice_invalid
     echo.
     echo Premi un tasto per aprire la cartella del progetto e tornare al menu principale...
     pause
+    for /f "delims=" %%d in ('python "%~dp0..\config_paths.py" data') do set "data_root=%%d"
     set "temp_bat_file=%TEMP%\open_explorer_%RANDOM%.bat"
-    echo explorer "C:\AI_projects\ai-data\data\!commessa!\!modello!\dataset" > "!temp_bat_file!"
+    echo explorer "!data_root!\!commessa!\!modello!\dataset" > "!temp_bat_file!"
     call "!temp_bat_file!"
     del "!temp_bat_file!"
     goto menu

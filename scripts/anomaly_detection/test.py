@@ -52,7 +52,7 @@ def test(args: Namespace):
         weight_file=model_path
     )
 
-    # Normalize paths to project_root/ai-data regardless of what's inside config.yaml
+    # Normalize paths to project_root/arche-data regardless of what's inside config.yaml
     try:
         from pathlib import Path
         from omegaconf import OmegaConf

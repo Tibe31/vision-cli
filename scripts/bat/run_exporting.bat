@@ -12,7 +12,7 @@ if not defined commessa (
 )
 
 REM --- Percorso allo script Python ---
-set "export_script_path_py=C:/AI_projects/ai-engine/scripts/onnx/export_onnx_model.py"
+set "export_script_path_py=%~dp0..\onnx\export_onnx_model.py"
 
 REM --- Fase 1: Selezione del modello e determinazione del tipo ---
 REM Eseguiamo lo script Python in una modalità speciale per ottenere l'input dall'utente

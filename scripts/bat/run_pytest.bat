@@ -17,7 +17,7 @@ pip show pytest >nul 2>&1 || (echo Installazione di pytest... && pip install pyt
 pip show dvc >nul 2>&1 || (echo Installazione di dvc... && pip install dvc)
 
 echo --- Esecuzione di pytest ---
-pytest --ignore=ai-engine/tests/mocks ai-engine/tests
+pytest --ignore=logos-engine/tests/mocks logos-engine/tests
 
 set pytest_exit_code=%errorlevel%
 

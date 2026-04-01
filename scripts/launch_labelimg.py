@@ -50,10 +50,11 @@ def generate_classes_txt_recursive(base_dir):
 
 def main():
     """Main function to launch the labeling tool."""
+    from config_paths import PATHS
     original_cwd = os.getcwd()
     try:
-        data_path = Path("C:/AI_projects/ai-data/data")
-        artifacts_path = Path("C:/AI_projects/ai-data/artifacts")
+        data_path = Path(PATHS["data"])
+        artifacts_path = Path(PATHS["artifacts"])
 
         projects = get_project_list(data_path)
         if not projects:

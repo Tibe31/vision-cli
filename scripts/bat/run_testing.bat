@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 
 REM --- Definizione dello script di configurazione centrale ---
-set "config_script=C:/AI_projects/ai-engine/scripts/config_paths.py"
+set "config_script=%~dp0..\config_paths.py"
 
 REM --- Richiesta Input Utente ---
 echo Inserisci il nome della commessa (es. 1230):

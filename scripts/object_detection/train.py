@@ -755,7 +755,7 @@ def main(opt, callbacks=Callbacks()):
     if project_cfg.get("hyperparameters"):
         opt.hyp = project_cfg["hyperparameters"]
 
-    # Save artifacts under ai-data/artifacts/<commessa>/<modello>/models
+    # Save artifacts under arche-data/artifacts/<commessa>/<modello>/models
     opt.project = str(Path(PATHS["artifacts"]) / opt.project_number / opt.station_number / "models")
     opt.name = f"{opt.project_number}_{opt.station_number}"
     opt.save_dir = str(increment_path(Path(opt.project) / opt.name, exist_ok=opt.exist_ok))

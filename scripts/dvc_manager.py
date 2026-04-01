@@ -4,6 +4,9 @@ import os
 from pathlib import Path
 import msvcrt
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from config_paths import PATHS
+
 def run_command(command, cwd=None):
     """ Esegue un comando (opzionalmente in cwd) e stampa output/errori, ritornando True se ha successo. """
     print("> Eseguo: {}".format(' '.join(command)))
@@ -42,8 +45,7 @@ def dvc_commit_workflow(_path_exists_func=None):
     except KeyboardInterrupt:
         print("\nOperazione annullata.")
         return
-    project_root = Path(__file__).resolve().parents[2]
-    repo_root = project_root / "ai-data"
+    repo_root = Path(PATHS["ai_data_root"])
     target_path = repo_root / "data" / commessa
     dvc_file_path = target_path.with_suffix(".dvc")
     gitignore_path = target_path.parent / ".gitignore"

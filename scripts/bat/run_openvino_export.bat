@@ -12,7 +12,7 @@ if not defined commessa (
 )
 
 REM --- Percorso allo script Python ---
-set "export_script_path_py=C:/AI_projects/ai-engine/scripts/openvino/export_openvino_model.py"
+set "export_script_path_py=%~dp0..\openvino\export_openvino_model.py"
 
 REM --- Fase 1: Selezione del modello ---
 for /f "tokens=1" %%a in ('python "!export_script_path_py!" !commessa! --stage select_modello') do (
@@ -100,11 +100,14 @@ if errorlevel 1 (
     exit /b
 )
 
-set "quant_script_path=C:/AI_projects/ai-engine/scripts/openvino/quant_openvino.py"
+set "quant_script_path=%~dp0..\openvino\quant_openvino.py"
 REM --- Logica di ricerca dataset di validazione (non vuoto) ---
+for /f "delims=" %%d in ('python "%~dp0..\config_paths.py" data') do set "data_root=%%d"
+for /f "delims=" %%a in ('python "%~dp0..\config_paths.py" artifacts') do set "artifacts_root=%%a"
+
 set "val_dataset_path="
-set "val_path_1=C:\AI_projects\ai-data\data\%commessa%\!modello!\dataset\val"
-set "val_path_2=C:\AI_projects\ai-data\data\%commessa%\!modello!\tmp_split\val"
+set "val_path_1=!data_root!\%commessa%\!modello!\dataset\val"
+set "val_path_2=!data_root!\%commessa%\!modello!\tmp_split\val"
 
 echo Info: Controllo per il dataset di validazione...
 
@@ -128,7 +131,7 @@ if not defined val_dataset_path (
     )
 )
 
-set "quantized_output_dir=C:/AI_projects/ai-data/artifacts/%commessa%/!modello!/quantized_models/!onnx_model_name!"
+set "quantized_output_dir=!artifacts_root!/%commessa%/!modello!/quantized_models/!onnx_model_name!"
 
 
 python "!quant_script_path!" --model "!openvino_model_path!" --val_dataset "!val_dataset_path!" --output_dir "!quantized_output_dir!" --model_name "!onnx_model_name!"

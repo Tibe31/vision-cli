@@ -2,11 +2,11 @@
 setlocal enabledelayedexpansion
 
 REM --- Definizione dello script di configurazione centrale ---
-set "config_script=C:/AI_projects/ai-engine/scripts/config_paths.py"
+set "config_script=%~dp0..\config_paths.py"
 
 REM --- Richiesta Input Utente ---
-REM --- Mostra commesse disponibili in ai-data/data ---
-set "data_root=%~dp0..\..\..\ai-data\data"
+REM --- Mostra commesse disponibili in arche-data/data ---
+set "data_root=%~dp0..\..\..\arche-data\data"
 echo.
 echo ===============================================
 echo  Commesse disponibili. Scegli quale usare:

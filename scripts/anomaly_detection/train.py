@@ -59,7 +59,7 @@ def train(args: Namespace):
     cfg_path = os.path.join(PATHS["data"], args.commessa, args.modello, args.config)
     config = get_configurable_parameters(model_name=args.model, config_path=cfg_path)
 
-    # Normalize paths to project_root/ai-data regardless of what's inside config.yaml
+    # Normalize paths to project_root/arche-data regardless of what's inside config.yaml
     try:
         from pathlib import Path
         from omegaconf import OmegaConf

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 # --- SETUP PERCORSI E IMPORT --- #
-# Percorso radice del repository 'ai-engine', non dell'intero progetto
+# Percorso radice del repository 'logos-engine', non dell'intero progetto
 AI_ENGINE_ROOT = Path(__file__).parent.parent
 SCRIPTS_PATH = AI_ENGINE_ROOT / "scripts"
 MOCKS_PATH = AI_ENGINE_ROOT / "tests" / "mocks"
@@ -37,8 +37,8 @@ def safe_test_env(tmp_path_factory, monkeypatch):
     
     # 1. Crea una cartella radice temporanea per l'intero progetto mock
     tmp_project_root = tmp_path_factory.mktemp("ai_project_root")
-    tmp_ai_data = tmp_project_root / "ai-data"
-    tmp_ai_engine = tmp_project_root / "ai-engine"
+    tmp_ai_data = tmp_project_root / "arche-data"
+    tmp_ai_engine = tmp_project_root / "logos-engine"
 
     # 2. Crea la struttura di cartelle mockata necessaria
     templates_path = tmp_ai_data / "templates"
@@ -114,7 +114,7 @@ def created_project(safe_test_env):
     print("--- [FIXTURE] Creazione progetto di test... ---")
     create_project.scaffold_project(TEST_COMMESSA, TEST_MODELLO, TEST_ALGO_TYPE)
     print("--- [FIXTURE] Progetto creato. ---")
-    # Ritorna i dati necessari ai test, incluso il path temporaneo di ai-data
+    # Ritorna i dati necessari ai test, incluso il path temporaneo di arche-data
     return TEST_COMMESSA, TEST_MODELLO, safe_test_env
 
 
