@@ -1,14 +1,14 @@
-import sys
-import os
-import yaml
-# Add the project root to the Python path
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from src.segmentation.models.unet import SegmentationModels
-
 """
 Utility functions for segmentation model loading and configuration.
 """
+
+import sys
+import os
+import yaml
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from src.models.unet import SegmentationModels
 
 def load_torch_model(config_path="configs/config.yaml"):
     """

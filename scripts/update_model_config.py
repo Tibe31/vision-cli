@@ -12,7 +12,7 @@ def update_config_paths(commessa, modello, model_type):
     # Use the centralized data root path
     data_root = PATHS.get("data")
     if not data_root:
-        sys.stderr.write("ERRORE: Impossibile trovare 'data_root' in config_paths.py\n")
+        sys.stderr.write("ERRORE: Impossibile trovare 'data' in config_paths.py\n")
         sys.exit(1)
 
     config_dir = os.path.join(data_root, commessa, modello)
@@ -68,7 +68,7 @@ def update_config_paths(commessa, modello, model_type):
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:
-        sys.stderr.write("Usage: python configure_paths.py <commessa> <modello> <model_type>\n")
+        sys.stderr.write("Usage: python update_model_config.py <commessa> <modello> <model_type>\n")
         sys.exit(1)
     
     commessa_arg = sys.argv[1]

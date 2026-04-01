@@ -136,9 +136,6 @@ class SegmentationModels(pl.LightningModule):
         self.validation_step_outputs.clear()
         return
 
-    def configure_optimizers(self):
-        optimizer = torch.optim.Adam(self.parameters(), lr=2e-4)
-        return {
-            "optimizer": optimizer,
-        }
-        return
+    def configure_optimizers(self) -> dict:
+        """Configure Adam optimizer."""
+        return {"optimizer": torch.optim.Adam(self.parameters(), lr=2e-4)}

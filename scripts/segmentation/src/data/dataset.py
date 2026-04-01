@@ -1,4 +1,5 @@
 from torchvision import transforms
+from torchvision.transforms import InterpolationMode
 from torch.utils.data import Dataset
 import numpy as np
 from PIL import Image
@@ -24,16 +25,16 @@ class SegmentationDataset(Dataset):
         self.image_transform = transforms.Compose(
             [
                 transforms.ToTensor(),
+                transforms.Resize(self.size),
                 transforms.Normalize(
                     mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]
                 ),
-                transforms.Resize(self.size),
             ]
         )
         self.mask_transform = transforms.Compose(
             [
                 transforms.ToTensor(),
-                transforms.Resize(self.size),
+                transforms.Resize(self.size, interpolation=InterpolationMode.NEAREST),
             ]
         )
         self.add_transform = transform
