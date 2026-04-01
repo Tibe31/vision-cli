@@ -131,8 +131,8 @@ cls
 REM --- Abilita sequenze ANSI (Windows 10/11) ---
 for /F %%A in ('echo prompt $E ^| cmd') do set "ESC=%%A"
 
-REM --- Stampa "ARTIFACT" in blu ---
-python -c "import pyfiglet; print('\033[94m' + pyfiglet.figlet_format('ARTIFACT').rstrip())"
+REM --- Stampa "LOGOS" in blu ---
+python -c "import pyfiglet; print('\033[94m' + pyfiglet.figlet_format('LOGOS').rstrip())"
 
 REM --- Stampa "Logos Vision Platform" in rosso ---
 python -c "print('\033[91m        Logos Vision Platform\033[0m')"

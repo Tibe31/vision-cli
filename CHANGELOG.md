@@ -9,6 +9,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- `ARTIFACT.bat` renamed to `logos.bat` for consistency with the product brand
+  (Logos Engine); ASCII banner updated from `ARTIFACT` to `LOGOS`.
+
 ### Added
 - `pyproject.toml` — project is now installable with `pip install -e .`; includes `ruff` and `mypy` configuration.
 - `model_selector.py` — canonical file replacing the misnamed `parse_yaml.py`; `parse_yaml.py` kept as a backward-compatible shim.
@@ -50,5 +54,5 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Functional ML pipeline covering classification, object detection, segmentation, and anomaly detection.
 - DVC integration for dataset versioning.
-- ARTIFACT.bat entry point with Conda environment management.
+- `logos.bat` entry point with Conda environment management (previously `ARTIFACT.bat`).
 - Centralised path registry (`config_paths.py`).

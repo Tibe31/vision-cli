@@ -5,7 +5,7 @@
 [![License: Proprietary](https://img.shields.io/badge/license-proprietary-lightgrey.svg)]()
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
-**Logos Engine** is a modular ML platform for Computer Vision built for **reproducibility**, **scalability**, and **ease of use**. It cleanly separates engine code from project data and provides a single entry-point (`ARTIFACT.bat`) that manages Conda environments, resolves paths, and orchestrates the full ML lifecycle.
+**Logos Engine** is a modular ML platform for Computer Vision built for **reproducibility**, **scalability**, and **ease of use**. It cleanly separates engine code from project data and provides a single entry-point (`logos.bat`) that manages Conda environments, resolves paths, and orchestrates the full ML lifecycle.
 
 ---
 
@@ -15,7 +15,7 @@
 flowchart TD
     subgraph logos-engine ["logos-engine (this repo)"]
         direction TB
-        BAT["ARTIFACT.bat\nEntry point"] --> SEL["model_selector.py\nInteractive model picker"]
+        BAT["logos.bat\nEntry point"] --> SEL["model_selector.py\nInteractive model picker"]
         SEL --> CFG["config_paths.py\nCentral path registry"]
         CFG --> TRAIN["Task train scripts\nanomaly / classification\nsegmentation / object_detection"]
         CFG --> TEST["Task test scripts"]
@@ -106,7 +106,7 @@ scripts\bat\run_pytest.bat
 ### 4 — Launch the platform
 
 ```bat
-scripts\bat\ARTIFACT.bat
+scripts\bat\logos.bat
 ```
 
 ---
