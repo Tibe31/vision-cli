@@ -238,7 +238,8 @@ goto choice_invalid
         echo ERRORE: Impossibile attivare l'ambiente Conda 'dvc'.
         goto end
     )
-    pushd "%~dp0..\..\..\data"
+    for /f "delims=" %%r in ('python "%~dp0..\config_paths.py" ai_data_root') do set "dvc_data_root=%%r"
+    pushd "!dvc_data_root!"
     python %~dp0..\dvc_add_safe.py data/!commessa!
     popd
     echo.

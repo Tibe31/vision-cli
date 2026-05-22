@@ -6,7 +6,7 @@ set "config_script=%~dp0..\config_paths.py"
 
 REM --- Richiesta Input Utente ---
 REM --- Mostra commesse disponibili in data/data ---
-set "data_root=%~dp0..\..\..\data\data"
+for /f "delims=" %%i in ('python "%config_script%" data') do set "data_root=%%i"
 echo.
 echo ===============================================
 echo  Commesse disponibili. Scegli quale usare:
