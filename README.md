@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart TD
-    subgraph logos-engine ["logos-engine (this repo)"]
+    subgraph logos-engine ["engine (this repo)"]
         direction TB
         BAT["logos.bat\nEntry point"] --> SEL["model_selector.py\nInteractive model picker"]
         SEL --> CFG["config_paths.py\nCentral path registry"]
@@ -22,7 +22,7 @@ flowchart TD
         CFG --> DVC["dvc_manager.py\nDVC + Git workflow"]
     end
 
-    subgraph arche-data ["arche-data (sibling repo)"]
+    subgraph arche-data ["data (sibling repo)"]
         direction TB
         DATA["data/\n<commessa>/<model>/dataset"]
         ART["artifacts/\n<commessa>/<model>/models\n                   /onnx_models"]
@@ -39,7 +39,7 @@ flowchart TD
 
 | Decision | Rationale |
 |---|---|
-| **Separate repos** (`logos-engine` + `arche-data`) | Engine code is reusable across clients; each dataset lives in its own `arche-data` instance. DVC handles large-file versioning independently of code history. |
+| **Separate repos** (`engine` + `data`) | Engine code is reusable across clients; each dataset lives in its own `data` instance. DVC handles large-file versioning independently of code history. |
 | **`config_paths.py` as single source of truth** | All filesystem paths are resolved once at import time. BAT scripts fetch paths via `python config_paths.py <key>`, eliminating hardcoded strings. |
 | **Per-task Conda environments** | TensorFlow (classification), PyTorch Lightning (segmentation/anomaly), and YOLOv5 (object detection) have incompatible dependency trees. Isolation prevents conflicts. |
 | **`ml_pipeline.yaml` + `config.yaml`** | Two-layer config: project-level registry (`ml_pipeline.yaml`) + model-level hyperparameters (`config.yaml`). The split keeps high-level orchestration separate from low-level tuning. |
@@ -69,18 +69,18 @@ flowchart TD
 ### 1 — Clone both repositories as siblings
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/logos-engine.git
-git clone https://github.com/YOUR_USERNAME/arche-data.git
+git clone https://github.com/YOUR_USERNAME/logos-engine.git logos/engine
+git clone https://github.com/YOUR_USERNAME/arche-data.git logos/data
 # Both must live in the same parent folder, e.g.:
-#   Develop/Mio/logos-engine/
-#   Develop/Mio/arche-data/
+#   Develop/Mio/logos/engine/
+#   Develop/Mio/logos/data/
 ```
 
 Alternatively, set the `LOGOS_DATA_ROOT` environment variable to point to any
-`arche-data` location:
+`data` location:
 
 ```bat
-set LOGOS_DATA_ROOT=C:\path\to\arche-data
+set LOGOS_DATA_ROOT=C:\path\to\logos\data
 ```
 
 ### 2 — Create the task environments
@@ -114,7 +114,7 @@ scripts\bat\logos.bat
 ## Repository Layout
 
 ```
-logos-engine/
+engine/
 ├── .github/workflows/ci.yml       # GitHub Actions CI
 ├── envs/                           # Per-task Conda environment files
 ├── scripts/
@@ -147,7 +147,7 @@ logos-engine/
 
 ## Configuration Files
 
-### `arche-data/data/<commessa>/ml_pipeline.yaml`
+### `data/data/<commessa>/ml_pipeline.yaml`
 
 Project-level registry. Lists all models for a client project (*commessa*):
 
@@ -162,7 +162,7 @@ models:
     env: classification
 ```
 
-### `arche-data/data/<commessa>/<model>/config.yaml`
+### `data/data/<commessa>/<model>/config.yaml`
 
 Model-level hyperparameters. Consumed directly by the task training script:
 

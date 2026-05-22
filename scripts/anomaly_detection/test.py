@@ -1,7 +1,7 @@
 """Anomaly detection inference script.
 
 Runs inference on a test image set and saves output visualisations.
-Paths are normalised at runtime against the project's arche-data layout
+Paths are normalised at runtime against the project's data layout
 so the script works independently of what is written in ``config.yaml``.
 
 Usage::

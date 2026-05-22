@@ -5,7 +5,7 @@ import subprocess
 def safe_dvc_add(target_dir):
     """
     Runs 'dvc add' and manually manages the .gitignore file to prevent overwriting.
-    Assumes it is being run from the root of the dvc repository ('arche-data').
+    Assumes it is being run from the root of the dvc repository ('data').
     """
     gitignore_path = os.path.join('data', '.gitignore')
     new_entry = f'/{os.path.basename(target_dir)}'

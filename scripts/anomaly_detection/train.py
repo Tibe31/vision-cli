@@ -54,7 +54,7 @@ def _normalize_config_paths(config, dataset_root: Path, artifacts_root: Path) ->
     """Normalize dataset and artifact paths inside the anomalib OmegaConf config.
 
     Overrides relative or missing paths so the training run is always rooted
-    at the project's arche-data layout, regardless of what config.yaml contains.
+    at the project's data layout, regardless of what config.yaml contains.
 
     Args:
         config: Anomalib OmegaConf config object (already unlocked via set_struct).
