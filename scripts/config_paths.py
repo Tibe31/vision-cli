@@ -13,7 +13,8 @@ Provides two public constants:
 The data root is resolved in the following order:
 
 1. ``LOGOS_DATA_ROOT`` environment variable (absolute path).
-2. Sibling ``data`` directory next to the ``engine`` checkout.
+2. ``LOGOS_DATA_ROOT`` defined in ``.env`` file in the engine root.
+3. Sibling ``data`` directory next to the ``engine`` checkout.
 
 Command-line usage::
 
@@ -30,12 +31,24 @@ import sys
 from typing import Dict
 
 # ---------------------------------------------------------------------------
+# .env support — load before reading environment variables
+# ---------------------------------------------------------------------------
+
+try:
+    from dotenv import load_dotenv
+except ImportError:  # python-dotenv not installed — graceful fallback
+    load_dotenv = None  # type: ignore[assignment]
+
+# ---------------------------------------------------------------------------
 # Directory constants
 # ---------------------------------------------------------------------------
 
 SCRIPTS_DIR: str = os.path.dirname(os.path.abspath(__file__))
 LOGOS_ENGINE_ROOT: str = os.path.dirname(SCRIPTS_DIR)
 AI_PROJECTS_ROOT: str = os.path.dirname(LOGOS_ENGINE_ROOT)
+
+if load_dotenv is not None:
+    load_dotenv(os.path.join(LOGOS_ENGINE_ROOT, ".env"))
 
 AI_DATA_ROOT: str = os.getenv("LOGOS_DATA_ROOT") or os.path.join(
     AI_PROJECTS_ROOT, "data"
