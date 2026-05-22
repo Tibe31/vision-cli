@@ -76,12 +76,24 @@ git clone https://github.com/YOUR_USERNAME/arche-data.git logos/data
 #   Develop/Mio/logos/data/
 ```
 
-Alternatively, set the `LOGOS_DATA_ROOT` environment variable to point to any
-`data` location:
+Alternatively, create a `.env` file in the engine root to override the data
+path (copy the provided template):
 
-```bat
-set LOGOS_DATA_ROOT=C:\path\to\logos\data
+```bash
+cp .env.example .env
 ```
+
+Then edit `.env`:
+
+```dotenv
+LOGOS_DATA_ROOT=C:/path/to/logos/data
+```
+
+The data root is resolved in this order of precedence:
+
+1. `LOGOS_DATA_ROOT` system environment variable (highest priority)
+2. `.env` file in the engine root
+3. Sibling `../data` directory (default fallback)
 
 ### 2 — Create the task environments
 
