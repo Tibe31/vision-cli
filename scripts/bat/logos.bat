@@ -238,7 +238,7 @@ goto choice_invalid
         echo ERRORE: Impossibile attivare l'ambiente Conda 'dvc'.
         goto end
     )
-    pushd "%~dp0..\..\..\arche-data"
+    pushd "%~dp0..\..\..\data"
     python %~dp0..\dvc_add_safe.py data/!commessa!
     popd
     echo.

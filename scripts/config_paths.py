@@ -13,7 +13,7 @@ Provides two public constants:
 The data root is resolved in the following order:
 
 1. ``LOGOS_DATA_ROOT`` environment variable (absolute path).
-2. Sibling ``arche-data`` directory next to the ``logos-engine`` checkout.
+2. Sibling ``data`` directory next to the ``engine`` checkout.
 
 Command-line usage::
 
@@ -38,7 +38,7 @@ LOGOS_ENGINE_ROOT: str = os.path.dirname(SCRIPTS_DIR)
 AI_PROJECTS_ROOT: str = os.path.dirname(LOGOS_ENGINE_ROOT)
 
 AI_DATA_ROOT: str = os.getenv("LOGOS_DATA_ROOT") or os.path.join(
-    AI_PROJECTS_ROOT, "arche-data"
+    AI_PROJECTS_ROOT, "data"
 )
 
 # ---------------------------------------------------------------------------

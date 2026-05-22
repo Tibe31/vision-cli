@@ -25,7 +25,7 @@ ONNX_MODEL_NAME = "my_model.onnx"
 def safe_openvino_env(tmp_path_factory, monkeypatch):
     """Crea un ambiente di test isolato per il flusso OpenVINO."""
     tmp_project_root = tmp_path_factory.mktemp("ai_project_root")
-    tmp_ai_data = tmp_project_root / "arche-data"
+    tmp_ai_data = tmp_project_root / "data"
     
     # Mock paths
     artifacts_path = tmp_ai_data / "artifacts"
@@ -68,7 +68,7 @@ def test_export_openvino(safe_openvino_env, monkeypatch):
     export_openvino_model.main()
 
     # Assert that the output directory and file were created
-    openvino_model_dir = safe_openvino_env / "arche-data" / "artifacts" / TEST_COMMESSA / TEST_MODELLO / "openvino_models" / Path(ONNX_MODEL_NAME).stem
+    openvino_model_dir = safe_openvino_env / "data" / "artifacts" / TEST_COMMESSA / TEST_MODELLO / "openvino_models" / Path(ONNX_MODEL_NAME).stem
     assert openvino_model_dir.is_dir()
     assert (openvino_model_dir / (Path(ONNX_MODEL_NAME).stem + ".xml")).is_file()
 
@@ -76,7 +76,7 @@ def test_quantization(safe_openvino_env, monkeypatch):
     """Testa la quantizzazione del modello."""
 
     # Create a dummy OpenVINO model for input
-    openvino_model_dir = safe_openvino_env / "arche-data" / "artifacts" / TEST_COMMESSA / TEST_MODELLO / "openvino_models" / Path(ONNX_MODEL_NAME).stem
+    openvino_model_dir = safe_openvino_env / "data" / "artifacts" / TEST_COMMESSA / TEST_MODELLO / "openvino_models" / Path(ONNX_MODEL_NAME).stem
     os.makedirs(openvino_model_dir, exist_ok=True)
     openvino_model_path = openvino_model_dir / (Path(ONNX_MODEL_NAME).stem + ".xml")
     openvino_model_path.touch()
@@ -95,8 +95,8 @@ def test_quantization(safe_openvino_env, monkeypatch):
     monkeypatch.setattr("openvino.save_model", lambda model, path: Path(path).touch())
 
     # Call the main function of the quantization script
-    val_dataset_path = safe_openvino_env / "arche-data" / "data" / TEST_COMMESSA / TEST_MODELLO / "dataset" / "val" / "images"
-    output_dir = safe_openvino_env / "arche-data" / "artifacts" / TEST_COMMESSA / TEST_MODELLO / "quantized_models" / Path(ONNX_MODEL_NAME).stem
+    val_dataset_path = safe_openvino_env / "data" / "data" / TEST_COMMESSA / TEST_MODELLO / "dataset" / "val" / "images"
+    output_dir = safe_openvino_env / "data" / "artifacts" / TEST_COMMESSA / TEST_MODELLO / "quantized_models" / Path(ONNX_MODEL_NAME).stem
     sys.argv = ["", "--model", str(openvino_model_path), "--val_dataset", str(val_dataset_path), "--output_dir", str(output_dir), "--model_name", TEST_MODELLO]
     quant_openvino.main()
 

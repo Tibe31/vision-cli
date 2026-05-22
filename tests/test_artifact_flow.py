@@ -38,8 +38,8 @@ def safe_test_env(tmp_path_factory, monkeypatch):
     print("\n--- [SETUP] Creazione ambiente di test isolato... ---")
 
     tmp_project_root = tmp_path_factory.mktemp("ai_project_root")
-    tmp_ai_data = tmp_project_root / "arche-data"
-    tmp_ai_engine = tmp_project_root / "logos-engine"
+    tmp_ai_data = tmp_project_root / "data"
+    tmp_ai_engine = tmp_project_root / "engine"
     # Dedicated directory for mock receipt files — isolated from the real repo.
     tmp_receipts_dir = tmp_project_root / "receipts"
     tmp_receipts_dir.mkdir(parents=True, exist_ok=True)
