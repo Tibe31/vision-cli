@@ -84,11 +84,17 @@ def _normalize_config_paths(config, dataset_root: Path, artifacts_root: Path) ->
             config.project.path = str(artifacts_root)
 
 
-def _copy_onnx_artifacts(trainer, args: Namespace, artifacts_root: Path) -> None:
+def _copy_onnx_artifacts(trainer, model, config, args: Namespace, artifacts_root: Path) -> None:
     """Copy the ONNX model and metadata produced by anomalib to the project artifacts dir.
+
+    If anomalib was configured to export ONNX (``optimization.export_mode: onnx``)
+    but the file is missing after training, an ONNX export is attempted as a
+    fallback before copying.
 
     Args:
         trainer: The fitted PyTorch Lightning Trainer instance.
+        model: The trained anomalib model (used by the ONNX export fallback).
+        config: The anomalib OmegaConf config (used by the ONNX export fallback).
         args: Parsed CLI arguments (needs ``args.modello``).
         artifacts_root: Absolute path to the artifacts directory for this model.
     """
@@ -98,6 +104,36 @@ def _copy_onnx_artifacts(trainer, args: Namespace, artifacts_root: Path) -> None
     checkpoints_dir = Path(trainer.checkpoint_callback.best_model_path).parent
     version_dir = checkpoints_dir.parent
     source_onnx_path = version_dir / "weights" / "onnx" / "model.onnx"
+
+    # Fallback: if export_mode is onnx but the file is missing, export it now.
+    export_mode = None
+    if "optimization" in config and config.optimization.get("export_mode") is not None:
+        export_mode = str(config.optimization.export_mode).lower()
+    if export_mode == "onnx" and not source_onnx_path.exists():
+        print("[WARN] ONNX mancante dopo il training. Avvio export ONNX di fallback...")
+        try:
+            from anomalib.deploy.export import ExportMode, export
+
+            input_size = None
+            if "model" in config and config.model.get("input_size") is not None:
+                input_size = config.model.input_size
+            if input_size is None:
+                image_size = config.dataset.image_size
+                input_size = (
+                    (image_size, image_size)
+                    if isinstance(image_size, int)
+                    else tuple(image_size)
+                )
+            export(
+                task=trainer.datamodule.test_data.task,
+                input_size=input_size,
+                transform=trainer.datamodule.test_data.transform.to_dict(),
+                model=model,
+                export_root=config.project.path,
+                export_mode=ExportMode.ONNX,
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[WARN] Export ONNX di fallback fallito: {exc}")
 
     destination_dir = artifacts_root / "onnx_models"
     destination_onnx_path = destination_dir / f"{args.modello}.onnx"
@@ -176,7 +212,7 @@ def train(args: Namespace) -> None:
         trainer.test(model=model, datamodule=datamodule)
 
     try:
-        _copy_onnx_artifacts(trainer, args, artifacts_root)
+        _copy_onnx_artifacts(trainer, model, config, args, artifacts_root)
     except Exception as exc:  # noqa: BLE001
         print(f"--- ERRORE IMPREVISTO durante la copia del modello ONNX: {exc} ---")
 

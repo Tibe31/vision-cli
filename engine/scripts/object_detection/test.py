@@ -158,6 +158,8 @@ def run(
             p = Path(p)
             save_path = str(save_dir / p.name)
             txt_path = str(save_dir / "labels" / p.stem) + ("" if dataset.mode == "image" else f"_{frame}")
+            if save_txt:
+                Path(f"{txt_path}.txt").write_text("")
             s += "{:g}x{:g} ".format(*im.shape[2:])
             gn = torch.tensor(im0.shape)[[1, 0, 1, 0]]
             imc = im0.copy() if save_crop else im0
@@ -398,6 +400,7 @@ if __name__ == "__main__":
     # 5. Set other useful options for clean output
     opt.name = ''  # Do not create an 'exp' subfolder
     opt.exist_ok = True  # Overwrite if the output directory exists
+    opt.save_txt = True  # Project/menu test output must include YOLO label files
 
     # Print final arguments and run main
     print_args(vars(opt))

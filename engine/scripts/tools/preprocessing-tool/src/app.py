@@ -207,6 +207,8 @@ class App(tk.Tk):
         aug_frame.pack(fill="x", padx=8, pady=8)
 
         self.rotation = self._add_slider(aug_frame, "Rotation (deg)", 0, 180, 0)
+        self.shift_h = self._add_slider(aug_frame, "Shift Horizontal %", 0, 50, 0)
+        self.shift_v = self._add_slider(aug_frame, "Shift Vertical %", 0, 50, 0)
         self.flip_h = tk.BooleanVar(value=False)
         self.flip_v = tk.BooleanVar(value=False)
         flip_row = ttk.Frame(aug_frame)
@@ -278,6 +280,8 @@ class App(tk.Tk):
             self.resize_h,
             self.keep_aspect_var,
             self.rotation,
+            self.shift_h,
+            self.shift_v,
             self.flip_h,
             self.flip_v,
             self.noise,
@@ -520,6 +524,8 @@ class App(tk.Tk):
             "resize_h": int(self.resize_h.get()) if self.resize_h.get().strip() else None,
             "keep_aspect": bool(self.keep_aspect_var.get()),
             "rotation": float(self.rotation.get()),
+            "shift_h": float(self.shift_h.get()),
+            "shift_v": float(self.shift_v.get()),
             "flip_h": bool(self.flip_h.get()),
             "flip_v": bool(self.flip_v.get()),
             "noise": float(self.noise.get()),
@@ -602,7 +608,10 @@ class App(tk.Tk):
 
 def ensure_safe_order(order, settings):
     if "crop" in order and "augment" in order:
-        if order.index("crop") > order.index("augment") and (settings["rotation"] > 0 or settings["flip_h"] or settings["flip_v"]):
+        if order.index("crop") > order.index("augment") and (
+            settings["rotation"] > 0 or settings["flip_h"] or settings["flip_v"]
+            or settings.get("shift_h", 0) > 0 or settings.get("shift_v", 0) > 0
+        ):
             new_order = [s for s in order if s != "crop"]
             idx = new_order.index("augment")
             new_order.insert(idx, "crop")
@@ -615,20 +624,20 @@ def apply_pipeline_with_order(img: Image.Image, settings: dict, order: list, ran
     raw_size = img.size
     for stage in order:
         if stage == "crop":
-            items = apply_crop_stage(items, crops, keep_full, raw_size, settings)
+            items = apply_crop_stage(items, crops, keep_full, raw_size, settings, randomize)
         elif stage == "resize":
             items = [(tag, resize_image(im, settings["resize_w"], settings["resize_h"], settings["keep_aspect"])) for tag, im in items]
         elif stage == "color":
             items = [(tag, apply_color(im, settings, randomize)) for tag, im in items]
         elif stage == "augment":
-            items = [(tag, apply_augmentations(im, settings, randomize)) for tag, im in items]
+            items = [(tag, apply_augmentations(im, settings, randomize, skip_shift=(tag != "full" and "_crop" in tag))) for tag, im in items]
     return items
 
 
-def _scaled_rect(rect, scale, iw, ih):
+def _scaled_rect(rect, scale, iw, ih, dx=0, dy=0):
     x0, y0, x1, y1 = rect
-    cx = (x0 + x1) / 2.0
-    cy = (y0 + y1) / 2.0
+    cx = (x0 + x1) / 2.0 + dx
+    cy = (y0 + y1) / 2.0 + dy
     w = max(2.0, (x1 - x0) * scale)
     h = max(2.0, (y1 - y0) * scale)
     nx0 = int(max(0, min(iw - 1, cx - w / 2.0)))
@@ -640,12 +649,14 @@ def _scaled_rect(rect, scale, iw, ih):
     return (nx0, ny0, nx1, ny1)
 
 
-def apply_crop_stage(items, crops, keep_full, raw_size, settings):
+def apply_crop_stage(items, crops, keep_full, raw_size, settings, randomize):
     if not crops:
         return items
     out = []
     jitter = max(0.0, settings.get("crop_jitter_pct", 0.0)) / 100.0
     variants = max(0, int(settings.get("crop_variants", 0)))
+    shift_h_pct = settings.get("shift_h", 0.0)
+    shift_v_pct = settings.get("shift_v", 0.0)
     for tag, im in items:
         iw, ih = im.size
         sx = iw / raw_size[0]
@@ -667,18 +678,43 @@ def apply_crop_stage(items, crops, keep_full, raw_size, settings):
             if abs(rx1 - rx0) < 2 or abs(ry1 - ry0) < 2:
                 continue
 
-            if variants <= 0 or jitter == 0.0:
+            # Base crop with optional shift
+            dx, dy = 0, 0
+            if shift_h_pct > 0 or shift_v_pct > 0:
+                max_dx = (shift_h_pct / 100.0) * iw
+                max_dy = (shift_v_pct / 100.0) * ih
+                if randomize:
+                    dx = random.uniform(-max_dx, max_dx)
+                    dy = random.uniform(-max_dy, max_dy)
+                else:
+                    dx, dy = max_dx, max_dy
+
+            shifted_base = _scaled_rect(base_rect, 1.0, iw, ih, dx, dy)
+            if shifted_base:
+                out.append((f"{base_tag}_crop{i+1}", im.crop(shifted_base)))
+            else:
                 out.append((f"{base_tag}_crop{i+1}", im.crop(base_rect)))
+
+            if variants <= 0 or jitter == 0.0:
                 continue
 
-            # Two random variants: smaller (inside) and larger (outside)
+            # Random variants: smaller (inside) and larger (outside), with random shift
             ranges = [
                 (max(0.1, 1.0 - jitter), 1.0),  # inside
                 (1.0, 1.0 + jitter),            # outside
             ]
             for vi, (lo, hi) in enumerate(ranges[:variants]):
                 scale = random.uniform(lo, hi)
-                scaled = _scaled_rect(base_rect, scale, iw, ih)
+                vdx, vdy = 0, 0
+                if shift_h_pct > 0 or shift_v_pct > 0:
+                    max_dx = (shift_h_pct / 100.0) * iw
+                    max_dy = (shift_v_pct / 100.0) * ih
+                    if randomize:
+                        vdx = random.uniform(-max_dx, max_dx)
+                        vdy = random.uniform(-max_dy, max_dy)
+                    else:
+                        vdx, vdy = max_dx, max_dy
+                scaled = _scaled_rect(base_rect, scale, iw, ih, vdx, vdy)
                 if not scaled:
                     continue
                 out.append((f"{base_tag}_crop{i+1}_v{vi+1}", im.crop(scaled)))
@@ -714,7 +750,7 @@ def apply_color(img: Image.Image, settings: dict, randomize: bool):
     return img
 
 
-def apply_augmentations(img: Image.Image, settings: dict, randomize: bool):
+def apply_augmentations(img: Image.Image, settings: dict, randomize: bool, skip_shift: bool = False):
     angle = settings["rotation"]
     if angle:
         if randomize:
@@ -753,10 +789,26 @@ def apply_augmentations(img: Image.Image, settings: dict, randomize: bool):
             strength = random.uniform(0, strength)
         img = apply_perspective(img, strength)
 
+    if not skip_shift:
+        shift_h = settings.get("shift_h", 0)
+        shift_v = settings.get("shift_v", 0)
+        if shift_h > 0 or shift_v > 0:
+            img = apply_shift(img, shift_h, shift_v, randomize)
+
     if settings["cutout"]:
         img = apply_cutout(img, settings["cutout_size"], settings["cutout_count"], randomize)
 
     return img
+
+
+def apply_shift(img: Image.Image, shift_h: float, shift_v: float, randomize: bool):
+    w, h = img.size
+    dx = (shift_h / 100.0) * w
+    dy = (shift_v / 100.0) * h
+    if randomize:
+        dx = random.uniform(-dx, dx)
+        dy = random.uniform(-dy, dy)
+    return img.transform(img.size, Image.AFFINE, (1, 0, -dx, 0, 1, -dy), resample=Image.BICUBIC)
 
 
 def add_noise(img: Image.Image, amount: float):
