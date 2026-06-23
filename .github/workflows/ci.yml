@@ -19,11 +19,11 @@ jobs:
         with:
           auto-update-conda: true
           python-version: "3.9"
-          environment-file: envs/tests.yml
+          environment-file: engine/envs/tests.yml
           activate-environment: tests
           use-mamba: true
 
       - name: Run test suite
         shell: cmd
         run: |
-          call scripts\bat\run_pytest.bat
+          call engine\scripts\bat\run_pytest.bat

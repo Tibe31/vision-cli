@@ -1,6 +1,6 @@
 # Logos Engine — Vision Learning Platform
 
-[![CI](https://github.com/YOUR_USERNAME/logos-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/logos-engine/actions/workflows/ci.yml)
+[![CI](https://github.com/Tibe31/logos/actions/workflows/ci.yml/badge.svg)](https://github.com/Tibe31/logos/actions/workflows/ci.yml)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: Proprietary](https://img.shields.io/badge/license-proprietary-lightgrey.svg)]()
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart TD
-    subgraph logos-engine ["engine (this repo)"]
+    subgraph engine ["engine/ (this monorepo)"]
         direction TB
         BAT["logos.bat\nEntry point"] --> SEL["model_selector.py\nInteractive model picker"]
         SEL --> CFG["config_paths.py\nCentral path registry"]
@@ -22,7 +22,7 @@ flowchart TD
         CFG --> DVC["dvc_manager.py\nDVC + Git workflow"]
     end
 
-    subgraph arche-data ["data (sibling repo)"]
+    subgraph data ["data/ (this monorepo)"]
         direction TB
         DATA["data/\n<commessa>/<model>/dataset"]
         ART["artifacts/\n<commessa>/<model>/models\n                   /onnx_models"]
@@ -39,7 +39,7 @@ flowchart TD
 
 | Decision | Rationale |
 |---|---|
-| **Separate repos** (`engine` + `data`) | Engine code is reusable across clients; each dataset lives in its own `data` instance. DVC handles large-file versioning independently of code history. |
+| **Monorepo, two directories** (`engine/` + `data/`) | Code and data share one repo for discoverability, but stay in separate top-level directories with distinct lifecycles: git versions the engine, DVC versions the datasets in `data/`. |
 | **`config_paths.py` as single source of truth** | All filesystem paths are resolved once at import time. BAT scripts fetch paths via `python config_paths.py <key>`, eliminating hardcoded strings. |
 | **Per-task Conda environments** | TensorFlow (classification), PyTorch Lightning (segmentation/anomaly), and YOLOv5 (object detection) have incompatible dependency trees. Isolation prevents conflicts. |
 | **`ml_pipeline.yaml` + `config.yaml`** | Two-layer config: project-level registry (`ml_pipeline.yaml`) + model-level hyperparameters (`config.yaml`). The split keeps high-level orchestration separate from low-level tuning. |
@@ -66,18 +66,18 @@ flowchart TD
 - [DVC](https://dvc.org/) (installed into the `dvc` Conda env, see below)
 - Windows 10/11 (BAT scripts require `cmd.exe`)
 
-### 1 — Clone both repositories as siblings
+### 1 — Clone the monorepo
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/logos-engine.git logos/engine
-git clone https://github.com/YOUR_USERNAME/arche-data.git logos/data
-# Both must live in the same parent folder, e.g.:
-#   Develop/Mio/logos/engine/
-#   Develop/Mio/logos/data/
+git clone https://github.com/Tibe31/logos.git
+# Layout:
+#   logos/engine/   ← this directory
+#   logos/data/     ← datasets, templates, DVC pointers
 ```
 
-Alternatively, create a `.env` file in the engine root to override the data
-path (copy the provided template):
+`engine/` and `data/` are siblings inside the repo, so the data root resolves
+automatically — no configuration required. To point the engine at a different
+data location, create a `.env` file in the engine root (copy the template):
 
 ```bash
 cp .env.example .env
@@ -86,14 +86,14 @@ cp .env.example .env
 Then edit `.env`:
 
 ```dotenv
-LOGOS_DATA_ROOT=C:/path/to/logos/data
+LOGOS_DATA_ROOT=C:/path/to/another/data
 ```
 
 The data root is resolved in this order of precedence:
 
 1. `LOGOS_DATA_ROOT` system environment variable (highest priority)
 2. `.env` file in the engine root
-3. Sibling `../data` directory (default fallback)
+3. Sibling `../data` directory (default — the monorepo's `data/`)
 
 ### 2 — Create the task environments
 

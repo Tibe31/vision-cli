@@ -1,0 +1,27 @@
+# ---------------------------------------------------------------------------
+# Root-level ignores for the Logos monorepo.
+# NOTE: engine/ and data/ keep their own scoped .gitignore files; this file
+# only covers repo-wide cruft and the local DVC storage.
+# ---------------------------------------------------------------------------
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments (uv / venv)
+.venv/
+.uv/
+
+# Local DVC remote — datasets blobs live here, never commit them
+data/dvc_storage/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Environment overrides
+.env
