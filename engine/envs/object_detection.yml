@@ -1,0 +1,31 @@
+# conda env create -f object_detection.yml
+#
+# Nota per l'installazione GPU:
+# Per aggiungere PyTorch con supporto CUDA 11.8 (compatibile con CUDA 11.2)
+# Eseguire dopo 'conda env create':
+# 1. conda activate object_detection
+# 2. pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+name: object_detection
+channels:
+  - conda-forge
+  - defaults
+
+dependencies:
+  - python=3.9
+  - pip
+
+  - pip:
+    - ultralytics
+    - tqdm
+    - numpy<2
+    - pandas
+    - seaborn
+    - matplotlib
+    - opencv-python
+    - pillow
+    - PyYAML
+    - requests
+    - scipy
+    - psutil
+    - py-cpuinfo
+    - ultralytics-thops

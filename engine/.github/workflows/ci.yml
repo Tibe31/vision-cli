@@ -1,0 +1,29 @@
+name: Run Test Suite
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  build:
+    runs-on: windows-latest  # Project uses .bat scripts requiring a Windows runner.
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Conda environment
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          auto-update-conda: true
+          python-version: "3.9"
+          environment-file: envs/tests.yml
+          activate-environment: tests
+          use-mamba: true
+
+      - name: Run test suite
+        shell: cmd
+        run: |
+          call scripts\bat\run_pytest.bat

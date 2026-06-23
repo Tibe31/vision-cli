@@ -1,0 +1,14 @@
+name: preprocessing
+channels:
+  - defaults
+  - conda-forge
+dependencies:
+  - python=3.9
+  - pip
+  - numpy
+  - opencv
+  - scikit-image
+  - pillow
+  - pip:
+    # Add any specific pip dependencies for your preprocessing tool here
+    # - your-python-package

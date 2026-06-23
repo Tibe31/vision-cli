@@ -1,0 +1,15 @@
+name: openvino_quant
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.10
+  - pip
+  - openvino==2024.0.0
+  - onnx
+  - pip:
+    - --extra-index-url https://download.pytorch.org/whl/cu118
+    - torch
+    - torchvision
+    - pillow
+    - nncf==2.10.0

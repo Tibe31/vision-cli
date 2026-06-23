@@ -1,0 +1,260 @@
+import os
+import sys
+import glob
+import yaml
+import argparse
+import numpy as np
+from PIL import Image
+import torch
+from torchvision import transforms
+
+# Ensure project root is in sys.path
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+
+from config_paths import PATHS
+from segmentation.src.models.unet import SegmentationModels
+
+
+# ---------------------------------------------------------------------------
+# PyTorch inference
+# ---------------------------------------------------------------------------
+
+def run_inference_pytorch(chunks, batch_size, model, resize_size, threshold):
+    """
+    Run inference on a list of numpy images using the PyTorch model.
+    resize_size: (H, W)
+    Returns list of probability maps, each shape (H_model, W_model).
+    """
+    transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        transforms.Resize(resize_size),
+    ])
+    outputs = []
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    model = model.to(device)
+    for i in range(0, len(chunks), batch_size):
+        batch = chunks[i : i + batch_size]
+        batch_tensor = torch.stack([transform(image) for image in batch])
+        with torch.no_grad():
+            output = model(batch_tensor.to(device))
+        output_prob = output.sigmoid()
+        output_prob = output_prob[:, 0].cpu().numpy() if len(output_prob.shape) == 4 else output_prob.cpu().numpy()
+        outputs.append(output_prob)
+    return outputs
+
+
+# ---------------------------------------------------------------------------
+# ONNX inference
+# ---------------------------------------------------------------------------
+
+def get_onnx_input_size(ort_session):
+    """
+    Read (H, W) from the ONNX model's input shape.
+    Returns (H, W) as ints. Falls back to (512, 512) if dimensions are dynamic.
+    """
+    shape = ort_session.get_inputs()[0].shape  # e.g. [1, 3, H, W]
+    h, w = shape[2], shape[3]
+    if not (isinstance(h, int) and isinstance(w, int)):
+        print("[WARN] Dimensioni ONNX dinamiche, uso 512x512 come fallback.")
+        return (512, 512)
+    return (h, w)
+
+
+def run_inference_onnx(image_np, ort_session, resize_size, threshold):
+    """
+    Run ONNX inference on a single numpy image.
+    resize_size: (H, W)
+    Returns probability map array shape (H_model, W_model).
+    Sigmoid is already included in the exported model.
+    """
+    transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        transforms.Resize(resize_size),
+    ])
+    tensor = transform(image_np).unsqueeze(0).numpy()  # [1, 3, H, W]
+    ort_outputs = ort_session.run(None, {"input": tensor})
+    pred_prob = ort_outputs[0][0, 0].astype(np.float32)  # [H, W]
+    return pred_prob
+
+
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
+
+def create_debug_overlay(image_np, mask_np, alpha=0.45):
+    """Blend original image with a red overlay where mask == 1."""
+    overlay = image_np.astype(np.float32)
+    red = np.zeros_like(overlay)
+    red[..., 0] = 255
+    mask_3ch = np.stack([mask_np, mask_np, mask_np], axis=-1)
+    blended = np.where(mask_3ch > 0, overlay * (1 - alpha) + red * alpha, overlay)
+    return Image.fromarray(blended.clip(0, 255).astype(np.uint8))
+
+
+def predict_folder(images_path, output_path, resize_size, threshold,
+                   pytorch_model=None, ort_session=None, batch_size=1):
+    """
+    Run inference on all images in images_path.
+    Exactly one of pytorch_model / ort_session must be provided.
+    Saves results to:
+      output_path/images/ -- original images (unchanged)
+      output_path/mask/   -- binary masks at original dimensions
+      output_path/debug/  -- original with red mask overlay
+    resize_size: (H, W) used for model inference.
+    """
+    out_images = os.path.join(output_path, "images")
+    out_mask   = os.path.join(output_path, "mask")
+    out_debug  = os.path.join(output_path, "debug")
+    os.makedirs(out_images, exist_ok=True)
+    os.makedirs(out_mask,   exist_ok=True)
+    os.makedirs(out_debug,  exist_ok=True)
+
+    image_files = []
+    for ext in ("*.png", "*.jpg", "*.jpeg", "*.PNG", "*.JPG", "*.JPEG"):
+        image_files.extend(glob.glob(os.path.join(images_path, ext)))
+    image_files = sorted(set(image_files))
+
+    print(f"[INFO] Trovate {len(image_files)} immagini in {images_path}")
+
+    for image_path in image_files:
+        try:
+            image = Image.open(image_path).convert("RGB")
+            orig_w, orig_h = image.size
+            image_np = np.array(image)
+
+            # --- inference ---
+            if pytorch_model is not None:
+                outputs = run_inference_pytorch([image_np], batch_size, pytorch_model, resize_size, threshold)
+                prob_np = outputs[0][0]  # (H_model, W_model)
+            else:
+                prob_np = run_inference_onnx(image_np, ort_session, resize_size, threshold)
+
+            # Resize the continuous probability map, then threshold at original resolution.
+            prob_pil = Image.fromarray((prob_np * 255).astype(np.uint8))
+            prob_pil = prob_pil.resize((orig_w, orig_h), Image.BILINEAR)
+            prob_np_orig = np.array(prob_pil).astype(np.float32) / 255.0
+            mask_np_orig = (prob_np_orig > threshold).astype(np.float32)
+            mask_pil = Image.fromarray((mask_np_orig * 255).astype(np.uint8))
+
+            base_name = os.path.splitext(os.path.basename(image_path))[0] + ".png"
+
+            image.save(os.path.join(out_images, base_name))
+            mask_pil.save(os.path.join(out_mask, base_name))
+            create_debug_overlay(image_np, mask_np_orig).save(os.path.join(out_debug, base_name))
+
+            print(f"[INFO] Processata: {os.path.basename(image_path)}")
+        except Exception as e:
+            print(f"[ERRORE] Impossibile processare {image_path}: {e}")
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Segmentation prediction script.")
+    parser.add_argument('commessa',     type=str, help='Commessa ID')
+    parser.add_argument('modello',      type=str, help='Modello name')
+    parser.add_argument('images_path',  type=str, help='Path to the directory of test images.')
+    parser.add_argument('outputs_path', type=str, help='Path to the directory for output.')
+    parser.add_argument('model_dir',    type=str, help='Path to the directory containing model checkpoints.')
+    parser.add_argument('--threshold',  type=float, default=0.5, help='Mask threshold (0-1).')
+    parser.add_argument(
+        '--input-size',
+        type=int,
+        nargs=2,
+        metavar=('HEIGHT', 'WIDTH'),
+        help='Override inference input size, e.g. --input-size 1024 1024. Only used for PyTorch inference.',
+    )
+    args = parser.parse_args()
+
+    # --- Load Config ---
+    config_path = os.path.join(PATHS["data"], args.commessa, args.modello, 'config.yaml')
+    try:
+        with open(config_path, 'r') as f:
+            config = yaml.safe_load(f)
+    except FileNotFoundError:
+        print(f"[ERRORE] File di configurazione non trovato: {config_path}")
+        sys.exit(1)
+
+    model_cfg   = config.get("model", {})
+    resize_size = tuple(model_cfg.get('input_size', (512, 512)))  # default da config
+    resize_source = "config"
+    if args.input_size is not None:
+        resize_size = tuple(args.input_size)
+        resize_source = "CLI override"
+
+    # --- Scelta modalità di inferenza ---
+    print("=" * 47)
+    print("Scegli la modalità di inferenza:")
+    print("  [1] PyTorch (.ckpt)")
+    print("  [2] ONNX    (.onnx)")
+    print("=" * 47)
+    while True:
+        mode_str = input("Inserisci il numero (1-2): ").strip()
+        if mode_str in ("1", "2"):
+            break
+        print("Scelta non valida.")
+    use_onnx = (mode_str == "2")
+
+    from shared_utils import select_model_interactively
+
+    pytorch_model = None
+    ort_session   = None
+
+    if use_onnx:
+        onnx_dir = os.path.join(os.path.dirname(args.model_dir), "onnx_models")
+        print("-" * 60)
+        print(f"[INFO] Modelli ONNX disponibili in: {onnx_dir}")
+        print("-" * 60)
+        try:
+            onnx_path = select_model_interactively(onnx_dir, '.onnx')
+            if not onnx_path:
+                sys.exit(0)
+            import onnxruntime
+            ort_session = onnxruntime.InferenceSession(onnx_path, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+            resize_size = get_onnx_input_size(ort_session)
+            print(f"[INFO] Dimensione inferenza letta dal modello ONNX: {resize_size[1]}x{resize_size[0]} (WxH)")
+        except Exception as e:
+            print(f"[ERRORE] Impossibile caricare il modello ONNX: {e}")
+            sys.exit(1)
+    else:
+        print("-" * 60)
+        print(f"[INFO] Checkpoint disponibili in: {args.model_dir}")
+        print("-" * 60)
+        try:
+            ckpt_path = select_model_interactively(args.model_dir, '.ckpt')
+            if not ckpt_path:
+                sys.exit(0)
+            pytorch_model = SegmentationModels.load_from_checkpoint(
+                ckpt_path,
+                arch=model_cfg.get("architecture", "fpn"),
+                encoder_name=model_cfg.get("backbone", "resnet34"),
+                in_channels=model_cfg.get("in_channels", 3),
+                out_classes=model_cfg.get("out_classes", 1),
+            )
+            pytorch_model.eval()
+            print(f"[INFO] Dimensione inferenza da {resize_source}: {resize_size[1]}x{resize_size[0]} (WxH)")
+        except Exception as e:
+            print(f"[ERRORE] Impossibile caricare il modello: {e}")
+            sys.exit(1)
+
+    # --- Run Prediction ---
+    print(f"[INFO] Esecuzione predizione su: {args.images_path}")
+    predict_folder(
+        images_path=args.images_path,
+        output_path=args.outputs_path,
+        resize_size=resize_size,
+        threshold=args.threshold,
+        pytorch_model=pytorch_model,
+        ort_session=ort_session,
+    )
+    print("[INFO] Predizione completata.")
+    print(f"[INFO] Output salvato in:")
+    print(f"       images/ -> {os.path.join(args.outputs_path, 'images')}")
+    print(f"       mask/   -> {os.path.join(args.outputs_path, 'mask')}")
+    print(f"       debug/  -> {os.path.join(args.outputs_path, 'debug')}")
