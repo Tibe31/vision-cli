@@ -15,7 +15,7 @@ but now in **one place**, with one clone and one history.
 vision-cli/
 ├── engine/          ← the ML platform (code, scripts, per-task environments)
 │   ├── scripts/         orchestration + task pipelines (classification, …)
-│   ├── envs/            per-task Conda environment files
+│   ├── envs/            per-task uv environments (one project each)
 │   ├── tests/
 │   ├── pyproject.toml
 │   └── README.md        ← deep engine documentation
@@ -43,14 +43,17 @@ vision-cli/
 git clone https://github.com/Tibe31/vision-cli.git
 cd vision-cli
 
-# 2 — Create the per-task Conda environments (see engine/README.md for the list)
-conda env create -f engine/envs/classification.yml
-conda env create -f engine/envs/segmentation.yml
-conda env create -f engine/envs/anomaly_detection.yml
-conda env create -f engine/envs/object_detection.yml
-# … plus dvc, tests, labelimg, mask_painter, openvino_env, openvino_quant, preprocessing
+# 2 — Install uv (https://docs.astral.sh/uv/) — it manages Python + deps.
+#     Environments are created on demand the first time you launch a task,
+#     but you can pre-provision any of them with `uv sync`:
+uv sync --project engine/envs/classification
+uv sync --project engine/envs/segmentation
+uv sync --project engine/envs/anomaly_detection
+uv sync --project engine/envs/object_detection
+# … plus tests, labelimg, mask_painter, openvino_env, openvino_quant,
+#     preprocessing, onnx_converter — and the orchestration env: engine/
 
-# 3 — Launch the platform
+# 3 — Launch the platform (auto-syncs any missing environment via uv)
 vision.bat
 ```
 

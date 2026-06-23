@@ -4,6 +4,15 @@ setlocal enabledelayedexpansion
 REM --- Definizione dello script di configurazione centrale ---
 set "config_script=%~dp0..\config_paths.py"
 
+REM --- Ambiente uv di orchestrazione ---
+call "%~dp0_resolve_py.bat" engine
+if not defined RESOLVED_PY (
+    echo ERRORE: impossibile preparare l'ambiente uv 'engine'.
+    pause
+    exit /b 1
+)
+set "ORCH_PY=%RESOLVED_PY%"
+
 REM --- Richiesta Input Utente ---
 echo Inserisci il nome della commessa (es. 1230):
 set /p commessa=
@@ -14,7 +23,7 @@ if not defined commessa (
 )
 
 REM --- Chiamata allo script Python per la selezione interattiva del modello ---
-for /f "delims=" %%i in ('python "!config_script!" parse_yaml') do set "parser_script=%%i"
+for /f "delims=" %%i in ('"%ORCH_PY%" "!config_script!" parse_yaml') do set "parser_script=%%i"
 set "modello="
 set "model_type="
 
@@ -27,7 +36,7 @@ if not exist "!parser_script!" (
 echo.
 REM Cattura in modo sicuro le variabili (solo righe che iniziano con 'set ')
 set "temp_vars_file=%TEMP%\artifact_test_vars.bat"
-python "!parser_script!" %commessa% | findstr /B /I "set " > "!temp_vars_file!"
+"%ORCH_PY%" "!parser_script!" %commessa% | findstr /B /I "set " > "!temp_vars_file!"
 call "!temp_vars_file!"
 del "!temp_vars_file!"
 
@@ -41,10 +50,10 @@ if not defined model_type (
 )
 
 REM --- Definizione dei percorsi dinamicamente ---
-for /f "delims=" %%a in ('python "!config_script!" artifacts') do set "artifacts_root=%%a"
+for /f "delims=" %%a in ('"%ORCH_PY%" "!config_script!" artifacts') do set "artifacts_root=%%a"
 
 REM --- Gestione della cartella di test ---
-for /f "delims=" %%d in ('python "!config_script!" data') do set "data_root=%%d"
+for /f "delims=" %%d in ('"%ORCH_PY%" "!config_script!" data') do set "data_root=%%d"
 set "test_folder_path=!artifacts_root!/%commessa%/%modello%/test_folder"
 set "tmp_split_val_path=!data_root!/%commessa%/%modello%/tmp_split/val"
 
@@ -77,7 +86,7 @@ if /I "!model_type!"=="anomaly_detection" (
 )
 echo.
 set "test_script_key=%model_type%_test"
-for /f "delims=" %%i in ('python "!config_script!" !test_script_key!') do set "test_script_path=%%i"
+for /f "delims=" %%i in ('"%ORCH_PY%" "!config_script!" !test_script_key!') do set "test_script_path=%%i"
 set "test_script_path_win=!test_script_path:/=\!"
 
 set "test_images_path=!artifacts_root!/%commessa%/%modello%/test_folder"
@@ -131,26 +140,15 @@ set "env_to_activate=%model_type%"
 if defined model_env set "env_to_activate=%model_env%"
 if "%env_to_activate%"=="yolov5_segmentation" set "env_to_activate=object_detection"
 
-echo Attivazione dell'ambiente Conda: '%env_to_activate%'
-
-REM Tentativo robusto di attivazione conda: usa CONDA_EXE se disponibile
-set "__conda_activated__=0"
-if defined CONDA_EXE (
-    for %%A in ("%CONDA_EXE%") do set "__conda_bat__=%%~dpAconda.bat"
-    if exist "%__conda_bat__%" (
-        call "%__conda_bat__%" activate %env_to_activate%
-        if not errorlevel 1 set "__conda_activated__=1"
-    )
-)
-if "%__conda_activated__%"=="0" (
-    call conda activate %env_to_activate%
-)
-if errorlevel 1 (
-    echo ERRORE: Impossibile attivare l'ambiente Conda '%env_to_activate%'.
+echo Preparazione ambiente uv: '!env_to_activate!'
+call "%~dp0_resolve_py.bat" "!env_to_activate!"
+if not defined RESOLVED_PY (
+    echo ERRORE: impossibile preparare l'ambiente uv '!env_to_activate!'.
     pause
-    exit /b
+    exit /b 1
 )
-echo Ambiente Conda attivato.
+set "TASK_PY=%RESOLVED_PY%"
+echo Ambiente pronto.
 pause
 echo.
 echo Esecuzione dello script di testing...
@@ -161,9 +159,9 @@ for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
 
 if defined conf_arg (
-    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !conf_arg! !input_size_arg!
+    "%TASK_PY%" "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !conf_arg! !input_size_arg!
 ) else (
-    python "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !input_size_arg!
+    "%TASK_PY%" "!test_script_path_win!" %commessa% %modello% "!test_images_path!" "!output_path!" "!model_path!" !input_size_arg!
 )
 
 echo.

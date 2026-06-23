@@ -6,8 +6,7 @@ project's ``config.yaml`` file.  All paths are resolved through the central
 
 Usage::
 
-    conda activate classification
-    python train.py <project_number> <station_number> [--config config.yaml]
+    uv run --project ../../envs/classification python train.py <project_number> <station_number> [--config config.yaml]
 """
 
 import argparse
@@ -301,27 +300,18 @@ def main(args: Namespace) -> None:
         output_onnx_path = os.path.join(onnx_dir, f"{saved_model_name}.onnx")
 
         try:
-            conda_prefix = os.environ.get("CONDA_PREFIX")
-            if not conda_prefix:
-                raise FileNotFoundError(
-                    "CONDA_PREFIX not set. Run this script from a Conda environment."
-                )
-
+            # tf2onnx runs in the dedicated "onnx_converter" uv environment,
+            # provisioned with: uv sync --project engine/envs/onnx_converter
             target_python_exe = os.path.join(
-                os.path.dirname(conda_prefix), "onnx_converter", "python.exe"
+                PATHS["ai_engine_root"],
+                "envs", "onnx_converter", ".venv", "Scripts", "python.exe",
             )
             if not os.path.exists(target_python_exe):
-                conda_base_prefix = os.path.join(
-                    os.path.dirname(os.path.dirname(conda_prefix))
+                raise FileNotFoundError(
+                    f"Interpreter for the 'onnx_converter' uv environment not found at "
+                    f"{target_python_exe}. Create it with "
+                    f"'uv sync --project engine/envs/onnx_converter'."
                 )
-                target_python_exe = os.path.join(
-                    conda_base_prefix, "envs", "onnx_converter", "python.exe"
-                )
-                if not os.path.exists(target_python_exe):
-                    raise FileNotFoundError(
-                        f"python.exe for 'onnx_converter' env not found. "
-                        f"Last search path: {target_python_exe}"
-                    )
 
             command = [
                 target_python_exe, "-m", "tf2onnx.convert",

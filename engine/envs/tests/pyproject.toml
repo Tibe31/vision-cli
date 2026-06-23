@@ -1,0 +1,19 @@
+# uv project — "tests" environment (pytest + runtime deps for the suite).
+# Converted from the former Conda env envs/tests.yml.
+# Provision with:  uv sync --project engine/envs/tests
+[project]
+name = "vision-cli-tests"
+version = "0"
+requires-python = "==3.9.*"
+dependencies = [
+    "pytest",
+    "dvc",
+    "pyyaml",
+    "nncf",
+    "openvino-dev",
+    "torch",
+    "torchvision",
+]
+
+[tool.uv]
+package = false

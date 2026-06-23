@@ -4,9 +4,18 @@ setlocal enabledelayedexpansion
 REM --- Definizione dello script di configurazione centrale ---
 set "config_script=%~dp0..\config_paths.py"
 
+REM --- Ambiente uv di orchestrazione (path resolving + parsing YAML) ---
+call "%~dp0_resolve_py.bat" engine
+if not defined RESOLVED_PY (
+    echo ERRORE: impossibile preparare l'ambiente uv 'engine'.
+    pause
+    exit /b 1
+)
+set "ORCH_PY=%RESOLVED_PY%"
+
 REM --- Richiesta Input Utente ---
 REM --- Mostra commesse disponibili in data/data ---
-for /f "delims=" %%i in ('python "%config_script%" data') do set "data_root=%%i"
+for /f "delims=" %%i in ('"%ORCH_PY%" "%config_script%" data') do set "data_root=%%i"
 echo.
 echo ===============================================
 echo  Commesse disponibili. Scegli quale usare:
@@ -53,7 +62,7 @@ if not defined commessa (
 echo.
 
 REM --- Chiamata allo script Python per la selezione interattiva del modello ---
-for /f "delims=" %%i in ('python "!config_script!" parse_yaml') do set "parser_script=%%i"
+for /f "delims=" %%i in ('"%ORCH_PY%" "!config_script!" parse_yaml') do set "parser_script=%%i"
 if not exist "!parser_script!" (
     echo ERRORE: Script parser non trovato: !parser_script!
     pause
@@ -62,7 +71,7 @@ if not exist "!parser_script!" (
 
 REM --- Esecuzione dello script Python per impostare le variabili d'ambiente ---
 set "temp_vars_file=%TEMP%\artifact_run_vars.bat"
-python "!parser_script!" %commessa% | findstr /B /I "set " > "!temp_vars_file!"
+"%ORCH_PY%" "!parser_script!" %commessa% | findstr /B /I "set " > "!temp_vars_file!"
 call "!temp_vars_file!"
 del "!temp_vars_file!"
 
@@ -77,7 +86,7 @@ if not defined modello (
 
 REM --- Esecuzione del Training ---
 set "train_script_key=%model_type%_train"
-for /f "delims=" %%i in ('python "!config_script!" !train_script_key!') do set "train_script_path=%%i"
+for /f "delims=" %%i in ('"%ORCH_PY%" "!config_script!" !train_script_key!') do set "train_script_path=%%i"
 
 REM Normalizza il percorso agli slash di Windows per i controlli di esistenza
 set "train_script_path_win=!train_script_path:/=\!"
@@ -102,28 +111,15 @@ set "env_to_activate=%model_type%"
 if defined model_env set "env_to_activate=%model_env%"
 if "%env_to_activate%"=="yolov5_segmentation" set "env_to_activate=object_detection"
 
-echo Attivazione dell'ambiente Conda: '%env_to_activate%'
-
-REM Tentativo robusto di attivazione conda: usa CONDA_EXE se disponibile
-set "__conda_activated__=0"
-if defined CONDA_EXE (
-    for %%A in ("%CONDA_EXE%") do set "__conda_bat__=%%~dpAconda.bat"
-    if exist "%__conda_bat__%" (
-        call "%__conda_bat__%" activate %env_to_activate%
-        if not errorlevel 1 set "__conda_activated__=1"
-    )
-)
-if "%__conda_activated__%"=="0" (
-    call conda activate %env_to_activate%
-)
-
-if errorlevel 1 (
-    echo ERRORE: Impossibile attivare l'ambiente Conda '%env_to_activate%'.
+echo Preparazione ambiente uv: '!env_to_activate!'
+call "%~dp0_resolve_py.bat" "!env_to_activate!"
+if not defined RESOLVED_PY (
+    echo ERRORE: impossibile preparare l'ambiente uv '!env_to_activate!'.
     pause
-    exit /b
+    exit /b 1
 )
-
-echo Ambiente Conda attivato.
+set "TASK_PY=%RESOLVED_PY%"
+echo Ambiente pronto.
 pause
 echo.
 
@@ -135,7 +131,7 @@ REM Assicura che Python possa importare i moduli in scripts/ (es. config_paths.p
 for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=%SCRIPTS_DIR%;%PYTHONPATH%"
 
-python "!train_script_path_win!" %commessa% !modello!
+"%TASK_PY%" "!train_script_path_win!" %commessa% !modello!
 
 if errorlevel 1 (
     echo.

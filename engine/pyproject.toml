@@ -1,30 +1,40 @@
-[build-system]
-requires = ["setuptools>=70", "wheel"]
-build-backend = "setuptools.backends.legacy:build"
-
+# Orchestration uv project for the Vision CLI engine.
+#
+# This is the lightweight layer that the launcher uses to resolve paths and
+# parse YAML (config_paths.py, model_selector.py, create_project.py,
+# dvc_manager.py). The heavy per-task environments live under envs/<task>/,
+# each as its own uv project (incompatible Python versions / dependency trees).
+#
+# Provision with:  uv sync --project engine
 [project]
 name = "vision-cli-engine"
 version = "0.1.0"
 description = "Modular ML platform for Computer Vision: classification, object detection, segmentation, anomaly detection."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = "==3.9.*"
 license = { text = "Proprietary" }
 
-# Core runtime dependencies are managed via per-task Conda environments in envs/.
-# The packages listed here are the shared orchestration layer only.
 dependencies = [
     "pyyaml>=6.0",
     "dvc>=3.0",
     "python-dotenv>=1.0",
+    "pyfiglet>=1.0",
 ]
 
-[project.scripts]
-# Resolve any path key from config_paths.py on the command line.
-# Example: vision-paths data
-vision-paths = "config_paths:__main__"
+[tool.uv]
+# Environment-only project: install the dependencies, do not build this tree
+# as a package (the launcher invokes scripts/*.py directly).
+package = false
 
-[tool.setuptools.packages.find]
-where = ["scripts"]
+[dependency-groups]
+# Developer tooling — install with:  uv sync --project engine --group dev
+dev = [
+    "ruff>=0.4",
+    "mypy>=1.10",
+    "pre-commit>=3.5",
+    "types-PyYAML",
+    "types-requests",
+]
 
 # ---------------------------------------------------------------------------
 # Ruff — fast Python linter & formatter

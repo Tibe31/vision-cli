@@ -1,0 +1,30 @@
+# uv project — "object_detection" task environment (YOLOv5 / Ultralytics).
+# Converted from the former Conda env envs/object_detection.yml.
+# Provision with:  uv sync --project engine/envs/object_detection
+#
+# GPU note: torch is pulled transitively from PyPI (CPU build by default).
+# For CUDA 11.8 support, add the pytorch-cu118 index like the segmentation env
+# and pin torch/torchvision to a cu118 build, then re-sync.
+[project]
+name = "vision-cli-object-detection"
+version = "0"
+requires-python = "==3.9.*"
+dependencies = [
+    "ultralytics",
+    "ultralytics-thops",
+    "tqdm",
+    "numpy<2",
+    "pandas",
+    "seaborn",
+    "matplotlib",
+    "opencv-python",
+    "pillow",
+    "pyyaml",
+    "requests",
+    "scipy",
+    "psutil",
+    "py-cpuinfo",
+]
+
+[tool.uv]
+package = false

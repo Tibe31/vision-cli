@@ -1,0 +1,22 @@
+# uv project — "classification" task environment (TensorFlow / Keras).
+# Converted from the former Conda env envs/classification.yml.
+# Provision with:  uv sync --project engine/envs/classification
+[project]
+name = "vision-cli-classification"
+version = "0"
+requires-python = "==3.9.*"
+dependencies = [
+    "pyyaml",
+    "tensorflow==2.10.1",
+    "matplotlib",
+    "scipy",
+    "numpy==1.26.4",
+    "scikit-learn",
+    "opencv-python",
+    "protobuf==3.19.0",
+]
+
+[tool.uv]
+# Environment-only project: uv installs the dependencies but does not try to
+# build/install this directory as a package.
+package = false

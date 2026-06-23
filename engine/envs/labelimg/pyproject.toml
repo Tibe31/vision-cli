@@ -1,0 +1,14 @@
+# uv project — "labelimg" labeling tool environment.
+# Converted from the former Conda env envs/labelimg.yml.
+# Provision with:  uv sync --project engine/envs/labelimg
+[project]
+name = "vision-cli-labelimg"
+version = "0"
+requires-python = "==3.9.*"
+dependencies = [
+    "numpy==1.26.4",
+    "labelImg",
+]
+
+[tool.uv]
+package = false

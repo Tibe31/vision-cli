@@ -10,6 +10,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Changed
+- **Package manager**: migrated from Conda + pip to [uv](https://docs.astral.sh/uv/).
+  Each task is now an independent uv project under `envs/<task>/`
+  (`pyproject.toml` + pinned `.python-version`); the `envs/*.yml` Conda files
+  were removed. A new `_resolve_py.bat` helper provisions environments on
+  demand (`uv sync`) and the BAT launchers run the per-task `.venv` interpreters
+  instead of `conda activate`. CI now uses `astral-sh/setup-uv`. Added an
+  `onnx_converter` env (for `tf2onnx`); `classification/train.py` resolves it
+  via its uv `.venv` instead of `CONDA_PREFIX`.
 - **Monorepo**: the former `logos-engine` and `arche-data` repositories were
   unified into a single repo (`vision-cli`) with `engine/` and `data/` as
   top-level directories. Full git history of both was preserved.
@@ -21,7 +29,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   updated accordingly.
 
 ### Added
-- `pyproject.toml` — project is now installable with `pip install -e .`; includes `ruff` and `mypy` configuration.
+- `pyproject.toml` — engine orchestration project (managed by uv); includes `ruff` and `mypy` configuration.
 - `model_selector.py` — canonical file replacing the misnamed `parse_yaml.py`; `parse_yaml.py` kept as a backward-compatible shim.
 - `CONFIG_KEYS` dict in `config_paths.py` separating semantic YAML key constants from filesystem paths.
 - `CONTRIBUTING.md` and `CHANGELOG.md`.

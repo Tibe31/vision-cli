@@ -1,0 +1,16 @@
+# uv project — "preprocessing" tool environment.
+# Converted from the former Conda env envs/preprocessing.yml.
+# Provision with:  uv sync --project engine/envs/preprocessing
+[project]
+name = "vision-cli-preprocessing"
+version = "0"
+requires-python = "==3.9.*"
+dependencies = [
+    "numpy",
+    "opencv-python",
+    "scikit-image",
+    "pillow",
+]
+
+[tool.uv]
+package = false

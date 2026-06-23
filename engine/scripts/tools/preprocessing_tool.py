@@ -2,7 +2,7 @@
 # Add your preprocessing logic here.
 
 import sys
-print("Running preprocessing_tool.py from Conda environment.")
+print("Running preprocessing_tool.py from the uv 'preprocessing' environment.")
 print(f"Python executable: {sys.executable}")
 print(f"sys.path: {sys.path}")
 

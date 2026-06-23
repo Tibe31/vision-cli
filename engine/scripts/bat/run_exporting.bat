@@ -1,6 +1,15 @@
 @echo off
 setlocal enabledelayedexpansion
 
+REM --- Ambiente uv di orchestrazione ---
+call "%~dp0_resolve_py.bat" engine
+if not defined RESOLVED_PY (
+    echo ERRORE: impossibile preparare l'ambiente uv 'engine'.
+    pause
+    exit /b 1
+)
+set "ORCH_PY=%RESOLVED_PY%"
+
 REM --- Script per l'esportazione di modelli in ONNX ---
 REM --- Richiesta Input Utente ---
 echo Inserisci il nome della commessa (es. 1230):
@@ -14,11 +23,8 @@ if not defined commessa (
 REM --- Percorso allo script Python ---
 set "export_script_path_py=%~dp0..\onnx\export_onnx_model.py"
 
-REM --- Fase 1: Selezione del modello e determinazione del tipo ---
-REM Eseguiamo lo script Python in una modalità speciale per ottenere l'input dall'utente
-REM e per determinare il tipo di modello. Lo script stamperà "modello model_type".
-
-for /f "tokens=1,2" %%a in ('python "!export_script_path_py!" !commessa! --stage select_modello') do (
+REM --- Fase 1: Selezione del modello (env di orchestrazione, import leggeri) ---
+for /f "tokens=1,2" %%a in ('"%ORCH_PY%" "!export_script_path_py!" !commessa! --stage select_modello') do (
     set "modello=%%a"
     set "model_type=%%b"
 )
@@ -39,7 +45,6 @@ if not defined model_type (
 )
 
 echo.
-REM --- Attivazione Ambiente Conda ---
 echo --- Riepilogo ---
 echo.
 echo  Commessa:     %commessa%
@@ -51,28 +56,16 @@ echo.
 
 set "env_to_activate=!model_type!"
 if "!env_to_activate!"=="yolov5_segmentation" set "env_to_activate=object_detection"
-echo Attivazione dell'ambiente Conda: '!env_to_activate!'...
 
-REM Tentativo robusto di attivazione conda
-set "__conda_activated__=0"
-if defined CONDA_EXE (
-    for %%A in ("%CONDA_EXE%") do set "__conda_bat__=%%~dpAconda.bat"
-    if exist "!__conda_bat__!" (
-        call "!__conda_bat__!" activate !env_to_activate!
-        if not errorlevel 1 set "__conda_activated__=1"
-    )
-)
-if "%__conda_activated__%"=="0" (
-    call conda activate !env_to_activate!
-)
-
-if errorlevel 1 (
-    echo ERRORE: Impossibile attivare l'ambiente Conda '!env_to_activate!'.
+echo Preparazione ambiente uv: '!env_to_activate!'
+call "%~dp0_resolve_py.bat" "!env_to_activate!"
+if not defined RESOLVED_PY (
+    echo ERRORE: impossibile preparare l'ambiente uv '!env_to_activate!'.
     pause
-    exit /b
+    exit /b 1
 )
-
-echo Ambiente Conda attivato.
+set "TASK_PY=%RESOLVED_PY%"
+echo Ambiente pronto.
 pause
 
 
@@ -84,7 +77,7 @@ REM Assicura che Python possa importare i moduli in scripts/
 for %%p in ("%~dp0..") do set "SCRIPTS_DIR=%%~fp"
 set "PYTHONPATH=!SCRIPTS_DIR!;%PYTHONPATH%"
 
-python "!export_script_path_py!" %commessa% !modello! --stage select_and_export
+"%TASK_PY%" "!export_script_path_py!" %commessa% !modello! --stage select_and_export
 
 if errorlevel 1 (
     echo.

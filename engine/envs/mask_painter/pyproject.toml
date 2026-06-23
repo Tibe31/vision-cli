@@ -1,0 +1,14 @@
+# uv project — "mask_painter" segmentation labeling tool environment.
+# Converted from the former Conda env envs/mask_painter.yml.
+# Provision with:  uv sync --project engine/envs/mask_painter
+[project]
+name = "vision-cli-mask-painter"
+version = "0"
+requires-python = "==3.9.*"
+dependencies = [
+    "opencv-python",
+    "numpy==1.26.4",
+]
+
+[tool.uv]
+package = false

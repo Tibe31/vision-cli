@@ -6,8 +6,7 @@ so the script works independently of what is written in ``config.yaml``.
 
 Usage::
 
-    conda activate anomaly_detection
-    python test.py <commessa> <modello> <images_path> <outputs_path> <model_dir> [--threshold 0.5]
+    uv run --project ../../envs/anomaly_detection python test.py <commessa> <modello> <images_path> <outputs_path> <model_dir> [--threshold 0.5]
 """
 
 # Copyright (C) 2022 Intel Corporation

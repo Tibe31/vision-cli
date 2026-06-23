@@ -6,8 +6,7 @@ with DVC and committing the resulting pointer files to Git.
 Must be executed from the ``engine`` root directory::
 
     cd path/to/vision-cli/engine
-    conda activate dvc
-    python scripts/dvc_manager.py
+    uv run --project . python scripts/dvc_manager.py
 """
 
 import logging

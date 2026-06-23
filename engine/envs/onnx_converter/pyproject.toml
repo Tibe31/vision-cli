@@ -1,0 +1,19 @@
+# uv project — "onnx_converter" environment (TensorFlow SavedModel -> ONNX).
+# Used by classification/train.py to run `python -m tf2onnx.convert` in an
+# isolated interpreter. Kept separate so tf2onnx's protobuf/tf pins do not
+# clash with the training environment.
+# Provision with:  uv sync --project engine/envs/onnx_converter
+[project]
+name = "vision-cli-onnx-converter"
+version = "0"
+requires-python = "==3.9.*"
+dependencies = [
+    "tensorflow==2.10.1",
+    "tf2onnx",
+    "onnx",
+    "protobuf==3.19.0",
+    "numpy==1.26.4",
+]
+
+[tool.uv]
+package = false

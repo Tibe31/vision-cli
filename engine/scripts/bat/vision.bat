@@ -1,128 +1,38 @@
 @echo off
 setlocal enabledelayedexpansion
-
-@echo off
 color 07
 
-REM --- Sezione di controllo e installazione degli ambienti ---
-:check_envs
-cls
-echo ==========================================================
+REM ============================================================================
+REM  Vision CLI — main launcher (uv-based).
+REM  Environments are provisioned on demand by uv (see _resolve_py.bat); there
+REM  is no Conda dependency. The first run of each task triggers `uv sync`.
+REM ============================================================================
 
-
-echo  Verifica preliminare degli ambienti virtuali Anaconda richiesti...
-echo ==========================================================
-echo.
-
-set "envs_to_check=classification object_detection segmentation anomaly_detection mask_painter labelimg tests openvino_env openvino_quant preprocessing"
-set "missing_envs="
-
-for %%e in (%envs_to_check%) do (
-    echo Verifico l'ambiente: %%e
-    conda env list | findstr /B /C:"%%e " >nul
-    if errorlevel 1 (
-        set "missing_envs=!missing_envs! %%e"
-    )
-)
-
-if defined missing_envs (
-    echo.
-    echo.
+:check_uv
+where uv >nul 2>&1
+if errorlevel 1 (
     echo =====================================================================
-    echo  ATTENZIONE: Alcuni ambienti Conda necessari non sono installati.
-    echo  Ambienti mancanti:!missing_envs!
+    echo  ERRORE: 'uv' non e' installato o non e' nel PATH.
+    echo  Installa uv da https://docs.astral.sh/uv/ e riavvia questo script.
     echo =====================================================================
-    echo.
-    echo Si procedera' ora con l'installazione guidata.
-    echo L'operazione potrebbe richiedere diversi minuti.
-    echo.
     pause
-    goto install_missing_envs
-) else (
-    echo.
-    echo Tutti gli ambienti necessari sono presenti.
-    echo Avvio dell'applicazione...
-    timeout /t 2 /nobreak >nul
-    goto menu
+    exit /b 1
 )
 
-
-:install_missing_envs
-cls
-echo ==========================================================
-
-
-echo  Installazione Ambienti Conda Mancanti
-echo ==========================================================
-echo.
-
-for %%e in (!missing_envs!) do (
-    if "%%e"=="classification" (
-        echo.
-        echo --- Installazione dell'ambiente 'classification' ---
-        call conda env create -f "%~dp0..\..\envs\classification.yml"
-    )
-    if "%%e"=="object_detection" (
-        echo.
-        echo --- Installazione dell'ambiente 'object_detection' ---
-        call conda env create -f "%~dp0..\..\envs\object_detection.yml"
-    )
-    if "%%e"=="segmentation" (
-        echo.
-        echo --- Installazione dell'ambiente 'segmentation' ---
-        call conda env create -f "%~dp0..\..\envs\segmentation.yml"
-    )
-    if "%%e"=="anomaly_detection" (
-        echo.
-        echo --- Installazione dell'ambiente 'anomaly_detection' ---
-        call conda env create -f "%~dp0..\..\envs\anomaly_detection.yml"
-    )
-    if "%%e"=="mask_painter" (
-        echo.
-        echo --- Installazione dell'ambiente 'mask_painter' ---
-        call conda env create -f "%~dp0..\..\envs\mask_painter.yml"
-    )
-    if "%%e"=="labelimg" (
-        echo.
-        echo --- Installazione dell'ambiente 'labelimg' ---
-        call conda env create -f "%~dp0..\..\envs\labelimg.yml"
-    )
-    if "%%e"=="tests" (
-        echo.
-        echo --- Installazione dell'ambiente 'tests' ---
-        call conda env create -f "%~dp0..\..\envs\tests.yml"
-    )
-    if "%%e"=="openvino_env" (
-        echo.
-        echo --- Installazione dell'ambiente 'openvino_env' ---
-        call conda env create -f "%~dp0..\..\envs\openvino_env.yml"
-    )
-    if "%%e"=="openvino_quant" (
-        echo.
-        echo --- Installazione dell'ambiente 'openvino_quant' ---
-        call conda env create -f "%~dp0..\..\envs\openvino_quant.yml"
-    )
-    if "%%e"=="preprocessing" (
-        echo.
-        echo --- Installazione dell'ambiente 'preprocessing' ---
-        call conda env create -f "%~dp0..\..\envs\preprocessing.yml"
-    )
+REM --- Ambiente uv di orchestrazione (path resolving, parsing YAML, DVC) ---
+call "%~dp0_resolve_py.bat" engine
+if not defined RESOLVED_PY (
+    echo ERRORE: impossibile preparare l'ambiente uv 'engine'.
+    pause
+    exit /b 1
 )
+set "ORCH_PY=%RESOLVED_PY%"
 
-echo.
+REM Espone gli eseguibili dell'ambiente engine (es. dvc) sul PATH della sessione.
+for %%d in ("%ORCH_PY%") do set "ORCH_SCRIPTS=%%~dpd"
+set "PATH=%ORCH_SCRIPTS%;%PATH%"
 
-echo ==========================================================
-
-
-echo  Installazione completata.
-echo ==========================================================
-echo.
-
-echo Premi un tasto per continuare e avviare il menu principale...
-pause >nul
 goto menu
-
-REM --- Fine sezione di controllo ---
 
 @echo off
 :menu
@@ -132,10 +42,10 @@ REM --- Abilita sequenze ANSI (Windows 10/11) ---
 for /F %%A in ('echo prompt $E ^| cmd') do set "ESC=%%A"
 
 REM --- Stampa "VISION" in blu ---
-python -c "import pyfiglet; print('\033[94m' + pyfiglet.figlet_format('VISION').rstrip())"
+"%ORCH_PY%" -c "import pyfiglet; print('\033[94m' + pyfiglet.figlet_format('VISION').rstrip())"
 
 REM --- Stampa "Vision CLI - Computer Vision Platform" in rosso ---
-python -c "print('\033[91m        Vision CLI - Computer Vision Platform\033[0m')"
+"%ORCH_PY%" -c "print('\033[91m        Vision CLI - Computer Vision Platform\033[0m')"
 
 REM --- Reset colore (torna a bianco) ---
 echo %ESC%[0m
@@ -144,14 +54,14 @@ echo.
 echo ===============================================
 echo  Scegli un task da eseguire:
 echo ===============================================
-echo  [93m1. Crea Nuovo Progetto[0m
-echo  [93m2. Preprocessing immagini[0m
-echo  [93m3. Train[0m
-echo  [93m4. Test[0m
-echo  [93m5. Labeling dei dati[0m
-echo  [93m6. Esporta Modello in ONNX[0m
-echo  [93m7. Esporta Modello in Formato Openvino[0m
-echo  [93m8. Salva Modifiche Dati (DVC)[0m
+echo  [93m1. Crea Nuovo Progetto[0m
+echo  [93m2. Preprocessing immagini[0m
+echo  [93m3. Train[0m
+echo  [93m4. Test[0m
+echo  [93m5. Labeling dei dati[0m
+echo  [93m6. Esporta Modello in ONNX[0m
+echo  [93m7. Esporta Modello in Formato Openvino[0m
+echo  [93m8. Salva Modifiche Dati (DVC)[0m
 echo ===============================================
 
 set /p choice="Digita il numero dell'opzione (1-8): "
@@ -229,18 +139,13 @@ goto choice_invalid
 
     echo.
     echo Creazione della struttura del progetto...
-    python %~dp0..\create_project.py !commessa! !modello! !model_type!
+    "%ORCH_PY%" %~dp0..\create_project.py !commessa! !modello! !model_type!
     echo.
 
     echo Aggiunta della nuova commessa a DVC...
-    call conda activate dvc
-    if errorlevel 1 (
-        echo ERRORE: Impossibile attivare l'ambiente Conda 'dvc'.
-        goto end
-    )
-    for /f "delims=" %%r in ('python "%~dp0..\config_paths.py" ai_data_root') do set "dvc_data_root=%%r"
+    for /f "delims=" %%r in ('"%ORCH_PY%" "%~dp0..\config_paths.py" ai_data_root') do set "dvc_data_root=%%r"
     pushd "!dvc_data_root!"
-    python %~dp0..\dvc_add_safe.py data/!commessa!
+    "%ORCH_PY%" %~dp0..\dvc_add_safe.py data/!commessa!
     popd
     echo.
     echo Commessa !commessa! aggiunta a DVC con successo.
@@ -263,12 +168,9 @@ goto choice_invalid
         echo posizionare nella cartella train qualche decina di immagini NORMALI - esenti da difetti; nella cartella abnormal alcune immagini di DIFETTI; nella cartella test alcune immagini NORMALI
     )
     echo.
-    echo Disattivazione ambiente Conda...
-    call conda deactivate
-    echo.
     echo Premi un tasto per aprire la cartella del progetto e tornare al menu principale...
     pause
-    for /f "delims=" %%d in ('python "%~dp0..\config_paths.py" data') do set "data_root=%%d"
+    for /f "delims=" %%d in ('"%ORCH_PY%" "%~dp0..\config_paths.py" data') do set "data_root=%%d"
     set "temp_bat_file=%TEMP%\open_explorer_%RANDOM%.bat"
     echo explorer "!data_root!\!commessa!\!modello!\dataset" > "!temp_bat_file!"
     call "!temp_bat_file!"
@@ -295,16 +197,10 @@ goto choice_invalid
     goto menu
 
 :choice_7
-    echo Attivazione dell'ambiente Conda: 'dvc'
-    call conda activate dvc
-    if errorlevel 1 (
-        echo ERRORE: Impossibile attivare l'ambiente Conda 'dvc'.
-        goto end
-    )
+    echo Salvataggio modifiche dati con DVC...
     pushd "%~dp0..\..\"
-    python scripts\dvc_manager.py
+    "%ORCH_PY%" scripts\dvc_manager.py
     popd
-    call conda deactivate
 
     echo Premi un tasto per tornare al menu principale...
     pause >nul
@@ -329,30 +225,28 @@ set /p labeling_choice="Digita il numero dell'opzione (1-2) o premi Invio per an
 if "%labeling_choice%"=="" goto menu
 
 if "!labeling_choice!"=="1" (
-    echo Attivazione dell'ambiente Conda: 'labelimg'
-    call conda activate labelimg
-    if errorlevel 1 (
-        echo ERRORE: Impossibile attivare l'ambiente Conda 'labelimg'.
-        goto end
+    echo Preparazione ambiente uv: 'labelimg'...
+    call "%~dp0_resolve_py.bat" labelimg
+    if not defined RESOLVED_PY (
+        echo ERRORE: impossibile preparare l'ambiente uv 'labelimg'.
+        pause
+        goto menu
     )
-    python "%~dp0..\launch_labelimg.py"
-    call conda deactivate
+    "!RESOLVED_PY!" "%~dp0..\launch_labelimg.py"
     goto menu
 )
 
 if "!labeling_choice!"=="2" (
-    echo Attivazione dell'ambiente Conda: 'mask_painter'
-    call conda activate mask_painter
-    if errorlevel 1 (
-        echo ERRORE: Impossibile attivare l'ambiente Conda 'mask_painter'.
-        echo Verificare che l'ambiente sia installato correttamente.
+    echo Preparazione ambiente uv: 'mask_painter'...
+    call "%~dp0_resolve_py.bat" mask_painter
+    if not defined RESOLVED_PY (
+        echo ERRORE: impossibile preparare l'ambiente uv 'mask_painter'.
         pause
         goto menu
     )
     pushd "%~dp0..\tools\mask-painter"
-    python main.py
+    "!RESOLVED_PY!" main.py
     popd
-    call conda deactivate
     goto menu
 )
 
@@ -362,5 +256,4 @@ goto labeling_menu
 
 :end
 echo.
-call conda deactivate >nul 2>&1
 echo Script terminato.

@@ -1,8 +1,17 @@
 @echo off
 setlocal
 
-echo Attivazione dell'ambiente Conda: labelimg
+echo Avvio labelImg tramite ambiente uv 'labelimg'...
 
-call conda activate labelimg
+call "%~dp0_resolve_py.bat" labelimg
+if not defined RESOLVED_PY (
+    echo ERRORE: impossibile preparare l'ambiente uv 'labelimg'.
+    pause
+    exit /b 1
+)
 
-call labelimg
+REM The labelImg console entry point lives next to the venv interpreter.
+for %%d in ("%RESOLVED_PY%") do set "VENV_SCRIPTS=%%~dpd"
+call "%VENV_SCRIPTS%labelImg.exe"
+
+endlocal

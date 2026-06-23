@@ -1,0 +1,21 @@
+# uv project — "anomaly_detection" task environment (Anomalib).
+# Converted from the former Conda env envs/anomaly_detection.yml.
+# Provision with:  uv sync --project engine/envs/anomaly_detection
+[project]
+name = "vision-cli-anomaly-detection"
+version = "0"
+requires-python = "==3.9.*"
+dependencies = [
+    "numpy==1.26.4",
+    "stringzilla",
+    "albumentations",
+    "imgaug",
+    "anomalib",
+    "onnx",
+    "scikit-learn",
+    "pillow",
+    "requests",
+]
+
+[tool.uv]
+package = false

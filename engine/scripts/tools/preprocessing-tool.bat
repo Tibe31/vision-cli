@@ -1,22 +1,20 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal
 
 echo.
 echo --- Avvio Preprocessing Immagini ---
 echo.
 
-REM Activate the desired conda environment
-echo Attivazione dell'ambiente Conda: 'preprocessing'
-call conda activate preprocessing
-if errorlevel 1 (
-    echo ERRORE: Impossibile attivare l'ambiente Conda 'preprocessing'.
-    echo Verificare che l'ambiente sia installato correttamente.
+REM Prepare (and, if needed, create) the uv "preprocessing" environment.
+call "%~dp0..\bat\_resolve_py.bat" preprocessing
+if not defined RESOLVED_PY (
+    echo ERRORE: impossibile preparare l'ambiente uv 'preprocessing'.
     pause
     goto end
 )
 
-python "%~dp0\preprocessing-tool\src\app.py"
+"%RESOLVED_PY%" "%~dp0preprocessing-tool\src\app.py"
 
-echo Disattivazione ambiente Conda...
-call conda deactivate
+:end
 echo.
+endlocal

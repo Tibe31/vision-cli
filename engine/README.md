@@ -5,7 +5,7 @@
 [![License: Proprietary](https://img.shields.io/badge/license-proprietary-lightgrey.svg)]()
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
-The **Vision CLI engine** is a modular ML platform for Computer Vision built for **reproducibility**, **scalability**, and **ease of use**. It cleanly separates engine code from project data and provides a single entry-point (`vision.bat`) that manages Conda environments, resolves paths, and orchestrates the full ML lifecycle.
+The **Vision CLI engine** is a modular ML platform for Computer Vision built for **reproducibility**, **scalability**, and **ease of use**. It cleanly separates engine code from project data and provides a single entry-point (`vision.bat`) that manages per-task uv environments, resolves paths, and orchestrates the full ML lifecycle.
 
 ---
 
@@ -41,7 +41,7 @@ flowchart TD
 |---|---|
 | **Monorepo, two directories** (`engine/` + `data/`) | Code and data share one repo for discoverability, but stay in separate top-level directories with distinct lifecycles: git versions the engine, DVC versions the datasets in `data/`. |
 | **`config_paths.py` as single source of truth** | All filesystem paths are resolved once at import time. BAT scripts fetch paths via `python config_paths.py <key>`, eliminating hardcoded strings. |
-| **Per-task Conda environments** | TensorFlow (classification), PyTorch Lightning (segmentation/anomaly), and YOLOv5 (object detection) have incompatible dependency trees. Isolation prevents conflicts. |
+| **Per-task uv environments** | TensorFlow (classification), PyTorch Lightning (segmentation/anomaly), and YOLOv5 (object detection) have incompatible dependency trees and Python versions. Each task is a separate uv project under `envs/<task>/` with its own lockfile and `.venv`. |
 | **`ml_pipeline.yaml` + `config.yaml`** | Two-layer config: project-level registry (`ml_pipeline.yaml`) + model-level hyperparameters (`config.yaml`). The split keeps high-level orchestration separate from low-level tuning. |
 
 ---
@@ -61,10 +61,13 @@ flowchart TD
 
 ### Prerequisites
 
-- [Anaconda](https://www.anaconda.com/) or Miniconda
+- [uv](https://docs.astral.sh/uv/) — manages Python interpreters, virtual
+  environments, and dependencies (replaces Conda + pip)
 - [Git](https://git-scm.com/)
-- [DVC](https://dvc.org/) (installed into the `dvc` Conda env, see below)
 - Windows 10/11 (BAT scripts require `cmd.exe`)
+
+> DVC is provided by the orchestration environment (`engine/`), so no separate
+> install is needed.
 
 ### 1 — Clone the monorepo
 
@@ -95,25 +98,28 @@ The data root is resolved in this order of precedence:
 2. `.env` file in the engine root
 3. Sibling `../data` directory (default — the monorepo's `data/`)
 
-### 2 — Create the task environments
+### 2 — Provision the task environments
 
-Each Computer Vision task has its own Conda environment defined in `envs/`:
+Each Computer Vision task is its own **uv project** under `envs/<task>/`
+(separate Python version + dependency tree). The launcher provisions them on
+demand, or you can do it up front:
 
 ```bat
-conda env create -f envs/classification.yml
-conda env create -f envs/anomaly_detection.yml
-conda env create -f envs/segmentation.yml
-conda env create -f envs/object_detection.yml
-conda env create -f envs/dvc.yml
+uv sync --project envs/classification
+uv sync --project envs/anomaly_detection
+uv sync --project envs/segmentation
+uv sync --project envs/object_detection
+uv sync --project .            REM orchestration env (path resolving, DVC)
 ```
 
 ### 3 — Run the test suite
 
 ```bat
-conda activate tests
-conda env create -f envs/tests.yml   # first time only
 scripts\bat\run_pytest.bat
 ```
+
+`run_pytest.bat` syncs the `envs/tests` environment on first use and runs
+pytest from it — no manual activation needed.
 
 ### 4 — Launch the platform
 
@@ -128,7 +134,7 @@ scripts\bat\vision.bat
 ```
 engine/
 ├── .github/workflows/ci.yml       # GitHub Actions CI
-├── envs/                           # Per-task Conda environment files
+├── envs/                           # Per-task uv environments (one project each)
 ├── scripts/
 │   ├── config_paths.py             # ← Central path registry (single source of truth)
 │   ├── model_selector.py           # Interactive YAML model picker (stdout: SET commands)
@@ -201,26 +207,25 @@ augmentation:
 ### Code style
 
 The project uses [Ruff](https://docs.astral.sh/ruff/) for linting and formatting.
-Run a full check with:
+The dev tooling (ruff, mypy, pre-commit) lives in the orchestration env's `dev`
+dependency group:
 
 ```bash
-pip install ruff
-ruff check scripts/ tests/
-ruff format scripts/ tests/
+uv sync --project . --group dev
+uv run --project . ruff check scripts/ tests/
+uv run --project . ruff format scripts/ tests/
 ```
 
 Optional static typing via [Mypy](https://mypy.readthedocs.io/):
 
 ```bash
-pip install mypy
-mypy scripts/
+uv run --project . mypy scripts/
 ```
 
 ### Pre-commit hooks (recommended)
 
 ```bash
-pip install pre-commit
-pre-commit install
+uv run --project . pre-commit install
 ```
 
 See `.pre-commit-config.yaml` for the configured hooks.

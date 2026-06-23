@@ -50,18 +50,16 @@ chore(ci): upgrade actions/checkout to v4
 git clone https://github.com/Tibe31/vision-cli.git
 cd vision-cli/engine
 
-# 2. Create the test environment
-conda env create -f envs/tests.yml
-conda activate tests
+# 2. Provision the dev tooling (ruff, mypy, pre-commit) in the engine env
+uv sync --project . --group dev
 
 # 3. Install pre-commit hooks
-pip install pre-commit
-pre-commit install
+uv run --project . pre-commit install
 
-# 4. Run the test suite
+# 4. Run the test suite (syncs the envs/tests environment on first use)
 scripts\bat\run_pytest.bat   # Windows
-# or:
-pytest tests --ignore=tests/mocks
+# or directly:
+uv run --project envs/tests pytest tests --ignore=tests/mocks
 ```
 
 ---
@@ -96,5 +94,5 @@ Open a GitHub issue using the bug report template and include:
 
 1. Steps to reproduce
 2. Expected vs. actual behaviour
-3. Environment (`conda list`, Windows version, GPU if applicable)
+3. Environment (`uv pip list`, Windows version, GPU if applicable)
 4. Relevant log output or stack trace

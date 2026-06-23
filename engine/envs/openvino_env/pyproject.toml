@@ -1,0 +1,14 @@
+# uv project — "openvino_env" export environment.
+# Converted from the former Conda env envs/openvino_env.yml.
+# Provision with:  uv sync --project engine/envs/openvino_env
+[project]
+name = "vision-cli-openvino-env"
+version = "0"
+requires-python = "==3.10.*"
+dependencies = [
+    "onnx",
+    "openvino-dev",
+]
+
+[tool.uv]
+package = false

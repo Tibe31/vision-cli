@@ -4,6 +4,18 @@ import subprocess
 from pathlib import Path
 import sys
 
+
+def _resolve_labelimg() -> str:
+    """Return the labelImg console executable inside the active venv.
+
+    Falls back to the bare command name if not found. Needed because the uv
+    ``.venv\\Scripts`` directory is not on PATH when this script is launched
+    via the venv interpreter.
+    """
+    exe = os.path.join(os.path.dirname(sys.executable), "labelImg.exe")
+    return exe if os.path.exists(exe) else "labelimg"
+
+
 def get_project_list(base_path):
     """Gets the list of project directories."""
     return [d.name for d in Path(base_path).iterdir() if d.is_dir()]
@@ -81,10 +93,10 @@ def main():
             # Launch labelimg without changing directory
             print("\nLaunching labelImg for generic folder...")
             try:
-                subprocess.run(["labelimg"], check=True)
+                subprocess.run([_resolve_labelimg()], check=True)
             except FileNotFoundError:
                 print("Error: 'labelimg' command not found.")
-                print("Please ensure that the 'labelimg' conda environment is activated.")
+                print("Please ensure the 'labelimg' uv environment is provisioned (uv sync --project engine/envs/labelimg).")
             except subprocess.CalledProcessError as e:
                 print(f"An error occurred while running labelimg: {e}")
             except Exception as e:
@@ -111,10 +123,10 @@ def main():
         
         print("\nLaunching labelImg...")
         try:
-            subprocess.run(["labelimg"], check=True)
+            subprocess.run([_resolve_labelimg()], check=True)
         except FileNotFoundError:
             print("Error: 'labelimg' command not found.")
-            print("Please ensure that the 'labelimg' conda environment is activated.")
+            print("Please ensure the 'labelimg' uv environment is provisioned (uv sync --project engine/envs/labelimg).")
         except subprocess.CalledProcessError as e:
             print(f"An error occurred while running labelimg: {e}")
         except Exception as e:

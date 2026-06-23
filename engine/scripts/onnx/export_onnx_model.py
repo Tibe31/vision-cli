@@ -107,17 +107,17 @@ def convert_classification(commessa, modello, model_dir_path):
     output_onnx_path = onnx_dir / f"{model_name}.onnx"
     
     try:
-        # Logica per trovare l'eseguibile python dell'ambiente onnx_converter, come in train.py
-        conda_prefix = os.environ.get("CONDA_PREFIX")
-        if not conda_prefix:
-            raise FileNotFoundError("Variabile d'ambiente CONDA_PREFIX non trovata. Esegui questo script da un ambiente Conda.")
-
-        target_python_exe = os.path.join(os.path.dirname(conda_prefix), "onnx_converter", "python.exe")
+        # tf2onnx gira nell'ambiente uv dedicato "onnx_converter".
+        # Provisioning:  uv sync --project engine/envs/onnx_converter
+        target_python_exe = os.path.join(
+            PATHS["ai_engine_root"],
+            "envs", "onnx_converter", ".venv", "Scripts", "python.exe",
+        )
         if not os.path.exists(target_python_exe):
-            conda_base_prefix = os.path.join(os.path.dirname(os.path.dirname(conda_prefix)))
-            target_python_exe = os.path.join(conda_base_prefix, "envs", "onnx_converter", "python.exe")
-            if not os.path.exists(target_python_exe):
-                 raise FileNotFoundError(f"Impossibile trovare python.exe per l'ambiente 'onnx_converter'. Cercato in {target_python_exe}")
+            raise FileNotFoundError(
+                f"Interprete dell'ambiente uv 'onnx_converter' non trovato in {target_python_exe}. "
+                f"Crealo con 'uv sync --project engine/envs/onnx_converter'."
+            )
 
         command = [target_python_exe, "-m", "tf2onnx.convert", "--saved-model", str(model_dir_path), "--output", str(output_onnx_path)]
         

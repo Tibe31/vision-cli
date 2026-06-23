@@ -14,14 +14,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Conda environment
-        uses: conda-incubator/setup-miniconda@v3
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
         with:
-          auto-update-conda: true
-          python-version: "3.9"
-          environment-file: engine/envs/tests.yml
-          activate-environment: tests
-          use-mamba: true
+          enable-cache: true
+
+      - name: Sync the "tests" environment
+        run: uv sync --project engine/envs/tests
 
       - name: Run test suite
         shell: cmd
