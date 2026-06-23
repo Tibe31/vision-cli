@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 # --- SETUP PERCORSI E IMPORT --- #
-# Percorso radice del repository 'logos-engine', non dell'intero progetto
+# Percorso radice di engine/, non dell'intero monorepo
 AI_ENGINE_ROOT = Path(__file__).parent.parent
 SCRIPTS_PATH = AI_ENGINE_ROOT / "scripts"
 MOCKS_PATH = AI_ENGINE_ROOT / "tests" / "mocks"

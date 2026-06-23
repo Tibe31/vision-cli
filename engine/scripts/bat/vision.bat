@@ -131,11 +131,11 @@ cls
 REM --- Abilita sequenze ANSI (Windows 10/11) ---
 for /F %%A in ('echo prompt $E ^| cmd') do set "ESC=%%A"
 
-REM --- Stampa "LOGOS" in blu ---
-python -c "import pyfiglet; print('\033[94m' + pyfiglet.figlet_format('LOGOS').rstrip())"
+REM --- Stampa "VISION" in blu ---
+python -c "import pyfiglet; print('\033[94m' + pyfiglet.figlet_format('VISION').rstrip())"
 
-REM --- Stampa "Logos Vision Platform" in rosso ---
-python -c "print('\033[91m        Logos Vision Platform\033[0m')"
+REM --- Stampa "Vision CLI - Computer Vision Platform" in rosso ---
+python -c "print('\033[91m        Vision CLI - Computer Vision Platform\033[0m')"
 
 REM --- Reset colore (torna a bianco) ---
 echo %ESC%[0m

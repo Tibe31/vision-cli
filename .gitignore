@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Root-level ignores for the Logos monorepo.
+# Root-level ignores for the Vision CLI monorepo.
 # NOTE: engine/ and data/ keep their own scoped .gitignore files; this file
 # only covers repo-wide cruft and the local DVC storage.
 # ---------------------------------------------------------------------------

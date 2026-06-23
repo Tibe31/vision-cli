@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **Logos Engine** are documented here.
+All notable changes to **Vision CLI** are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -10,8 +10,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Changed
-- `ARTIFACT.bat` renamed to `logos.bat` for consistency with the product brand
-  (Logos Engine); ASCII banner updated from `ARTIFACT` to `LOGOS`.
+- **Monorepo**: the former `logos-engine` and `arche-data` repositories were
+  unified into a single repo (`vision-cli`) with `engine/` and `data/` as
+  top-level directories. Full git history of both was preserved.
+- **Rebrand** `logos` → `vision-cli`: launcher `logos.bat` → `vision.bat`,
+  ASCII banner `LOGOS` → `VISION`, env var `LOGOS_DATA_ROOT` → `VISION_DATA_ROOT`,
+  package `logos-engine` → `vision-cli-engine`, console script `logos-paths`
+  → `vision-paths`.
+- `ARTIFACT.bat` was renamed to `logos.bat` (now `vision.bat`); ASCII banner
+  updated accordingly.
 
 ### Added
 - `pyproject.toml` — project is now installable with `pip install -e .`; includes `ruff` and `mypy` configuration.

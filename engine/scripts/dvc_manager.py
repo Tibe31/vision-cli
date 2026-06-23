@@ -3,9 +3,9 @@
 Provides an interactive terminal workflow for versioning a project dataset
 with DVC and committing the resulting pointer files to Git.
 
-Must be executed from the ``logos-engine`` root directory::
+Must be executed from the ``engine`` root directory::
 
-    cd path/to/logos-engine
+    cd path/to/vision-cli/engine
     conda activate dvc
     python scripts/dvc_manager.py
 """

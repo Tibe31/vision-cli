@@ -1,17 +1,17 @@
 @echo off
 REM ---------------------------------------------------------------------------
-REM run_pytest.bat — Run the full test suite for logos-engine.
+REM run_pytest.bat — Run the full test suite for engine.
 REM
 REM Works in both configurations:
-REM   • Standalone clone:  cd path\to\logos-engine && scripts\bat\run_pytest.bat
-REM   • Monorepo layout:   the BAT is always invoked from inside logos-engine
+REM   • Standalone clone:  cd path\to\engine && scripts\bat\run_pytest.bat
+REM   • Monorepo layout:   the BAT is always invoked from inside engine
 REM
-REM %~dp0 = scripts\bat\  →  ..\..  =  logos-engine root  ✓
+REM %~dp0 = scripts\bat\  →  ..\..  =  engine root  ✓
 REM ---------------------------------------------------------------------------
 
 set "pytest_exit_code=1"
 
-REM Move to logos-engine root (two levels above this script)
+REM Move to engine root (two levels above this script)
 cd %~dp0..\..
 
 echo --- Attivazione ambiente Conda 'tests' ---

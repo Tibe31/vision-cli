@@ -1,11 +1,11 @@
-# Logos Engine — Vision Learning Platform
+# Vision CLI — Engine
 
-[![CI](https://github.com/Tibe31/logos/actions/workflows/ci.yml/badge.svg)](https://github.com/Tibe31/logos/actions/workflows/ci.yml)
+[![CI](https://github.com/Tibe31/vision-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Tibe31/vision-cli/actions/workflows/ci.yml)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: Proprietary](https://img.shields.io/badge/license-proprietary-lightgrey.svg)]()
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
-**Logos Engine** is a modular ML platform for Computer Vision built for **reproducibility**, **scalability**, and **ease of use**. It cleanly separates engine code from project data and provides a single entry-point (`logos.bat`) that manages Conda environments, resolves paths, and orchestrates the full ML lifecycle.
+The **Vision CLI engine** is a modular ML platform for Computer Vision built for **reproducibility**, **scalability**, and **ease of use**. It cleanly separates engine code from project data and provides a single entry-point (`vision.bat`) that manages Conda environments, resolves paths, and orchestrates the full ML lifecycle.
 
 ---
 
@@ -15,7 +15,7 @@
 flowchart TD
     subgraph engine ["engine/ (this monorepo)"]
         direction TB
-        BAT["logos.bat\nEntry point"] --> SEL["model_selector.py\nInteractive model picker"]
+        BAT["vision.bat\nEntry point"] --> SEL["model_selector.py\nInteractive model picker"]
         SEL --> CFG["config_paths.py\nCentral path registry"]
         CFG --> TRAIN["Task train scripts\nanomaly / classification\nsegmentation / object_detection"]
         CFG --> TEST["Task test scripts"]
@@ -69,10 +69,10 @@ flowchart TD
 ### 1 — Clone the monorepo
 
 ```bash
-git clone https://github.com/Tibe31/logos.git
+git clone https://github.com/Tibe31/vision-cli.git
 # Layout:
-#   logos/engine/   ← this directory
-#   logos/data/     ← datasets, templates, DVC pointers
+#   vision-cli/engine/   ← this directory
+#   vision-cli/data/     ← datasets, templates, DVC pointers
 ```
 
 `engine/` and `data/` are siblings inside the repo, so the data root resolves
@@ -86,12 +86,12 @@ cp .env.example .env
 Then edit `.env`:
 
 ```dotenv
-LOGOS_DATA_ROOT=C:/path/to/another/data
+VISION_DATA_ROOT=C:/path/to/another/data
 ```
 
 The data root is resolved in this order of precedence:
 
-1. `LOGOS_DATA_ROOT` system environment variable (highest priority)
+1. `VISION_DATA_ROOT` system environment variable (highest priority)
 2. `.env` file in the engine root
 3. Sibling `../data` directory (default — the monorepo's `data/`)
 
@@ -118,7 +118,7 @@ scripts\bat\run_pytest.bat
 ### 4 — Launch the platform
 
 ```bat
-scripts\bat\logos.bat
+scripts\bat\vision.bat
 ```
 
 ---

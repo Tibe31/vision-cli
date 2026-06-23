@@ -1,4 +1,4 @@
-# Contributing to Logos Engine
+# Contributing to Vision CLI
 
 Thank you for your interest in contributing. This document describes the
 conventions and workflow for making changes to the codebase.
@@ -46,9 +46,9 @@ chore(ci): upgrade actions/checkout to v4
 ## Development setup
 
 ```bash
-# 1. Clone and move to the project root
-git clone https://github.com/YOUR_USERNAME/logos-engine.git
-cd logos-engine
+# 1. Clone and move to the engine directory
+git clone https://github.com/Tibe31/vision-cli.git
+cd vision-cli/engine
 
 # 2. Create the test environment
 conda env create -f envs/tests.yml

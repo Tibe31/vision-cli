@@ -1,4 +1,4 @@
-"""Central path registry for the logos-engine platform.
+"""Central path registry for the vision-cli platform.
 
 Provides two public constants:
 
@@ -12,8 +12,8 @@ Provides two public constants:
 
 The data root is resolved in the following order:
 
-1. ``LOGOS_DATA_ROOT`` environment variable (absolute path).
-2. ``LOGOS_DATA_ROOT`` defined in ``.env`` file in the engine root.
+1. ``VISION_DATA_ROOT`` environment variable (absolute path).
+2. ``VISION_DATA_ROOT`` defined in ``.env`` file in the engine root.
 3. Sibling ``data`` directory next to the ``engine`` checkout.
 
 Command-line usage::
@@ -23,7 +23,7 @@ Command-line usage::
 Example::
 
     python config_paths.py classification_train
-    # → C:/Users/.../logos-engine/scripts/classification/train.py
+    # → C:/Users/.../vision-cli/engine/scripts/classification/train.py
 """
 
 import os
@@ -44,13 +44,13 @@ except ImportError:  # python-dotenv not installed — graceful fallback
 # ---------------------------------------------------------------------------
 
 SCRIPTS_DIR: str = os.path.dirname(os.path.abspath(__file__))
-LOGOS_ENGINE_ROOT: str = os.path.dirname(SCRIPTS_DIR)
-AI_PROJECTS_ROOT: str = os.path.dirname(LOGOS_ENGINE_ROOT)
+ENGINE_ROOT: str = os.path.dirname(SCRIPTS_DIR)
+AI_PROJECTS_ROOT: str = os.path.dirname(ENGINE_ROOT)
 
 if load_dotenv is not None:
-    load_dotenv(os.path.join(LOGOS_ENGINE_ROOT, ".env"))
+    load_dotenv(os.path.join(ENGINE_ROOT, ".env"))
 
-AI_DATA_ROOT: str = os.getenv("LOGOS_DATA_ROOT") or os.path.join(
+AI_DATA_ROOT: str = os.getenv("VISION_DATA_ROOT") or os.path.join(
     AI_PROJECTS_ROOT, "data"
 )
 
@@ -76,7 +76,7 @@ PATHS: Dict[str, str] = {
 
     # --- Root directories ---
     "ai_projects_root": AI_PROJECTS_ROOT,
-    "ai_engine_root": LOGOS_ENGINE_ROOT,
+    "ai_engine_root": ENGINE_ROOT,
     "ai_data_root": AI_DATA_ROOT,
 
     # --- High-level data directories ---
