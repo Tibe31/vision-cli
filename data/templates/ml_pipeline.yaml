@@ -1,0 +1,42 @@
+project_name: __commessa__
+version: 1.0.0
+author: Andrea
+last_updated: __datetime__
+
+models:
+  - model: __modello__
+    type: classification
+    framework: tensorflow
+    config_file: __commessa__/__modello__/config.yaml
+    onnx_file: __commessa__/__modello__/models/
+    preprocessing:
+      procedure_name: kestrel
+    last_trained: 2025-07-28
+    model_version: 1.0
+  - model: __modello__
+    type: object_detection
+    framework: pytorch
+    config_file: __commessa__/__modello__/config.yaml
+    onnx_file: __commessa__/__modello__/models/
+    preprocessing:
+      procedure_name: kestrel
+    last_trained: 2025-07-28
+    model_version: 1.0
+  - model: __modello__
+    type: segmentation
+    framework: pytorch
+    config_file: __commessa__/__modello__/config.yaml
+    onnx_file: __commessa__/__modello__/models/
+    preprocessing:
+      procedure_name: None
+    last_trained: 2025-07-28
+    model_version: 1.0 
+  - model: __modello__
+    type: anomaly_detection
+    framework: anomalib
+    config_file: __commessa__/__modello__/config.yaml
+    onnx_file: __commessa__/__modello__/models/
+    preprocessing:
+      procedure_name: kestrel
+    last_trained: 2025-07-28
+    model_version: 1.0

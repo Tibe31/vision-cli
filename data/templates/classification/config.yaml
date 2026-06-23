@@ -1,0 +1,57 @@
+train_dir: train
+val_dir: val
+test:
+    threshold: 0.5 
+    mode: standard # modalità di salvataggio immagini: standard oppure folder_split per scarti/buoni
+
+# === Input Configuration ===
+batch_size: 16
+
+use_pretrained_model: false
+pretrained_model_path: "models/4_640_640_3_20250610_154520"  # Inserire se use_pretrained_model è true
+checkpoint_filepath: models/
+
+model:
+    num_classes: 2
+    class_names: [0, 1]
+    input_shape: [190,45,3]
+    dropout: 0.95
+    gaussian_noise: 0.5
+    
+class_weights:
+  enabled: true
+
+# === Training Configuration ===
+epochs: 1
+lr: 0.001
+decay_after_n_epochs: 5
+
+# === Callbacks and Metrics ===
+monitor_metric: val_categorical_accuracy
+mode: max
+
+label_dictionary = {label: idx for idx, label in enumerate(sorted(os.listdir(train_dir)))}
+
+# === Augmentation Parameters ===
+show_augmentations: true
+augmentation:
+  train:
+    rescale: 0.00392156862745098  # 1./255.
+    rotation_range: 2
+    zoom_range: 0.07
+    width_shift_range: 0.03
+    height_shift_range: 0.03
+    brightness_range: [0.7, 1.3]
+    vertical_flip: False
+    horizontal_flip: True
+    fill_mode: constant
+    cval: 0
+  val:
+    rescale: 0.00392156862745098  # 1./255.
+
+auto_split:
+  enabled: true
+  source_dir: __modello__
+  output_dir: "tmp_split"
+  val_split: 0.1
+  test_split: 0.00
