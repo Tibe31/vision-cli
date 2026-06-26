@@ -21,7 +21,7 @@ if not defined commessa (
 )
 
 REM --- Percorso allo script Python ---
-set "export_script_path_py=%~dp0..\openvino\export_openvino_model.py"
+set "export_script_path_py=%~dp0..\openvino_export\export_openvino_model.py"
 
 REM --- Fase 1: Selezione del modello (env di orchestrazione) ---
 for /f "tokens=1" %%a in ('"%ORCH_PY%" "!export_script_path_py!" !commessa! --stage select_modello') do (
@@ -95,7 +95,7 @@ if not defined RESOLVED_PY (
 )
 set "QUANT_PY=%RESOLVED_PY%"
 
-set "quant_script_path=%~dp0..\openvino\quant_openvino.py"
+set "quant_script_path=%~dp0..\openvino_export\quant_openvino.py"
 REM --- Logica di ricerca dataset di validazione (non vuoto) ---
 for /f "delims=" %%d in ('"%ORCH_PY%" "%~dp0..\config_paths.py" data') do set "data_root=%%d"
 for /f "delims=" %%a in ('"%ORCH_PY%" "%~dp0..\config_paths.py" artifacts') do set "artifacts_root=%%a"

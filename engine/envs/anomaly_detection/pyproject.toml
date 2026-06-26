@@ -1,20 +1,32 @@
 # uv project — "anomaly_detection" task environment (Anomalib).
 # Converted from the former Conda env envs/anomaly_detection.yml.
 # Provision with:  uv sync --project engine/envs/anomaly_detection
+#
+# Anomalib is now consumed as a pinned PyPI package (no vendored source tree).
+# 0.7.0 is the last release exposing the legacy API used by the train/test
+# wrappers (get_configurable_parameters / get_model / get_datamodule / ...).
+# Hard pins below are required, not cosmetic:
+#   * anomalib==0.7.0   -> pulls pytorch-lightning 1.9.x (the wrappers + the
+#                          config template rely on the Lightning 1.x Trainer,
+#                          e.g. `track_grad_norm`).
+#   * numpy==1.26.4     -> anomalib's imgaug dependency uses np.sctypes,
+#                          removed in NumPy 2.0.
+#   * setuptools<81     -> pytorch-lightning 1.9.x imports pkg_resources,
+#                          removed from setuptools 81.
+#   * scikit-learn/requests -> imported by anomalib models but not declared
+#                          as hard dependencies upstream.
 [project]
 name = "vision-cli-anomaly-detection"
 version = "0"
 requires-python = "==3.9.*"
 dependencies = [
+    "anomalib==0.7.0",
     "numpy==1.26.4",
-    "stringzilla",
-    "albumentations",
-    "imgaug",
-    "anomalib",
-    "onnx",
     "scikit-learn",
-    "pillow",
     "requests",
+    "pillow",
+    "onnx",
+    "setuptools<81",
 ]
 
 [tool.uv]

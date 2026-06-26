@@ -8,8 +8,8 @@ from unittest.mock import Mock
 # --- SETUP PERCORSI E IMPORT --- #
 AI_ENGINE_ROOT = Path(__file__).parent.parent
 SCRIPTS_PATH = AI_ENGINE_ROOT / "scripts"
-sys.path.insert(0, str(SCRIPTS_PATH / 'openvino'))
-sys.path.insert(0, str(SCRIPTS_PATH / 'onnx'))
+sys.path.insert(0, str(SCRIPTS_PATH / 'openvino_export'))
+sys.path.insert(0, str(SCRIPTS_PATH / 'onnx_export'))
 sys.path.insert(0, str(SCRIPTS_PATH))
 
 import config_paths

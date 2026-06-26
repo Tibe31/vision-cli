@@ -21,7 +21,7 @@ if not defined commessa (
 )
 
 REM --- Percorso allo script Python ---
-set "export_script_path_py=%~dp0..\onnx\export_onnx_model.py"
+set "export_script_path_py=%~dp0..\onnx_export\export_onnx_model.py"
 
 REM --- Fase 1: Selezione del modello (env di orchestrazione, import leggeri) ---
 for /f "tokens=1,2" %%a in ('"%ORCH_PY%" "!export_script_path_py!" !commessa! --stage select_modello') do (

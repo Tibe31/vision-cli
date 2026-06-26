@@ -9,7 +9,27 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Removed
+- **De-vendored Anomalib**: deleted the full vendored copy of the Anomalib
+  library (`scripts/anomaly_detection/anomalib/`, plus the vendored `tests/`
+  and `tools/` — 310 files, ~26k LOC) that shadowed the PyPI package on
+  `sys.path`. The `anomaly_detection` env now consumes Anomalib as a pinned
+  dependency (`anomalib==0.7.0`, the last release exposing the legacy
+  `get_configurable_parameters` / `get_model` / `get_datamodule` API used by
+  the `train.py` / `test.py` wrappers). The wrappers are unchanged.
+
 ### Changed
+- **Anomaly env pins** (`envs/anomaly_detection/pyproject.toml`): hard pins
+  required by Anomalib 0.7.0 — `numpy==1.26.4` (its imgaug dep uses the
+  NumPy-2-removed `np.sctypes`), `setuptools<81` (pytorch-lightning 1.9.x
+  imports the setuptools-81-removed `pkg_resources`), plus `scikit-learn` and
+  `requests` (imported by Anomalib models but not declared upstream).
+- **Renamed colliding script dirs** to stop them shadowing real PyPI packages
+  when `scripts/` is on `PYTHONPATH`: `scripts/onnx/` → `scripts/onnx_export/`
+  and `scripts/openvino/` → `scripts/openvino_export/`. (`find_spec("openvino")`
+  was resolving to the local `scripts/openvino/` namespace dir, making Anomalib
+  attempt `from openvino.runtime import ...` and crash.) BAT launchers and
+  `test_openvino_flow.py` updated accordingly.
 - **Package manager**: migrated from Conda + pip to [uv](https://docs.astral.sh/uv/).
   Each task is now an independent uv project under `envs/<task>/`
   (`pyproject.toml` + pinned `.python-version`); the `envs/*.yml` Conda files
