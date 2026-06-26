@@ -1,6 +1,12 @@
-# uv project — "object_detection" task environment (YOLOv5 / Ultralytics).
-# Converted from the former Conda env envs/object_detection.yml.
+# uv project — "object_detection" task environment (Ultralytics YOLO).
 # Provision with:  uv sync --project engine/envs/object_detection
+#
+# The task now uses the Ultralytics package directly (no vendored YOLOv5
+# source tree). A single `YOLO` API drives every model generation — pick the
+# version per project in config.yaml (`model: yolo11s` / `yolov8s` /
+# `yolov5su` / `yolo11s-seg` ...). Ultralytics pulls its own heavy stack
+# (torch, torchvision, opencv, numpy, pandas, matplotlib, ...), so only the
+# package itself plus the ONNX-export extras are declared here.
 #
 # GPU note: torch is pulled transitively from PyPI (CPU build by default).
 # For CUDA 11.8 support, add the pytorch-cu118 index like the segmentation env
@@ -10,21 +16,14 @@ name = "vision-cli-object-detection"
 version = "0"
 requires-python = "==3.9.*"
 dependencies = [
-    "ultralytics",
-    "ultralytics-thops",
-    "tqdm",
-    "numpy<2",
-    "pandas",
-    "seaborn",
-    "matplotlib",
-    "opencv-python",
-    "pillow",
-    "pyyaml",
-    "requests",
-    "scipy",
-    "psutil",
-    "py-cpuinfo",
+    "ultralytics==8.3.166",
+    # Ultralytics' ONNX exporter requires onnx>=1.12.0,<1.18.0; pin inside that
+    # range so it never triggers a runtime AutoUpdate (which fails offline).
+    "onnx>=1.12.0,<1.18.0",
+    "onnxslim",
+    "onnxruntime",
 ]
 
 [tool.uv]
 package = false
+environments = ["sys_platform == 'win32'"]

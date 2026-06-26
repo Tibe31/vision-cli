@@ -10,6 +10,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Removed
+- **De-vendored YOLOv5**: deleted the vendored YOLOv5 source tree under
+  `scripts/object_detection/` (`models/`, `utils/`, `segment/`, `classify/`,
+  `data/`, `export.py`, `val.py`, `hubconf.py`, `benchmarks.py`,
+  `requirements.txt` — 55 files, ~18k LOC). The task now uses the
+  **Ultralytics** package directly.
 - **De-vendored Anomalib**: deleted the full vendored copy of the Anomalib
   library (`scripts/anomaly_detection/anomalib/`, plus the vendored `tests/`
   and `tools/` — 310 files, ~26k LOC) that shadowed the PyPI package on
@@ -19,6 +24,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the `train.py` / `test.py` wrappers). The wrappers are unchanged.
 
 ### Changed
+- **Object detection on Ultralytics**: rewrote `object_detection/train.py` and
+  `object_detection/test.py` as thin wrappers around the Ultralytics `YOLO`
+  API (~150 LOC each, replacing the customised vendored YOLOv5 entrypoints).
+  The model generation is now selected per project in `config.yaml` via a
+  single `model:` field (`yolov5su` / `yolov8s` / `yolo11s` / ... and `-seg`
+  variants for instance segmentation) instead of being tied to the vendored
+  YOLOv5 weights. Project plumbing is preserved: config-driven dataset
+  resolution, shared `data_splitter` auto-split, artifact layout under
+  `artifacts/<commessa>/<modello>/`, and ONNX export with embedded performance
+  metadata (mAP50 / mAP50-95 / precision / recall). The `object_detection` env
+  drops the vendored stack for a minimal `ultralytics==8.3.166` + ONNX-export
+  deps (`onnx>=1.12,<1.18` to avoid Ultralytics' runtime AutoUpdate), scoped to
+  `sys_platform == 'win32'`. `config.yaml` template `weights:` → `model:`.
+  YOLO segmentation (`yolov5_segmentation_*`) now reuses these unified wrappers.
 - **Anomaly env pins** (`envs/anomaly_detection/pyproject.toml`): hard pins
   required by Anomalib 0.7.0 — `numpy==1.26.4` (its imgaug dep uses the
   NumPy-2-removed `np.sctypes`), `setuptools<81` (pytorch-lightning 1.9.x

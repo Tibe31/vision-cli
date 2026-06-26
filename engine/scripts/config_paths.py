@@ -103,12 +103,11 @@ PATHS: Dict[str, str] = {
     "segmentation_export": os.path.join(
         SCRIPTS_DIR, "segmentation", "onnx", "convert_to_onnx.py"
     ),
-    "yolov5_segmentation_train": os.path.join(
-        SCRIPTS_DIR, "object_detection", "segment", "train.py"
-    ),
-    "yolov5_segmentation_test": os.path.join(
-        SCRIPTS_DIR, "object_detection", "segment", "predict.py"
-    ),
+    # YOLO segmentation shares the unified Ultralytics wrappers; the segmentation
+    # task is selected per project via a `-seg` model in config.yaml
+    # (e.g. `model: yolo11s-seg`).
+    "yolov5_segmentation_train": os.path.join(SCRIPTS_DIR, "object_detection", "train.py"),
+    "yolov5_segmentation_test": os.path.join(SCRIPTS_DIR, "object_detection", "test.py"),
 }
 
 

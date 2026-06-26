@@ -4,7 +4,10 @@ val_dir: val
 names:
   0: oggetto
 nc: 1
-weights: yolov5s.pt
+# Model / version selection (Ultralytics YOLO). Change this string to pick the
+# generation: yolov5su / yolov8s / yolo11s / ... Use a "-seg" variant
+# (e.g. yolo11s-seg) for instance segmentation.
+model: yolo11s
 img: 640
 batch: 4
 epochs: 2
