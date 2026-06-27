@@ -1,0 +1,441 @@
+"""Vision CLI — unified Python launcher.
+
+Replaces the former Windows-only ``scripts/bat/*.bat`` orchestration with a
+single, testable Python entry point. It renders the interactive menu, resolves
+paths and the per-task uv environments, and launches each task with the right
+interpreter (see ``cli_utils``).
+
+Run the interactive menu::
+
+    python cli.py
+
+Or invoke a command directly::
+
+    python cli.py train <commessa> <modello>
+    python cli.py test  <commessa> <modello>
+    python cli.py new   <commessa> <modello> <model_type>
+    python cli.py export-onnx <commessa>
+    python cli.py export-openvino <commessa>
+    python cli.py dvc-save
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import sys
+from pathlib import Path
+
+# Ensure the shared scripts/ directory is importable.
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
+import cli_utils
+import create_project
+import model_selector
+from config_paths import PATHS
+
+SCRIPTS = Path(PATHS["scripts"])
+DATA = Path(PATHS["data"])
+ARTIFACTS = Path(PATHS["artifacts"])
+
+ALGO_CHOICES = {
+    "1": "classification",
+    "2": "object_detection",
+    "3": "segmentation",        # may be remapped to yolov5_segmentation
+    "4": "anomaly_detection",
+}
+
+# ANSI colours
+BLUE, RED, YELLOW, RESET = "\033[94m", "\033[91m", "\033[93m", "\033[0m"
+
+
+def _pause() -> None:
+    input("\nPremi Invio per tornare al menu principale...")
+
+
+def _print_banner() -> None:
+    try:
+        import pyfiglet
+        print(BLUE + pyfiglet.figlet_format("VISION").rstrip() + RESET)
+    except Exception:  # noqa: BLE001 — banner is cosmetic
+        print(BLUE + "VISION" + RESET)
+    print(RED + "        Vision CLI - Computer Vision Platform" + RESET)
+
+
+# ---------------------------------------------------------------------------
+# Interactive helpers
+# ---------------------------------------------------------------------------
+
+def _list_commesse() -> list:
+    if not DATA.is_dir():
+        return []
+    return sorted([d.name for d in DATA.iterdir() if d.is_dir()])
+
+
+def _select_commessa() -> str | None:
+    """Prompt for a commessa, accepting either a list index or a raw name."""
+    commesse = _list_commesse()
+    print("\n" + "=" * 47)
+    print(" Commesse disponibili. Scegli quale usare:")
+    print("=" * 47)
+    if commesse:
+        for i, c in enumerate(commesse, 1):
+            print(f"  [{i}] {c}")
+    else:
+        print("  [ATTENZIONE] Nessuna commessa trovata.")
+    print("=" * 47)
+
+    raw = input("Digita il numero (indice) o il nome della commessa: ").strip()
+    if not raw:
+        return None
+    if raw.isdigit() and 1 <= int(raw) <= len(commesse):
+        return commesse[int(raw) - 1]
+    return raw
+
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
+
+def cmd_new(commessa: str, modello: str, model_type: str) -> None:
+    """Scaffold a new project and register it with DVC."""
+    num_classes = class_names = None
+    if model_type == "classification":
+        num_classes, class_names = create_project.handle_new_classification_project(model_type)
+
+    print("\nCreazione della struttura del progetto...")
+    logs = create_project.scaffold_project(
+        commessa, modello, model_type, num_classes=num_classes, class_names=class_names
+    )
+    for line in logs:
+        print(line)
+
+    # Register the new commessa with DVC (cwd = data root, as the BAT did).
+    print("\nAggiunta della nuova commessa a DVC...")
+    data_root = Path(PATHS["ai_data_root"])
+    cli_utils.run_in_env(
+        "engine", SCRIPTS / "dvc_add_safe.py", [f"data/{commessa}"], cwd=data_root
+    )
+    print(f"Commessa {commessa} aggiunta a DVC.")
+
+    dataset_dir = DATA / commessa / modello / "dataset"
+    print(f"\nLe immagini per il training vanno posizionate in:\n  {dataset_dir}")
+    if model_type in ("object_detection", "yolov5_segmentation"):
+        print("  -> immagini in 'images', label YOLO (.txt) in 'labels'.")
+    elif model_type == "segmentation":
+        print("  -> immagini in 'images', maschere binarie in 'masks'.")
+    elif model_type == "anomaly_detection":
+        print("  -> immagini NORMALI in 'train', difetti in 'abnormal', normali in 'test'.")
+    try:
+        os.startfile(str(dataset_dir))  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def cmd_train(commessa: str | None = None, modello: str | None = None) -> None:
+    """Train a model for the selected commessa/modello."""
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+
+    model = model_selector.choose_model(commessa)
+    if not model:
+        return
+    modello = model.get("model")
+    model_type = model.get("type")
+    env = cli_utils.resolve_env_for_model_type(model_type, model.get("env"))
+
+    script = Path(PATHS.get(f"{model_type}_train", ""))
+    print(f"\n--- RIEPILOGO ---\n Commessa: {commessa}\n Modello: {modello}\n"
+          f" Tipo: {model_type}\n Env: {env}\n Script: {script}\n")
+    if not script or not script.exists():
+        print(f"ERRORE: script di training non trovato per '{model_type}'.")
+        return
+
+    cli_utils.run_in_env(env, script, [commessa, modello])
+
+
+def cmd_test(commessa: str | None = None, modello: str | None = None) -> None:
+    """Run inference/testing for the selected commessa/modello."""
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+
+    model = model_selector.choose_model(commessa)
+    if not model:
+        return
+    modello = model.get("model")
+    model_type = model.get("type")
+    env = cli_utils.resolve_env_for_model_type(model_type, model.get("env"))
+
+    test_folder = ARTIFACTS / commessa / modello / "test_folder"
+    output_path = ARTIFACTS / commessa / modello / "output"
+    model_path = ARTIFACTS / commessa / modello / "models"
+
+    # Auto-populate the test folder from a previous validation split if missing.
+    if model_type != "anomaly_detection" and not test_folder.is_dir():
+        val_split = DATA / commessa / modello / "tmp_split" / "val"
+        if val_split.is_dir():
+            print(f"Copio i dati di validazione in {test_folder}...")
+            shutil.copytree(val_split, test_folder)
+        else:
+            print(f"ATTENZIONE: cartella di test non trovata e nessun '{val_split}'.")
+
+    conf = input("\nInserisci la confidence/threshold (0-1) o premi Invio per i default: ").strip()
+    extra: list = []
+    if conf:
+        flag = "--conf-thres" if model_type in ("object_detection", "yolov5_segmentation") else "--threshold"
+        extra += [flag, conf]
+    if model_type == "segmentation":
+        size = input("Input size per l'inferenza 'H W' (es. 1024 1024) o Invio per il default: ").strip()
+        if size:
+            extra += ["--input-size", *size.split()]
+
+    script = Path(PATHS.get(f"{model_type}_test", ""))
+    if not script or not script.exists():
+        print(f"ERRORE: script di test non trovato per '{model_type}'.")
+        return
+
+    cli_utils.run_in_env(
+        env, script, [commessa, modello, str(test_folder), str(output_path), str(model_path), *extra]
+    )
+
+
+def cmd_export_onnx(commessa: str | None = None) -> None:
+    """Export a trained model to ONNX (two-stage handshake, as in the BAT)."""
+    if commessa is None:
+        commessa = input("Inserisci il nome della commessa (es. 1230): ").strip()
+    if not commessa:
+        return
+
+    script = SCRIPTS / "onnx_export" / "export_onnx_model.py"
+    selection = cli_utils.run_capture("engine", script, [commessa, "--stage", "select_modello"])
+    if not selection:
+        print("Selezione annullata o errore.")
+        return
+    tokens = selection.split()
+    modello, model_type = tokens[0], (tokens[1] if len(tokens) > 1 else "")
+    env = cli_utils.resolve_env_for_model_type(model_type)
+    print(f"\n Commessa: {commessa}\n Modello: {modello}\n Tipo: {model_type}\n")
+    cli_utils.run_in_env(env, script, [commessa, modello, "--stage", "select_and_export"])
+
+
+def cmd_export_openvino(commessa: str | None = None) -> None:
+    """Export to OpenVINO and quantize (three-stage flow, as in the BAT)."""
+    if commessa is None:
+        commessa = input("Inserisci il nome della commessa (es. 1230): ").strip()
+    if not commessa:
+        return
+
+    script = SCRIPTS / "openvino_export" / "export_openvino_model.py"
+    modello = cli_utils.run_capture("engine", script, [commessa, "--stage", "select_modello"])
+    if not modello:
+        print("Selezione annullata o errore.")
+        return
+    modello = modello.split()[0]
+    print(f"\n Commessa: {commessa}\n Modello: {modello}\n")
+
+    result = cli_utils.run_capture(
+        "openvino_env", script, [commessa, modello, "--stage", "select_and_export_openvino"]
+    )
+    if not result or ";" not in result:
+        print("ATTENZIONE: export OpenVINO non ha restituito un percorso valido.")
+        return
+    ov_path, onnx_name = result.split(";", 1)
+    print(f"--- Export OpenVINO completato: {ov_path}")
+
+    # Locate a non-empty validation dataset for quantization calibration.
+    val_dataset = ""
+    for cand in (DATA / commessa / modello / "dataset" / "val",
+                 DATA / commessa / modello / "tmp_split" / "val"):
+        if cand.is_dir() and any(cand.iterdir()):
+            val_dataset = str(cand)
+            break
+
+    quant_out = ARTIFACTS / commessa / modello / "quantized_models" / onnx_name
+    quant_script = SCRIPTS / "openvino_export" / "quant_openvino.py"
+    print("\n--- Inizio Quantizzazione Modello ---")
+    cli_utils.run_in_env(
+        "openvino_quant", quant_script,
+        ["--model", ov_path, "--val_dataset", val_dataset,
+         "--output_dir", str(quant_out), "--model_name", onnx_name],
+    )
+
+
+def cmd_dvc_save() -> None:
+    """Version dataset changes via dvc_manager.py."""
+    print("Salvataggio modifiche dati con DVC...")
+    cli_utils.run_in_env("engine", SCRIPTS / "dvc_manager.py", [], cwd=Path(PATHS["ai_engine_root"]))
+
+
+def cmd_preprocessing() -> None:
+    cli_utils.run_in_env(
+        "preprocessing", SCRIPTS / "tools" / "preprocessing-tool" / "src" / "app.py", []
+    )
+
+
+def cmd_labeling() -> None:
+    print("\n" + "=" * 47)
+    print(" Scegli il tipo di labeling:")
+    print("=" * 47)
+    print("  1. Object Detection (labelImg)")
+    print("  2. Segmentation (Mask Painter)")
+    choice = input("Numero (1-2) o Invio per annullare: ").strip()
+    if choice == "1":
+        cli_utils.run_in_env("labelimg", SCRIPTS / "launch_labelimg.py", [])
+    elif choice == "2":
+        mp_dir = SCRIPTS / "tools" / "mask-painter"
+        cli_utils.run_in_env("mask_painter", mp_dir / "main.py", [], cwd=mp_dir)
+
+
+# ---------------------------------------------------------------------------
+# New-project interactive flow (algorithm selection lives in the menu)
+# ---------------------------------------------------------------------------
+
+def _new_project_interactive() -> None:
+    print("\n--- Creazione Nuovo Progetto ---")
+    commessa = input("Numero della nuova commessa: ").strip()
+    if not commessa:
+        print("[ERRORE] Il numero della commessa non puo' essere vuoto.")
+        return
+    modello = input("Nome del nuovo modello: ").strip()
+    if not modello:
+        print("[ERRORE] Il nome del modello non puo' essere vuoto.")
+        return
+
+    print("\nScegli il tipo di algoritmo:")
+    print("  1. Classification\n  2. Object_detection\n  3. Segmentation\n  4. Anomaly_detection")
+    algo = input("Inserisci il numero (1-4): ").strip()
+    model_type = ALGO_CHOICES.get(algo)
+    if model_type == "segmentation":
+        print("\nScegli il tipo di Segmentation:")
+        print("  1. Instance Segmentation (Standard)\n  2. YOLOv5 Segmentation")
+        seg = input("Inserisci il numero (1-2): ").strip()
+        if seg == "2":
+            model_type = "yolov5_segmentation"
+        elif seg != "1":
+            print("[ERRORE] Scelta segmentation non valida.")
+            return
+    if not model_type:
+        print("[ERRORE] Scelta non valida.")
+        return
+
+    cmd_new(commessa, modello, model_type)
+
+
+# ---------------------------------------------------------------------------
+# Menu loop
+# ---------------------------------------------------------------------------
+
+MENU = f"""
+===============================================
+ Scegli un task da eseguire:
+===============================================
+ {YELLOW}1. Crea Nuovo Progetto{RESET}
+ {YELLOW}2. Preprocessing immagini{RESET}
+ {YELLOW}3. Train{RESET}
+ {YELLOW}4. Test{RESET}
+ {YELLOW}5. Labeling dei dati{RESET}
+ {YELLOW}6. Esporta Modello in ONNX{RESET}
+ {YELLOW}7. Esporta Modello in Formato Openvino{RESET}
+ {YELLOW}8. Salva Modifiche Dati (DVC){RESET}
+ {YELLOW}0. Esci{RESET}
+==============================================="""
+
+MENU_ACTIONS = {
+    "1": _new_project_interactive,
+    "2": cmd_preprocessing,
+    "3": cmd_train,
+    "4": cmd_test,
+    "5": cmd_labeling,
+    "6": cmd_export_onnx,
+    "7": cmd_export_openvino,
+    "8": cmd_dvc_save,
+}
+
+
+def menu_loop() -> None:
+    while True:
+        _print_banner()
+        print(MENU)
+        choice = input("Digita il numero dell'opzione (0-8): ").strip()
+        if choice == "0":
+            print("Script terminato.")
+            return
+        action = MENU_ACTIONS.get(choice)
+        if action is None:
+            print("Scelta non valida. Riprova.")
+            _pause()
+            continue
+        try:
+            action()
+        except KeyboardInterrupt:
+            print("\nOperazione annullata.")
+        _pause()
+
+
+def main() -> int:
+    if not cli_utils.check_uv():
+        print("ERRORE: 'uv' non e' installato o non e' nel PATH.\n"
+              "Installa uv da https://docs.astral.sh/uv/ e riprova.", file=sys.stderr)
+        return 1
+
+    # Expose the orchestration env's Scripts dir (dvc, ...) on PATH for subprocesses.
+    os.environ["PATH"] = os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")
+
+    parser = argparse.ArgumentParser(prog="vision", description="Vision CLI launcher.")
+    sub = parser.add_subparsers(dest="command")
+
+    p_new = sub.add_parser("new", help="Scaffold a new project")
+    p_new.add_argument("commessa")
+    p_new.add_argument("modello")
+    p_new.add_argument("model_type", choices=create_project.ALGORITHMS)
+
+    p_train = sub.add_parser("train", help="Train a model")
+    p_train.add_argument("commessa", nargs="?")
+
+    p_test = sub.add_parser("test", help="Run inference/testing")
+    p_test.add_argument("commessa", nargs="?")
+
+    p_onnx = sub.add_parser("export-onnx", help="Export a model to ONNX")
+    p_onnx.add_argument("commessa", nargs="?")
+
+    p_ov = sub.add_parser("export-openvino", help="Export a model to OpenVINO + quantize")
+    p_ov.add_argument("commessa", nargs="?")
+
+    sub.add_parser("dvc-save", help="Version dataset changes with DVC")
+    sub.add_parser("preprocessing", help="Launch the preprocessing tool")
+    sub.add_parser("labeling", help="Launch a labeling tool")
+
+    args = parser.parse_args()
+
+    if args.command == "new":
+        cmd_new(args.commessa, args.modello, args.model_type)
+    elif args.command == "train":
+        cmd_train(args.commessa)
+    elif args.command == "test":
+        cmd_test(args.commessa)
+    elif args.command == "export-onnx":
+        cmd_export_onnx(args.commessa)
+    elif args.command == "export-openvino":
+        cmd_export_openvino(args.commessa)
+    elif args.command == "dvc-save":
+        cmd_dvc_save()
+    elif args.command == "preprocessing":
+        cmd_preprocessing()
+    elif args.command == "labeling":
+        cmd_labeling()
+    else:
+        menu_loop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

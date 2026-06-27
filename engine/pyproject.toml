@@ -55,14 +55,13 @@ select = [
 ignore = [
     "E501",  # line too long — handled by formatter
     "B008",  # do not perform function calls in default arguments
+    "E402",  # module import not at top — task scripts bootstrap sys.path first
+             # (insert scripts/ on the path) before importing shared modules.
 ]
 
 [tool.ruff.lint.per-file-ignores]
 # Test mocks are intentionally minimal.
 "tests/mocks/*" = ["F401", "F811"]
-# anomaly_detection vendored code retains upstream style.
-"scripts/anomaly_detection/anomalib/*" = ["ALL"]
-"scripts/object_detection/*" = ["ALL"]
 
 # ---------------------------------------------------------------------------
 # Mypy — optional static type checking

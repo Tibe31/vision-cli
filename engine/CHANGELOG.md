@@ -9,7 +9,25 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- **Unified Python CLI** (`scripts/cli.py` + `scripts/cli_utils.py`): a single,
+  testable launcher that replaces the per-task `scripts/bat/*.bat` orchestration.
+  It renders the same interactive menu, resolves the per-task uv environments
+  (provisioning them on demand, as `_resolve_py.bat` did), and launches each
+  task with the right interpreter. Also exposes direct subcommands
+  (`vision train <commessa>`, `vision test`, `vision new`, `vision export-onnx`,
+  `vision export-openvino`, `vision dvc-save`, `vision preprocessing`,
+  `vision labeling`). `model_selector.choose_model()` returns the selected model
+  in-process, removing the old "Python prints `set` commands captured by a BAT
+  `FOR /F` via a temp file" handshake. New `tests/test_cli.py` covers the
+  environment-mapping logic that was previously untestable batch script.
+
 ### Removed
+- **Obsolete BAT launchers**: `run_training.bat`, `run_testing.bat`,
+  `run_exporting.bat`, `run_openvino_export.bat`, `run_labeling.bat` and
+  `tools/preprocessing-tool.bat` — their logic now lives in the Python CLI.
+  `vision.bat` is a thin shell that runs `uv run --project engine python
+  scripts/cli.py %*`; `_resolve_py.bat` and `run_pytest.bat` are kept.
 - **De-vendored YOLOv5**: deleted the vendored YOLOv5 source tree under
   `scripts/object_detection/` (`models/`, `utils/`, `segment/`, `classify/`,
   `data/`, `export.py`, `val.py`, `hubconf.py`, `benchmarks.py`,

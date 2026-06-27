@@ -34,7 +34,6 @@ if scripts_dir not in sys.path:
 from config_paths import PATHS
 from data_splitter import perform_auto_split
 from onnx_utils import add_onnx_metadata
-
 from ultralytics import YOLO
 
 DEFAULT_MODEL = "yolo11s.pt"
@@ -128,7 +127,7 @@ def train(args: argparse.Namespace) -> None:
     cfg_path = Path(PATHS["data"]) / args.commessa / args.modello / "config.yaml"
     if not cfg_path.exists():
         raise FileNotFoundError(f"Configuration file not found at: {cfg_path}")
-    with open(cfg_path, "r") as f:
+    with open(cfg_path) as f:
         config = yaml.safe_load(f) or {}
 
     model_name = config.get("model") or config.get("weights") or DEFAULT_MODEL

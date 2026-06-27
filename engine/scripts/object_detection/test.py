@@ -23,7 +23,6 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 from shared_utils import select_model_interactively
-
 from ultralytics import YOLO
 
 
@@ -46,7 +45,7 @@ def _imgsz_from_config(commessa: str, modello: str):
     if not cfg_path.exists():
         return None
     try:
-        with open(cfg_path, "r") as f:
+        with open(cfg_path) as f:
             cfg = yaml.safe_load(f) or {}
     except (OSError, yaml.YAMLError):
         return None
