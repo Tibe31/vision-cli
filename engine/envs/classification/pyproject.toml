@@ -8,6 +8,10 @@ requires-python = "==3.9.*"
 dependencies = [
     "pyyaml",
     "tensorflow==2.10.1",
+    # tensorflow==2.10.1 depends on tensorflow-io-gcs-filesystem without an upper
+    # bound; uv would resolve to 0.37.1, which ships no Windows wheel. 0.31.0 is
+    # the last release with a win_amd64 wheel and is compatible with TF 2.10.
+    "tensorflow-io-gcs-filesystem==0.31.0",
     "matplotlib",
     "scipy",
     "numpy==1.26.4",
