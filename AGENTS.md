@@ -1,0 +1,131 @@
+# AGENTS.md — Piano di refactoring vision-cli
+
+> Documento di continuità per l'agente. Descrive **obiettivo, piano concordato,
+> cosa è già fatto, cosa resta** e le decisioni prese con l'utente. Se perdo la
+> memoria, riparto da qui. Lingua di lavoro con l'utente: **italiano**.
+
+## Contesto
+
+`vision-cli` è una piattaforma Computer Vision (monorepo `engine/` + `data/`)
+per classification, object detection, segmentation, anomaly detection. Prima del
+refactor **~45k righe su ~55k erano due librerie clonate** (vendored) dentro
+`engine/scripts/`: anomalib (~26k, mai modificata) e YOLOv5 (~18k, solo 5 file
+integrati). L'orchestrazione era in ~8 file `.bat` fragili (scambio dati
+Python↔batch via `set "..."` + file temporanei).
+
+## Obiettivo concordato con l'utente
+
+1. **De-vendoring**: eliminare i cloni, usare i pacchetti come dipendenze uv pinnate.
+2. **Pluggabilità di versione**: poter scegliere per progetto la **versione del
+   modello** (YOLO v5/v8/v11/v26…, e modello anomalib) e la **versione del
+   pacchetto**. Sono **due assi distinti**:
+   - Asse A (modello) → campo in `config.yaml`, a runtime, gratis.
+   - Asse B (pacchetto) → pin nell'ambiente uv del task, a build-time.
+3. **Manutenibilità**: unificare l'orchestrazione `.bat` in una CLI Python testabile.
+4. L'utente **accetta il cambio di baseline** dei modelli YOLO (per poter passare
+   ad ultralytics unificato).
+
+## Preferenze dell'utente (IMPORTANTI)
+
+- **MAI** firma nei commit: niente `Co-Authored-By`, niente "Generated with Claude".
+  (vedi memoria `no-commit-signature`).
+- **Commit per step, senza push**, su branch dedicato (non su `develop`).
+- Validare le cose davvero (uv sync + smoke test) prima di dichiararle fatte;
+  essere onesti su ciò che non è verificabile qui (training completi: servono
+  GPU + dataset reali dell'utente → validati solo a livello import / e2e sintetico).
+
+## Stato attuale
+
+- **Branch**: `refactor/de-vendor-anomalib` (NON ancora su `develop`, NON pushato).
+- **Ambiente**: Windows, Python-per-task via **uv** (ogni task = progetto uv in
+  `engine/envs/<task>/`, `.venv` isolato). L'orchestrazione gira nell'env `engine`.
+
+### Commit fatti (in ordine)
+| Hash | Step | Sintesi |
+|---|---|---|
+| `06b71ed` | 1 — anomalib de-vendor | −26k righe; `anomalib==0.7.0` pinnato + fix shadowing |
+| `b364034` | 2 — YOLOv5→ultralytics | −18k righe; wrapper sottili, scelta versione via `config.yaml` |
+| `bcb3247` | 3A — CLI Python | `scripts/cli.py` + `cli_utils.py`, rimossi 6 `.bat` |
+| `e534c59` | fix classification | pin `tensorflow-io-gcs-filesystem==0.31.0` (wheel Windows) |
+
+### Roadmap completa (priorità → dettaglio)
+1. ✅ **anomalib de-vendor** — FATTO (`06b71ed`).
+2. ✅ **YOLOv5 → ultralytics** (strada A) — FATTO (`b364034`).
+3. **Orchestrazione**:
+   - ✅ **3A CLI Python** — FATTO (`bcb3247`). Scelta dell'utente: fare solo 3A.
+   - ⬜ **3B backend registry** — NON deciso. Riordino interno: `scripts/backends/`
+     con adapter uniformi `train/test/export(cfg)` per task + registry `tipo→adapter`.
+4. ⬜ **Pin/lock ambienti** — parziale. Lockati: anomaly_detection, object_detection,
+   classification, tests, engine. Gli altri 7 (segmentation, onnx_converter,
+   openvino_env, openvino_quant, preprocessing, labelimg, mask_painter) **risolvono OK**
+   (verificato con `uv lock`); i loro `uv.lock` potrebbero essere ancora da committare.
+5. ⬜ **Pulizia ruff** — 184 problemi pre-esistenti (per lo più W293 auto-fixabili)
+   in file NON toccati dal refactor. Non urgente. E402 è ignorato globalmente di
+   proposito (idioma sys.path-bootstrap in tutti gli entry-script).
+
+## Decisioni tecniche chiave (per non ri-scoprirle)
+
+### anomalib (env `envs/anomaly_detection`)
+- Pin **obbligatori**: `anomalib==0.7.0` (ultima con API legacy
+  `get_configurable_parameters`/`get_model`/`get_datamodule` usata dai wrapper),
+  `numpy==1.26.4` (imgaug usa `np.sctypes`, tolto in NumPy 2), `setuptools<81`
+  (pytorch-lightning 1.9.x importa `pkg_resources`, tolto in setuptools 81),
+  `scikit-learn`+`requests` (importati ma non dichiarati upstream).
+- Wrapper `train.py`/`test.py` **invariati**.
+
+### object_detection (env `envs/object_detection`)
+- `ultralytics==8.3.166` + `onnx>=1.12,<1.18` (evita l'AutoUpdate runtime di
+  ultralytics) + `onnxslim` + `onnxruntime`. `environments=["sys_platform=='win32'"]`.
+- `train.py`/`test.py` riscritti come wrapper sottili sull'API `YOLO`. Il modello
+  si sceglie in `config.yaml` col campo **`model:`** (es. `yolo11s`, `yolov8s`,
+  `yolov5su`, `yolo11s-seg`). Template aggiornato: `weights:` → `model:`.
+- `yolov5_segmentation` riusa gli stessi wrapper (config_paths ripuntato). NOTA:
+  era già **non funzionante** prima (template `yolov5_segmentation/config.yaml`
+  vuoto e nessun blueprint in `ml_pipeline.yaml`).
+
+### CLI (3A)
+- `scripts/cli.py` = menu interattivo (uguale a prima) + sottocomandi:
+  `new/train/test/export-onnx/export-openvino/dvc-save/preprocessing/labeling`.
+- `scripts/cli_utils.py` = risoluzione env uv (come `_resolve_py.bat`) + lancio
+  task con `scripts/` su PYTHONPATH. Testabile (`tests/test_cli.py`).
+- `model_selector.choose_model()` ritorna il dict in-process (basta l'hack `set`).
+- `vision.bat` = shell sottile: `uv run --project engine python scripts/cli.py %*`.
+- Rimossi: `run_training/testing/exporting/openvino_export/labeling.bat`,
+  `tools/preprocessing-tool.bat`. Tenuti: `_resolve_py.bat`, `run_pytest.bat`.
+- `scripts/cli.py` usa `from __future__ import annotations` (Python 3.9 non
+  supporta `str | None` a runtime).
+
+### Fix collaterali (utili sapere)
+- Rinominati `scripts/onnx/`→`scripts/onnx_export/` e `scripts/openvino/`→
+  `scripts/openvino_export/`: con `scripts/` su PYTHONPATH facevano **shadowing**
+  dei pacchetti reali (`find_spec("openvino")` risolveva alla cartella locale).
+- classification: pin `tensorflow-io-gcs-filesystem==0.31.0` (ultima con wheel win).
+
+## Come testare / lanciare (Windows)
+
+```bat
+cd C:\Users\Andrea\Documents\Develop\Mio\vision-cli
+git checkout refactor/de-vendor-anomalib
+vision.bat                         REM menu interattivo
+vision.bat new 1230 st1 object_detection
+vision.bat train 1230              REM comando diretto
+vision.bat test 1230
+cd engine & scripts\bat\run_pytest.bat   REM test suite
+```
+- Dati: `vision-cli\data\data\<commessa>\<modello>\dataset\{images,labels}`.
+  Radice dati sovrascrivibile con `set VISION_DATA_ROOT=...`.
+- Env creati on-demand al primo uso (uv sync). Tutto isolato nei `.venv` uv;
+  nulla nel Python di sistema (eccezione nota: ultralytics può auto-installare a
+  runtime DENTRO il suo venv; il caso onnx è già pinnato).
+
+## Note di validazione
+- Suite engine: **22 pass**, 2 fail **pre-esistenti** (`test_dvc_add_flow`,
+  `test_quantization` — mock/dvc, non legati al refactor; confermato su baseline).
+- Training reali NON eseguibili qui (GPU/dataset). Validati: import API, e2e
+  sintetico YOLO (auto-split→data.yaml→train→ONNX+metadata), import TF/anomalib.
+
+## Prossimo passo
+L'utente sta **testando manualmente su dati reali** (prende lui le immagini).
+In attesa di: esito test manuali; decisione su **3B** (registry) e sul commit dei
+`uv.lock` restanti. Vedi anche i file in `.claude/.../memory/` (`refactor-direction`,
+`no-commit-signature`).
