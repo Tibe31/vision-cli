@@ -46,7 +46,10 @@ Python↔batch via `set "..."` + file temporanei).
 | `06b71ed` | 1 — anomalib de-vendor | −26k righe; `anomalib==0.7.0` pinnato + fix shadowing |
 | `b364034` | 2 — YOLOv5→ultralytics | −18k righe; wrapper sottili, scelta versione via `config.yaml` |
 | `bcb3247` | 3A — CLI Python | `scripts/cli.py` + `cli_utils.py`, rimossi 6 `.bat` |
-| `e534c59` | fix classification | pin `tensorflow-io-gcs-filesystem==0.31.0` (wheel Windows) |
+| `e534c59` | fix classification (TF) | pin `tensorflow-io-gcs-filesystem==0.31.0` — poi superato dal porting |
+| `de58237` | build(uv) | `uv.lock` dei 7 env restanti |
+| `1c32f35` | docs | AGENTS.md |
+| `3d397f9` | 4 — classification → PyTorch | porting TF→torch (GPU Blackwell), rimosso `onnx_converter` |
 
 ### Roadmap completa (priorità → dettaglio)
 1. ✅ **anomalib de-vendor** — FATTO (`06b71ed`).
@@ -55,10 +58,13 @@ Python↔batch via `set "..."` + file temporanei).
    - ✅ **3A CLI Python** — FATTO (`bcb3247`). Scelta dell'utente: fare solo 3A.
    - ⬜ **3B backend registry** — NON deciso. Riordino interno: `scripts/backends/`
      con adapter uniformi `train/test/export(cfg)` per task + registry `tipo→adapter`.
-4. ⬜ **Pin/lock ambienti** — parziale. Lockati: anomaly_detection, object_detection,
-   classification, tests, engine. Gli altri 7 (segmentation, onnx_converter,
-   openvino_env, openvino_quant, preprocessing, labelimg, mask_painter) **risolvono OK**
-   (verificato con `uv lock`); i loro `uv.lock` potrebbero essere ancora da committare.
+4. ✅ **classification → PyTorch** — FATTO (`3d397f9`). Motivo: TF 2.10 (ultima con
+   GPU nativa Windows) non supporta la GPU **Blackwell (RTX 5060)** dell'utente →
+   girava su CPU. Portato su torch cu128 (GPU nativa). Env, wrapper, export ONNX
+   nativo, `.pt` al posto di SavedModel. Validato end-to-end su GPU.
+5. ⬜ **Pin/lock ambienti** — lockati: tutti gli env attivi (anomaly_detection,
+   object_detection, classification, segmentation, openvino_*, preprocessing,
+   labelimg, mask_painter, tests, engine). `onnx_converter` rimosso.
 5. ⬜ **Pulizia ruff** — 184 problemi pre-esistenti (per lo più W293 auto-fixabili)
    in file NON toccati dal refactor. Non urgente. E402 è ignorato globalmente di
    proposito (idioma sys.path-bootstrap in tutti gli entry-script).
@@ -72,6 +78,18 @@ Python↔batch via `set "..."` + file temporanei).
   (pytorch-lightning 1.9.x importa `pkg_resources`, tolto in setuptools 81),
   `scikit-learn`+`requests` (importati ma non dichiarati upstream).
 - Wrapper `train.py`/`test.py` **invariati**.
+
+### classification (env `envs/classification`) — PyTorch
+- `torch==2.8.0`+`torchvision==0.23.0` da indice **cu128** (Blackwell), Python 3.11.
+  MobileNetV2 transfer-learning; input in [0,1] (no normalizzazione ImageNet).
+- Checkpoint = singolo `.pt` (dict: state_dict, num_classes, input_shape,
+  class_names); nome `{batch}_{H}_{W}_{C}_{timestamp}.pt`. Export ONNX nativo
+  `torch.onnx` in-process (niente più `tf2onnx`/env `onnx_converter`, rimosso).
+- **GPU Blackwell**: TF 2.10 (ultima con GPU nativa Windows) copre solo CUDA 11.2/
+  Ampere → non usa la RTX 5060. torch cu128 sì. Modern TF su Windows = solo WSL2.
+- **Nota download**: il wheel torch cu128 è ~3GB; su rete instabile il downloader
+  uv riparte da zero (non riprende). Rimedio: `curl -C -` del `.whl` + `uv pip
+  install <file>`, oppure `UV_HTTP_TIMEOUT` alto + `UV_CONCURRENT_DOWNLOADS=1`.
 
 ### object_detection (env `envs/object_detection`)
 - `ultralytics==8.3.166` + `onnx>=1.12,<1.18` (evita l'AutoUpdate runtime di
