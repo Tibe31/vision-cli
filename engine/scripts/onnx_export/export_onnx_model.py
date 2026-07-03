@@ -1,10 +1,11 @@
 import argparse
+import glob
 import os
+import subprocess
 import sys
 from pathlib import Path
+
 import yaml
-import subprocess
-import glob
 
 # Assicura che la directory degli script sia nel sys.path per importare config_paths
 scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -12,6 +13,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 from config_paths import PATHS
+
 
 def eprint(*args, **kwargs):
     """Stampa messaggi di interazione con l'utente su stderr."""
@@ -23,7 +25,7 @@ def get_model_type_from_config(commessa, modello_name):
     config_path = Path(PATHS["data"]) / commessa / "ml_pipeline.yaml"
     if not config_path.exists():
         raise FileNotFoundError(f"File ml_pipeline.yaml non trovato per la commessa {commessa} in {config_path}")
-    with open(config_path, 'r') as f:
+    with open(config_path) as f:
         full_config = yaml.safe_load(f)
     models_list = full_config.get('models', [])
     for model_entry in models_list:
@@ -67,6 +69,7 @@ def select_item_from_list(items, item_type="elemento", display_base=None):
 # --- Funzioni di conversione --- #
 
 def convert_object_detection(commessa, modello, pt_file_path):
+    """Export a YOLO .pt to ONNX via Ultralytics (runs in the object_detection env)."""
     eprint(f"Conversione del modello: {Path(pt_file_path).name}")
     imgsz = 640
     try:
@@ -78,65 +81,52 @@ def convert_object_detection(commessa, modello, pt_file_path):
         eprint(f"Input non valido, uso il default {imgsz}")
     onnx_artifact_dir = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
     onnx_artifact_dir.mkdir(parents=True, exist_ok=True)
-    model_name = Path(pt_file_path).stem
-    final_onnx_path = onnx_artifact_dir / f"{model_name}.onnx"
-    export_script_path = Path(PATHS["scripts"]) / "object_detection" / "export.py"
-    command = [sys.executable, str(export_script_path), '--weights', str(pt_file_path), '--include', 'onnx', '--opset', '12', '--imgsz', str(imgsz)]
+    final_onnx_path = onnx_artifact_dir / f"{Path(pt_file_path).stem}.onnx"
     try:
-        eprint(f"Eseguo comando: {' '.join(command)}")
-        subprocess.run(command, check=True, capture_output=True, text=True, cwd=Path(pt_file_path).parent)
-        generated_onnx_file = Path(pt_file_path).with_suffix('.onnx')
-        if generated_onnx_file.exists():
-            os.rename(generated_onnx_file, final_onnx_path)
-            eprint(f"\nConversione ONNX completata. Modello salvato in: {final_onnx_path}")
-        else:
-            raise FileNotFoundError(f"File ONNX non trovato in {generated_onnx_file} dopo la conversione.")
-    except (FileNotFoundError, subprocess.CalledProcessError) as e:
-        eprint("--- ERRORE durante la conversione ONNX ---")
-        if isinstance(e, subprocess.CalledProcessError):
-            eprint(f"Return code: {e.returncode}\n--- STDOUT ---\n{e.stdout}\n--- STDERR ---\n{e.stderr}")
-        else:
-            eprint(f"Errore: {e}")
+        from ultralytics import YOLO
+
+        exported = Path(YOLO(str(pt_file_path)).export(format="onnx", opset=12, imgsz=imgsz))
+        if not exported.exists():
+            raise FileNotFoundError(f"File ONNX non trovato in {exported} dopo la conversione.")
+        os.replace(exported, final_onnx_path)
+        eprint(f"\nConversione ONNX completata. Modello salvato in: {final_onnx_path}")
+    except Exception as e:  # noqa: BLE001
+        eprint(f"--- ERRORE durante la conversione ONNX ---\nErrore: {e}")
         sys.exit(1)
 
-def convert_classification(commessa, modello, model_dir_path):
-    eprint(f"Conversione del modello: {Path(model_dir_path).name}")
+def convert_classification(commessa, modello, ckpt_pt_path):
+    """Export a classification .pt checkpoint to ONNX (runs in the classification env)."""
+    eprint(f"Conversione del modello: {Path(ckpt_pt_path).name}")
     onnx_dir = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
     onnx_dir.mkdir(parents=True, exist_ok=True)
-    model_name = Path(model_dir_path).name
-    output_onnx_path = onnx_dir / f"{model_name}.onnx"
-    
+    output_onnx_path = onnx_dir / f"{Path(ckpt_pt_path).stem}.onnx"
     try:
-        # tf2onnx gira nell'ambiente uv dedicato "onnx_converter".
-        # Provisioning:  uv sync --project engine/envs/onnx_converter
-        target_python_exe = os.path.join(
-            PATHS["ai_engine_root"],
-            "envs", "onnx_converter", ".venv", "Scripts", "python.exe",
+        # The classification env now provides torch; rebuild from the checkpoint.
+        sys.path.insert(0, str(Path(PATHS["scripts"]) / "classification"))
+        import torch
+        from model.image_classification_model import ImageClassificationModel
+
+        state = torch.load(str(ckpt_pt_path), map_location="cpu")
+        h, w, c = (int(x) for x in state["input_shape"])
+        cfg = {"model": {"input_shape": state["input_shape"], "num_classes": int(state["num_classes"]),
+                         "dropout": 0.0, "gaussian_noise": 0.0}}
+        model = ImageClassificationModel(cfg, pretrained=False)
+        model.load_state_dict(state["state_dict"])
+        model.eval()
+        torch.onnx.export(
+            model, torch.randn(1, c, h, w), str(output_onnx_path),
+            input_names=["input"], output_names=["output"], opset_version=12,
+            dynamic_axes={"input": {0: "batch"}, "output": {0: "batch"}},
         )
-        if not os.path.exists(target_python_exe):
-            raise FileNotFoundError(
-                f"Interprete dell'ambiente uv 'onnx_converter' non trovato in {target_python_exe}. "
-                f"Crealo con 'uv sync --project engine/envs/onnx_converter'."
-            )
-
-        command = [target_python_exe, "-m", "tf2onnx.convert", "--saved-model", str(model_dir_path), "--output", str(output_onnx_path)]
-        
-        eprint(f"Eseguo comando: {' '.join(command)}")
-        subprocess.run(command, capture_output=True, text=True, check=True, shell=False)
         eprint(f"\nConversione ONNX completata. Modello salvato in: {output_onnx_path}")
-
-    except (FileNotFoundError, subprocess.CalledProcessError) as e:
-        eprint("--- ERRORE durante la conversione ONNX ---")
-        if isinstance(e, subprocess.CalledProcessError):
-            eprint(f"Return code: {e.returncode}\n--- STDOUT ---\n{e.stdout}\n--- STDERR ---\n{e.stderr}")
-        else:
-            eprint(f"Errore: {e}")
+    except Exception as e:  # noqa: BLE001
+        eprint(f"--- ERRORE durante la conversione ONNX ---\nErrore: {e}")
         sys.exit(1)
 
 def convert_segmentation(commessa, modello, ckpt_file_path):
     eprint(f"Conversione del checkpoint: {Path(ckpt_file_path).name}")
     original_config_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
-    with open(original_config_path, 'r') as f:
+    with open(original_config_path) as f:
         config = yaml.safe_load(f)
     temp_config_path = None
     try:
@@ -216,8 +206,8 @@ def main():
                 item_list = sorted(glob.glob(str(models_path / "**/*.pt"), recursive=True), key=os.path.getctime, reverse=True)
                 item_type_str = "modello (.pt)"
             elif model_type == 'classification':
-                item_list = sorted([d for d in models_path.iterdir() if d.is_dir()], key=lambda d: d.stat().st_mtime, reverse=True)
-                item_type_str = "modello (cartella)"
+                item_list = sorted(glob.glob(str(models_path / "**/*.pt"), recursive=True), key=os.path.getctime, reverse=True)
+                item_type_str = "modello (.pt)"
             elif model_type == 'segmentation':
                 item_list = sorted(glob.glob(str(models_path / "**/*.ckpt"), recursive=True), key=os.path.getctime, reverse=True)
                 item_type_str = "checkpoint (.ckpt)"

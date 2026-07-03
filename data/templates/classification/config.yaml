@@ -1,53 +1,41 @@
 train_dir: train
 val_dir: val
 test:
-    threshold: 0.5 
-    mode: standard # modalità di salvataggio immagini: standard oppure folder_split per scarti/buoni
+    threshold: 0.5  # soglia di classificazione (binario) in inferenza
 
 # === Input Configuration ===
 batch_size: 16
 
 use_pretrained_model: false
-pretrained_model_path: "models/4_640_640_3_20250610_154520"  # Inserire se use_pretrained_model è true
-checkpoint_filepath: models/
+pretrained_model_path: "models/16_190_45_3_20250610_154520"  # .pt, se use_pretrained_model è true
 
 model:
     num_classes: 2
     class_names: [0, 1]
-    input_shape: [190,45,3]
+    input_shape: [190, 45, 3]   # [H, W, C]
     dropout: 0.95
     gaussian_noise: 0.5
-    
+
 class_weights:
   enabled: true
 
 # === Training Configuration ===
 epochs: 1
 lr: 0.001
-decay_after_n_epochs: 5
 
-# === Callbacks and Metrics ===
-monitor_metric: val_categorical_accuracy
-mode: max
-
-label_dictionary = {label: idx for idx, label in enumerate(sorted(os.listdir(train_dir)))}
-
-# === Augmentation Parameters ===
+# === Augmentation ===
+# Parametri (stile Keras) interpretati in trasformazioni torchvision. Le immagini
+# sono normalizzate internamente in [0,1]; la validation usa solo il resize.
 show_augmentations: true
 augmentation:
   train:
-    rescale: 0.00392156862745098  # 1./255.
-    rotation_range: 2
-    zoom_range: 0.07
-    width_shift_range: 0.03
-    height_shift_range: 0.03
+    rotation_range: 2            # gradi
+    zoom_range: 0.07            # scala ±
+    width_shift_range: 0.03     # traslazione orizzontale (frazione)
+    height_shift_range: 0.03    # traslazione verticale (frazione)
     brightness_range: [0.7, 1.3]
-    vertical_flip: False
-    horizontal_flip: True
-    fill_mode: constant
-    cval: 0
-  val:
-    rescale: 0.00392156862745098  # 1./255.
+    horizontal_flip: true
+    vertical_flip: false
 
 auto_split:
   enabled: true

@@ -9,6 +9,27 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- **Classification ported from TensorFlow to PyTorch**: rewrote
+  `classification/{train,test}.py`, `model/image_classification_model.py` and
+  the `utils/` helpers on PyTorch + torchvision (MobileNetV2 transfer learning).
+  TensorFlow 2.10 is the last release with native Windows GPU support and only
+  covers CUDA 11.2 / Ampere-era GPUs, so it cannot use modern Blackwell hardware
+  (e.g. RTX 5060); the PyTorch `object_detection`-style cu128 wheels give native
+  Windows GPU. Public behaviour preserved: class-folder datasets, optional
+  auto-split, balanced class weights, dual-metric best checkpoint, ONNX export
+  with best val loss/accuracy metadata, and unchanged CLI signatures. ONNX
+  export is now native `torch.onnx` (in-process), so classification no longer
+  depends on the `onnx_converter` env / `tf2onnx`. The `classification` env is
+  now `torch==2.8.0` + `torchvision==0.23.0` (cu128) + numpy/opencv/pillow/
+  scikit-learn/matplotlib/onnx, Python 3.11. Checkpoints are single `.pt` files
+  (were TF SavedModel dirs); `config.yaml` template cleaned accordingly.
+- **Standalone ONNX export** (`onnx_export/export_onnx_model.py`, menu 6):
+  `convert_classification` now exports a `.pt` checkpoint via `torch.onnx`
+  (was tf2onnx on a SavedModel), and `convert_object_detection` uses Ultralytics
+  `YOLO.export` (the vendored `object_detection/export.py` it called was removed
+  in the YOLOv5→Ultralytics migration).
+
 ### Added
 - **Unified Python CLI** (`scripts/cli.py` + `scripts/cli_utils.py`): a single,
   testable launcher that replaces the per-task `scripts/bat/*.bat` orchestration.
@@ -23,6 +44,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   environment-mapping logic that was previously untestable batch script.
 
 ### Removed
+- **`onnx_converter` env**: deleted (it existed only to run `tf2onnx` for the
+  TensorFlow classifier, which now exports ONNX natively via `torch.onnx`).
 - **Obsolete BAT launchers**: `run_training.bat`, `run_testing.bat`,
   `run_exporting.bat`, `run_openvino_export.bat`, `run_labeling.bat` and
   `tools/preprocessing-tool.bat` — their logic now lives in the Python CLI.

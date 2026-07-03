@@ -51,7 +51,7 @@ uv sync --project engine/envs/segmentation
 uv sync --project engine/envs/anomaly_detection
 uv sync --project engine/envs/object_detection
 # … plus tests, labelimg, mask_painter, openvino_env, openvino_quant,
-#     preprocessing, onnx_converter — and the orchestration env: engine/
+#     preprocessing — and the orchestration env: engine/
 
 # 3 — Launch the platform (auto-syncs any missing environment via uv)
 vision.bat

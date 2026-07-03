@@ -1,95 +1,77 @@
-import tensorflow as tf
-import numpy as np
-from datetime import datetime
+"""Best-checkpoint helper for classification training (PyTorch).
+
+Ports the previous Keras dual-metric checkpoint logic: a new checkpoint is saved
+when validation accuracy improves beyond a tolerance, or when accuracy is stable
+(within tolerance) but the validation loss improves. Tracks the best accuracy /
+loss so they can later be embedded in the exported ONNX metadata.
+"""
+
+from __future__ import annotations
+
+import math
 import os
+from datetime import datetime
+from typing import Callable
 
-class ModelCheckpointCallback:
-    def __init__(self, checkpoint_filepath, monitor='val_loss', mode='min', save_best_only=True, log_dir="logs"):
-        self.checkpoint_filepath = checkpoint_filepath
-        self.monitor = monitor
-        self.mode = mode
-        self.save_best_only = save_best_only
+
+class BestCheckpoint:
+    """Track the best model by a dual accuracy/loss criterion and save it."""
+
+    def __init__(self, checkpoint_path: str, log_dir: str, tolerance: float = 0.001) -> None:
+        self.checkpoint_path = checkpoint_path
         self.log_dir = log_dir
-        
-        # Inizializza i valori migliori qui
-        self.best_accuracy = -np.inf
-        self.best_loss = np.inf
-
-        os.makedirs(os.path.dirname(checkpoint_filepath), exist_ok=True)
+        self.log_file = os.path.join(log_dir, "performance_monitor.txt")
+        self.tolerance = tolerance
+        self.best_accuracy = -math.inf
+        self.best_loss = math.inf
+        os.makedirs(os.path.dirname(checkpoint_path), exist_ok=True)
         os.makedirs(log_dir, exist_ok=True)
 
-    def get_callback(self):
-        class CustomModelCheckpoint(tf.keras.callbacks.Callback):
-            def __init__(self, outer_instance, filepath, monitor, mode, save_best_only, log_dir):
-                super().__init__()
-                self.outer = outer_instance  # Riferimento all'istanza esterna
-                self.filepath = filepath
-                self.monitor = monitor
-                self.mode = mode
-                self.save_best_only = save_best_only
-                self.log_file = os.path.join(log_dir, "performance_monitor.txt")
+    def update(
+        self,
+        epoch: int,
+        val_accuracy: float,
+        val_loss: float,
+        save_fn: Callable[[str], None],
+    ) -> bool:
+        """Evaluate the epoch's metrics and save the model if it improved.
 
-                # Questi sono i migliori valori *di questa specifica run*, non globali
-                self.current_run_best_accuracy = -np.inf
-                self.current_run_best_loss = np.inf
-                self.tolerance = 0.001
+        Args:
+            epoch: Zero-based epoch index.
+            val_accuracy: Validation accuracy for the epoch.
+            val_loss: Validation loss for the epoch.
+            save_fn: Callable that persists the model to the given path.
 
-            def on_epoch_end(self, epoch, logs=None):
-                logs = logs or {}
-                accuracy_key = None
-                loss_key = 'val_loss'
+        Returns:
+            True if the checkpoint was saved this epoch.
+        """
+        save = False
+        if val_accuracy > self.best_accuracy + self.tolerance:
+            save = True
+            reason = f"Accuracy migliorata: {val_accuracy:.4f} > {self.best_accuracy:.4f}"
+        elif (
+            abs(val_accuracy - self.best_accuracy) <= self.tolerance
+            and val_loss < self.best_loss
+        ):
+            save = True
+            reason = (
+                f"Accuracy stabile ({val_accuracy:.4f}), ma loss migliorata: "
+                f"{val_loss:.4f} < {self.best_loss:.4f}"
+            )
+        else:
+            reason = f"Nessun miglioramento: acc={val_accuracy:.4f}, loss={val_loss:.4f}"
 
-                # Cerca metrica di accuratezza
-                for key in logs.keys():
-                    if key in ['val_accuracy', 'val_binary_accuracy', 'val_categorical_accuracy']:
-                        accuracy_key = key
-                        break
-
-                current_accuracy = logs.get(accuracy_key)
-                current_loss = logs.get(loss_key)
-
-                if current_accuracy is None or current_loss is None:
-                    print(f"⚠️ Warning: '{accuracy_key}' o 'val_loss' non presenti nei logs.")
-                    return
-
-                save = False
-                reason = ""
-
-                # LOGICA DUAL METRIC
-                if current_accuracy > self.current_run_best_accuracy + self.tolerance:
-                    save = True
-                    reason = f"Accuracy migliorata: {current_accuracy:.4f} > {self.current_run_best_accuracy:.4f}"
-                elif (abs(current_accuracy - self.current_run_best_accuracy) <= self.tolerance and
-                      current_loss < self.current_run_best_loss):
-                    save = True
-                    reason = f"Accuracy stabile ({current_accuracy:.4f}), ma loss migliorata: {current_loss:.4f} < {self.current_run_best_loss:.4f}"
-                else:
-                    reason = f"Nessun miglioramento: acc={current_accuracy:.4f}, loss={current_loss:.4f}"
-
-                if save:
-                    self.current_run_best_accuracy = max(self.current_run_best_accuracy, current_accuracy)
-                    self.current_run_best_loss = min(self.current_run_best_loss, current_loss)
-                    
-                    # Aggiorna i valori nell'istanza esterna
-                    self.outer.best_accuracy = self.current_run_best_accuracy
-                    self.outer.best_loss = self.current_run_best_loss
-                    
-                    self._save_model(epoch, reason)
-                else:
-                    print(f"[Epoch {epoch+1}] ❌ {reason}")
-
-            def _save_model(self, epoch, reason):
-                self.model.save(self.filepath)
-                log_msg = f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} - Epoch {epoch+1}: model saved. {reason}"
-                with open(self.log_file, "a") as f:
-                    f.write(log_msg + "\n")
-                print(log_msg)
-
-        return CustomModelCheckpoint(
-            outer_instance=self,  # Passa l'istanza di ModelCheckpointCallback
-            filepath=self.checkpoint_filepath,
-            monitor=self.monitor,
-            mode=self.mode,
-            save_best_only=self.save_best_only,
-            log_dir=self.log_dir
-        )
+        if save:
+            self.best_accuracy = max(self.best_accuracy, val_accuracy)
+            self.best_loss = min(self.best_loss, val_loss)
+            save_fn(self.checkpoint_path)
+            msg = (
+                f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} - "
+                f"Epoch {epoch + 1}: model saved. {reason}"
+            )
+            with open(self.log_file, "a") as f:
+                f.write(msg + "\n")
+            print(msg)
+        else:
+            print(f"[Epoch {epoch + 1}] {reason}")
+        return save

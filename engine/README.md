@@ -53,7 +53,7 @@ flowchart TD
 
 | Task | Framework | Export |
 |---|---|---|
-| **Image Classification** | TensorFlow / Keras (MobileNet) | ONNX via tf2onnx |
+| **Image Classification** | PyTorch + torchvision (MobileNetV2) | ONNX (native torch) |
 | **Object Detection** | Ultralytics YOLO (v5/v8/v11/…, PyTorch) | ONNX / OpenVINO |
 | **Semantic Segmentation** | PyTorch Lightning + SMP (U-Net / FPN) | ONNX |
 | **Anomaly Detection** | Anomalib (PaDiM, STFPM, …) | ONNX |

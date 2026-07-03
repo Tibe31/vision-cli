@@ -1,26 +1,38 @@
-# uv project — "classification" task environment (TensorFlow / Keras).
-# Converted from the former Conda env envs/classification.yml.
+# uv project — "classification" task environment (PyTorch).
 # Provision with:  uv sync --project engine/envs/classification
+#
+# Ported from TensorFlow/Keras to PyTorch: TF 2.10 is the last release with
+# native Windows GPU support and only covers CUDA 11.2 / Ampere-era GPUs, so it
+# cannot use modern Blackwell hardware (e.g. RTX 5060). PyTorch ships CUDA 12.8
+# (cu128) Windows wheels that support Blackwell, giving native Windows GPU here.
+#
+# GPU: torch/torchvision come from the PyTorch cu128 index below. On a machine
+# without an NVIDIA GPU they still run (CPU); torch.cuda.is_available() gates it.
 [project]
 name = "vision-cli-classification"
 version = "0"
-requires-python = "==3.9.*"
+requires-python = "==3.11.*"
 dependencies = [
-    "pyyaml",
-    "tensorflow==2.10.1",
-    # tensorflow==2.10.1 depends on tensorflow-io-gcs-filesystem without an upper
-    # bound; uv would resolve to 0.37.1, which ships no Windows wheel. 0.31.0 is
-    # the last release with a win_amd64 wheel and is compatible with TF 2.10.
-    "tensorflow-io-gcs-filesystem==0.31.0",
-    "matplotlib",
-    "scipy",
-    "numpy==1.26.4",
-    "scikit-learn",
+    "torch==2.8.0",
+    "torchvision==0.23.0",
+    "numpy",
     "opencv-python",
-    "protobuf==3.19.0",
+    "pillow",
+    "scikit-learn",
+    "matplotlib",
+    "pyyaml",
+    "onnx",
 ]
 
 [tool.uv]
-# Environment-only project: uv installs the dependencies but does not try to
-# build/install this directory as a package.
 package = false
+
+# PyTorch CUDA 12.8 wheels (Blackwell-capable) come from the dedicated index.
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
