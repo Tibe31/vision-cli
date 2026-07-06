@@ -13,6 +13,7 @@ import pytest
 SCRIPTS_PATH = Path(__file__).parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS_PATH))
 
+import backends  # noqa: E402
 import cli_utils  # noqa: E402
 
 
@@ -29,8 +30,24 @@ import cli_utils  # noqa: E402
         ("anything", "yolov5_segmentation", "object_detection"),
     ],
 )
-def test_resolve_env_for_model_type(model_type, model_env, expected):
-    assert cli_utils.resolve_env_for_model_type(model_type, model_env) == expected
+def test_env_for(model_type, model_env, expected):
+    assert backends.env_for(model_type, model_env) == expected
+
+
+def test_registry_backends_are_consistent():
+    for name, be in backends.REGISTRY.items():
+        assert be.name == name
+        # every declared train/test script must actually exist on disk
+        assert be.train_path.exists(), f"{name}: missing {be.train_path}"
+        assert be.test_path.exists(), f"{name}: missing {be.test_path}"
+        assert be.test_conf_flag in ("--conf-thres", "--threshold")
+
+
+def test_backend_lookup():
+    assert backends.get_backend("segmentation").supports_input_size is True
+    assert backends.get_backend("object_detection").test_conf_flag == "--conf-thres"
+    assert backends.get_backend("anomaly_detection").needs_test_folder is False
+    assert backends.get_backend("nope") is None
 
 
 def test_project_dir_engine_vs_task():

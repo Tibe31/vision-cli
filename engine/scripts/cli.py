@@ -32,6 +32,7 @@ SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
+import backends
 import cli_utils
 import create_project
 import model_selector
@@ -148,12 +149,13 @@ def cmd_train(commessa: str | None = None, modello: str | None = None) -> None:
         return
     modello = model.get("model")
     model_type = model.get("type")
-    env = cli_utils.resolve_env_for_model_type(model_type, model.get("env"))
+    backend = backends.get_backend(model_type)
+    env = backends.env_for(model_type, model.get("env"))
 
-    script = Path(PATHS.get(f"{model_type}_train", ""))
+    script = backend.train_path if backend else None
     print(f"\n--- RIEPILOGO ---\n Commessa: {commessa}\n Modello: {modello}\n"
           f" Tipo: {model_type}\n Env: {env}\n Script: {script}\n")
-    if not script or not script.exists():
+    if script is None or not script.exists():
         print(f"ERRORE: script di training non trovato per '{model_type}'.")
         return
 
@@ -173,14 +175,18 @@ def cmd_test(commessa: str | None = None, modello: str | None = None) -> None:
         return
     modello = model.get("model")
     model_type = model.get("type")
-    env = cli_utils.resolve_env_for_model_type(model_type, model.get("env"))
+    backend = backends.get_backend(model_type)
+    if backend is None:
+        print(f"ERRORE: tipo di modello sconosciuto '{model_type}'.")
+        return
+    env = backends.env_for(model_type, model.get("env"))
 
     test_folder = ARTIFACTS / commessa / modello / "test_folder"
     output_path = ARTIFACTS / commessa / modello / "output"
     model_path = ARTIFACTS / commessa / modello / "models"
 
     # Auto-populate the test folder from a previous validation split if missing.
-    if model_type != "anomaly_detection" and not test_folder.is_dir():
+    if backend.needs_test_folder and not test_folder.is_dir():
         val_split = DATA / commessa / modello / "tmp_split" / "val"
         if val_split.is_dir():
             print(f"Copio i dati di validazione in {test_folder}...")
@@ -191,15 +197,14 @@ def cmd_test(commessa: str | None = None, modello: str | None = None) -> None:
     conf = input("\nInserisci la confidence/threshold (0-1) o premi Invio per i default: ").strip()
     extra: list = []
     if conf:
-        flag = "--conf-thres" if model_type in ("object_detection", "yolov5_segmentation") else "--threshold"
-        extra += [flag, conf]
-    if model_type == "segmentation":
+        extra += [backend.test_conf_flag, conf]
+    if backend.supports_input_size:
         size = input("Input size per l'inferenza 'H W' (es. 1024 1024) o Invio per il default: ").strip()
         if size:
             extra += ["--input-size", *size.split()]
 
-    script = Path(PATHS.get(f"{model_type}_test", ""))
-    if not script or not script.exists():
+    script = backend.test_path
+    if not script.exists():
         print(f"ERRORE: script di test non trovato per '{model_type}'.")
         return
 
@@ -222,7 +227,7 @@ def cmd_export_onnx(commessa: str | None = None) -> None:
         return
     tokens = selection.split()
     modello, model_type = tokens[0], (tokens[1] if len(tokens) > 1 else "")
-    env = cli_utils.resolve_env_for_model_type(model_type)
+    env = backends.env_for(model_type)
     print(f"\n Commessa: {commessa}\n Modello: {modello}\n Tipo: {model_type}\n")
     cli_utils.run_in_env(env, script, [commessa, modello, "--stage", "select_and_export"])
 

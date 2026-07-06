@@ -58,8 +58,11 @@ Python↔batch via `set "..."` + file temporanei).
 2. ✅ **YOLOv5 → ultralytics** (strada A) — FATTO (`b364034`).
 3. **Orchestrazione**:
    - ✅ **3A CLI Python** — FATTO (`bcb3247`). Scelta dell'utente: fare solo 3A.
-   - ⬜ **3B backend registry** — NON deciso. Riordino interno: `scripts/backends/`
-     con adapter uniformi `train/test/export(cfg)` per task + registry `tipo→adapter`.
+   - ✅ **3B backend registry** — FATTO. `scripts/backends.py`: tabella dichiarativa
+     `tipo → Backend(env, train, test, conf_flag, needs_test_folder, input_size)`.
+     La CLI usa il registry al posto delle chiavi `config_paths *_train/_test` +
+     `if model_type`. NOTA: env isolati → è metadati di orchestrazione, NON adapter
+     in-process (i task girano in env uv diversi via subprocess).
 4. ✅ **classification → PyTorch** — FATTO (`3d397f9`). Motivo: TF 2.10 (ultima con
    GPU nativa Windows) non supporta la GPU **Blackwell (RTX 5060)** dell'utente →
    girava su CPU. Portato su torch cu128 (GPU nativa). Env, wrapper, export ONNX

@@ -22,13 +22,12 @@ Command-line usage::
 
 Example::
 
-    python config_paths.py classification_train
-    # → C:/Users/.../vision-cli/engine/scripts/classification/train.py
+    python config_paths.py data
+    # → C:/Users/.../vision-cli/data/data
 """
 
 import os
 import sys
-from typing import Dict
 
 # ---------------------------------------------------------------------------
 # .env support — load before reading environment variables
@@ -59,7 +58,7 @@ AI_DATA_ROOT: str = os.getenv("VISION_DATA_ROOT") or os.path.join(
 # These are YAML key names used inside a project's config.yaml — NOT paths.
 # ---------------------------------------------------------------------------
 
-CONFIG_KEYS: Dict[str, str] = {
+CONFIG_KEYS: dict[str, str] = {
     "training_conf_key": "train_dir",
     "validation_conf_key": "val_dir",
     "testing_conf_key": "test_dir",
@@ -70,7 +69,7 @@ CONFIG_KEYS: Dict[str, str] = {
 # Resolved filesystem paths
 # ---------------------------------------------------------------------------
 
-PATHS: Dict[str, str] = {
+PATHS: dict[str, str] = {
     # --- Semantic config keys (kept here for backward compatibility) ---
     **CONFIG_KEYS,
 
@@ -91,23 +90,13 @@ PATHS: Dict[str, str] = {
     "config_paths": os.path.join(SCRIPTS_DIR, "config_paths.py"),
     "update_model_config": os.path.join(SCRIPTS_DIR, "update_model_config.py"),
 
-    # --- Task-specific training scripts ---
-    "anomaly_detection_train": os.path.join(SCRIPTS_DIR, "anomaly_detection", "train.py"),
-    "anomaly_detection_test": os.path.join(SCRIPTS_DIR, "anomaly_detection", "test.py"),
-    "classification_train": os.path.join(SCRIPTS_DIR, "classification", "train.py"),
-    "classification_test": os.path.join(SCRIPTS_DIR, "classification", "test.py"),
-    "object_detection_train": os.path.join(SCRIPTS_DIR, "object_detection", "train.py"),
-    "object_detection_test": os.path.join(SCRIPTS_DIR, "object_detection", "test.py"),
-    "segmentation_train": os.path.join(SCRIPTS_DIR, "segmentation", "train.py"),
-    "segmentation_test": os.path.join(SCRIPTS_DIR, "segmentation", "test.py"),
+    # Per-task train/test scripts + the uv env each runs in are declared in the
+    # backend registry (scripts/backends.py), which the CLI consults directly.
+
+    # --- Task export helpers still referenced by path ---
     "segmentation_export": os.path.join(
         SCRIPTS_DIR, "segmentation", "onnx", "convert_to_onnx.py"
     ),
-    # YOLO segmentation shares the unified Ultralytics wrappers; the segmentation
-    # task is selected per project via a `-seg` model in config.yaml
-    # (e.g. `model: yolo11s-seg`).
-    "yolov5_segmentation_train": os.path.join(SCRIPTS_DIR, "object_detection", "train.py"),
-    "yolov5_segmentation_test": os.path.join(SCRIPTS_DIR, "object_detection", "test.py"),
 }
 
 

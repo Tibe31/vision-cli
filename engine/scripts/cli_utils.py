@@ -99,14 +99,3 @@ def run_capture(env_name: str, script: Path, args: Sequence[str]) -> Optional[st
             print(proc.stderr, file=sys.stderr)
         return None
     return proc.stdout.strip()
-
-
-def resolve_env_for_model_type(model_type: str, model_env: Optional[str] = None) -> str:
-    """Map a model type (and optional explicit env) to its uv environment name.
-
-    ``yolov5_segmentation`` shares the ``object_detection`` environment.
-    """
-    env = model_env or model_type
-    if env == "yolov5_segmentation":
-        env = "object_detection"
-    return env

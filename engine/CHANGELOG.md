@@ -45,6 +45,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   in the YOLOv5→Ultralytics migration).
 
 ### Added
+- **Backend registry** (`scripts/backends.py`): a single declarative table
+  mapping each model type to its orchestration metadata — the uv environment,
+  the train/test scripts, and per-type UI quirks (confidence flag, whether the
+  test flow needs a test folder, whether it accepts `--input-size`). The CLI
+  now drives train/test/export from this registry instead of the per-type
+  `PATHS["<type>_train"]` lookups + scattered `if model_type == …` branches;
+  the `*_train`/`*_test` keys were removed from `config_paths.py` and
+  `resolve_env_for_model_type` moved to `backends.env_for`. Adding a task is now
+  a single registry entry. Covered by `tests/test_cli.py`.
 - **Unified Python CLI** (`scripts/cli.py` + `scripts/cli_utils.py`): a single,
   testable launcher that replaces the per-task `scripts/bat/*.bat` orchestration.
   It renders the same interactive menu, resolves the per-task uv environments
