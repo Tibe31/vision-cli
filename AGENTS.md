@@ -50,6 +50,8 @@ Python↔batch via `set "..."` + file temporanei).
 | `de58237` | build(uv) | `uv.lock` dei 7 env restanti |
 | `1c32f35` | docs | AGENTS.md |
 | `3d397f9` | 4 — classification → PyTorch | porting TF→torch (GPU Blackwell), rimosso `onnx_converter` |
+| `d3425dd` | docs | AGENTS.md aggiornato (step 4) |
+| `564ab73` | 5 — segmentation cu128 | env cu118→cu128 (GPU Blackwell), torch 2.8/py3.11, drop torchaudio |
 
 ### Roadmap completa (priorità → dettaglio)
 1. ✅ **anomalib de-vendor** — FATTO (`06b71ed`).
@@ -100,6 +102,14 @@ Python↔batch via `set "..."` + file temporanei).
 - `yolov5_segmentation` riusa gli stessi wrapper (config_paths ripuntato). NOTA:
   era già **non funzionante** prima (template `yolov5_segmentation/config.yaml`
   vuoto e nessun blueprint in `ml_pipeline.yaml`).
+- **GPU**: l'env NON specifica un indice CUDA → ultralytics tira torch **CPU** da
+  PyPI. Quindi l'object_detection al momento gira su **CPU**. Per la GPU Blackwell
+  serve lo stesso intervento fatto su classification/segmentation (torch cu128).
+  ⬜ non ancora fatto (l'utente non l'ha richiesto).
+
+### GPU per task (stato)
+- classification ✅ cu128 (GPU) · segmentation ✅ cu128 (GPU) · anomaly_detection:
+  torch da anomalib 0.7 (CPU, wheel PyPI) · object_detection: torch CPU (⬜).
 
 ### CLI (3A)
 - `scripts/cli.py` = menu interattivo (uguale a prima) + sottocomandi:
