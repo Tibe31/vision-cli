@@ -10,6 +10,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Changed
+- **Segmentation env on CUDA 12.8 (Blackwell GPU)**: switched the
+  `segmentation` env from the cu118 PyTorch index to cu128 so it uses modern
+  Blackwell GPUs (e.g. RTX 5060) natively instead of falling back to CPU.
+  Aligned to `torch==2.8.0` / `torchvision==0.23.0` / Python 3.11 (same as the
+  classification env, so they share the cached cu128 wheels); dropped the unused
+  `torchaudio`. Segmentation code is unchanged. Validated: env syncs, the stack
+  imports, and an `smp` FPN/ResNet34 model runs a forward+backward pass on the
+  GPU.
 - **Classification ported from TensorFlow to PyTorch**: rewrote
   `classification/{train,test}.py`, `model/image_classification_model.py` and
   the `utils/` helpers on PyTorch + torchvision (MobileNetV2 transfer learning).
