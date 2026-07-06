@@ -10,6 +10,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Changed
+- **Object detection env on CUDA 12.8 (Blackwell GPU)**: the `object_detection`
+  env let Ultralytics pull the CPU torch build from PyPI, so YOLO training ran
+  on CPU. Pin `torch==2.8.0` / `torchvision==0.23.0` from the cu128 index and
+  align to Python 3.11 (same as the classification & segmentation envs, sharing
+  the cached cu128 wheels) so Ultralytics uses the Blackwell GPU. Validated: a
+  synthetic YOLO training runs on `CUDA:0 (RTX 5060)` and exports ONNX.
 - **Segmentation env on CUDA 12.8 (Blackwell GPU)**: switched the
   `segmentation` env from the cu118 PyTorch index to cu128 so it uses modern
   Blackwell GPUs (e.g. RTX 5060) natively instead of falling back to CPU.

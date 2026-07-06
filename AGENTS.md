@@ -102,14 +102,13 @@ Python↔batch via `set "..."` + file temporanei).
 - `yolov5_segmentation` riusa gli stessi wrapper (config_paths ripuntato). NOTA:
   era già **non funzionante** prima (template `yolov5_segmentation/config.yaml`
   vuoto e nessun blueprint in `ml_pipeline.yaml`).
-- **GPU**: l'env NON specifica un indice CUDA → ultralytics tira torch **CPU** da
-  PyPI. Quindi l'object_detection al momento gira su **CPU**. Per la GPU Blackwell
-  serve lo stesso intervento fatto su classification/segmentation (torch cu128).
-  ⬜ non ancora fatto (l'utente non l'ha richiesto).
+- **GPU** ✅: `torch==2.8.0`+`torchvision==0.23.0` cu128 pinnati (py3.11) → ultralytics
+  usa la GPU Blackwell. Validato: train YOLO su `CUDA:0 (RTX 5060)`.
 
 ### GPU per task (stato)
-- classification ✅ cu128 (GPU) · segmentation ✅ cu128 (GPU) · anomaly_detection:
-  torch da anomalib 0.7 (CPU, wheel PyPI) · object_detection: torch CPU (⬜).
+- classification ✅ cu128 · segmentation ✅ cu128 · object_detection ✅ cu128 ·
+  anomaly_detection ⬜ (CPU: torch legato ad anomalib 0.7 / pytorch-lightning 1.9,
+  aggiornare la GPU lì richiederebbe una versione più nuova di anomalib).
 
 ### CLI (3A)
 - `scripts/cli.py` = menu interattivo (uguale a prima) + sottocomandi:
