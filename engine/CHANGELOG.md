@@ -10,6 +10,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Changed
+- **Faster classification training**: the PyTorch classifier loaded data with
+  `num_workers=0`, so image decoding + augmentation ran single-threaded on the
+  main process and starved the GPU (slow training despite CUDA being used). Add
+  parallel data loading (`num_workers`, default 4, configurable in
+  `config.yaml`) with `pin_memory` + `persistent_workers`, non-blocking host→
+  device transfers, and `cudnn.benchmark` for the fixed input size.
 - **Object detection env on CUDA 12.8 (Blackwell GPU)**: the `object_detection`
   env let Ultralytics pull the CPU torch build from PyPI, so YOLO training ran
   on CPU. Pin `torch==2.8.0` / `torchvision==0.23.0` from the cu128 index and

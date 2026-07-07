@@ -107,8 +107,8 @@ def _evaluate(model, loader, criterion, device, binary: bool) -> tuple[float, fl
     total_loss, correct, total = 0.0, 0, 0
     with torch.no_grad():
         for images, targets in loader:
-            images = images.to(device)
-            targets = targets.to(device)
+            images = images.to(device, non_blocking=True)
+            targets = targets.to(device, non_blocking=True)
             logits = model(images)
             if binary:
                 t = targets.float().unsqueeze(1)
@@ -145,6 +145,9 @@ def main(args: Namespace) -> None:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     gpu = torch.cuda.get_device_name(0) if device.type == "cuda" else "CPU"
     print(f"[RIEPILOGO] Device: {device} ({gpu})")
+    if device.type == "cuda":
+        # Input size is fixed, so let cuDNN autotune the best convolution kernels.
+        torch.backends.cudnn.benchmark = True
 
     # --- Model ---
     if config.get("use_pretrained_model"):
@@ -186,9 +189,16 @@ def main(args: Namespace) -> None:
 
     train_ds = ImageFolder(train_dir, transform=train_tf)
     val_ds = ImageFolder(val_dir, transform=val_tf)
-    train_loader = DataLoader(train_ds, batch_size=batch, shuffle=True, num_workers=0)
-    val_loader = DataLoader(val_ds, batch_size=batch, shuffle=False, num_workers=0)
+    # Parallel data loading keeps the GPU fed: with num_workers=0 image decoding
+    # and augmentation run single-threaded on the main process and starve the GPU.
+    num_workers = int(config.get("num_workers", 4))
+    loader_kwargs: dict = {"num_workers": num_workers, "pin_memory": device.type == "cuda"}
+    if num_workers > 0:
+        loader_kwargs["persistent_workers"] = True
+    train_loader = DataLoader(train_ds, batch_size=batch, shuffle=True, **loader_kwargs)
+    val_loader = DataLoader(val_ds, batch_size=batch, shuffle=False, **loader_kwargs)
     class_names = train_ds.classes
+    print(f"[RIEPILOGO] DataLoader workers: {num_workers} | pin_memory: {device.type == 'cuda'}")
 
     if config.get("show_augmentations"):
         save_augmentation_preview(
@@ -236,8 +246,8 @@ def main(args: Namespace) -> None:
         model.train()
         running_loss, correct, total = 0.0, 0, 0
         for images, targets in train_loader:
-            images = images.to(device)
-            targets = targets.to(device)
+            images = images.to(device, non_blocking=True)
+            targets = targets.to(device, non_blocking=True)
             optimizer.zero_grad()
             logits = model(images)
             if binary:

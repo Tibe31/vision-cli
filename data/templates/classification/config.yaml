@@ -5,6 +5,7 @@ test:
 
 # === Input Configuration ===
 batch_size: 16
+num_workers: 4   # thread paralleli per il caricamento/augmentation dati (0 = single-thread)
 
 use_pretrained_model: false
 pretrained_model_path: "models/16_190_45_3_20250610_154520"  # .pt, se use_pretrained_model è true
