@@ -9,6 +9,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- **openvino_quant env uses CPU torch**: the quantization env pinned torch from
+  the cu118 index (~2.7 GB) but `quant_openvino.py` uses torch/torchvision only
+  for CPU data loading of the calibration set — the quantization itself runs on
+  CPU via nncf/OpenVINO. Switched to the CPU torch build from PyPI
+  (`torch==2.7.1` / `torchvision==0.22.1`), dropping the cu118 index: same
+  behaviour, ~10× smaller download, and no dependency on a CUDA build that never
+  ran on the GPU anyway.
+
 ### Fixed
 - **labelImg env on Windows**: `labelImg` pulled `PyQt5-Qt5` unpinned, which
   resolved to 5.15.19 — a version with no Windows wheel — so `uv sync` for the
