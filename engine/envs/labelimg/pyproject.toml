@@ -7,6 +7,10 @@ version = "0"
 requires-python = "==3.9.*"
 dependencies = [
     "numpy==1.26.4",
+    # labelImg pulls PyQt5 -> PyQt5-Qt5 unpinned, which resolves to 5.15.19 with
+    # no Windows wheel. 5.15.2 is the last PyQt5/PyQt5-Qt5 with a win_amd64 wheel.
+    "pyqt5==5.15.2",
+    "pyqt5-qt5==5.15.2",
     "labelImg",
 ]
 

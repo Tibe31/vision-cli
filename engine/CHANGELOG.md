@@ -9,6 +9,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+- **labelImg env on Windows**: `labelImg` pulled `PyQt5-Qt5` unpinned, which
+  resolved to 5.15.19 — a version with no Windows wheel — so `uv sync` for the
+  `labelimg` env failed. Pin `pyqt5==5.15.2` + `pyqt5-qt5==5.15.2` (the last
+  release with a `win_amd64` wheel). Verified PyQt5 and labelImg import and
+  `labelImg.exe` is present.
+
 ### Changed
 - **Faster classification training**: the PyTorch classifier loaded data with
   `num_workers=0`, so image decoding + augmentation ran single-threaded on the
