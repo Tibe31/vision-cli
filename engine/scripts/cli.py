@@ -97,6 +97,49 @@ def _select_commessa() -> str | None:
     return raw
 
 
+def _config_file_folder(config_file) -> str | None:
+    """Return the model-folder component of a ml_pipeline ``config_file`` entry.
+
+    ``config_file`` looks like ``<commessa>/<modello>/config.yaml``; this returns
+    the ``<modello>`` part, or None if it can't be determined.
+    """
+    if not config_file:
+        return None
+    parts = Path(str(config_file)).parts
+    return parts[1] if len(parts) >= 2 else None
+
+
+def _check_model_config(commessa: str, model: dict) -> bool:
+    """Verify the selected model's config.yaml exists; explain clearly if not.
+
+    Paths are built from the ``model`` field (the folder name), so a common
+    mistake is renaming the folder without updating ``model`` in ml_pipeline.yaml
+    (or vice-versa). Returns True if config.yaml is present, else prints an
+    actionable message and returns False.
+    """
+    modello = model.get("model")
+    cfg = DATA / commessa / modello / "config.yaml"
+    if cfg.exists():
+        return True
+
+    print(f"\n[ERRORE] config.yaml non trovato per il modello '{modello}'.")
+    print(f"  Atteso in: {cfg}")
+
+    folder = _config_file_folder(model.get("config_file"))
+    if folder and folder != modello:
+        print(f"  ATTENZIONE: in ml_pipeline.yaml il campo 'model' e' '{modello}', ma 'config_file'")
+        print(f"  punta alla cartella '{folder}'. Il campo 'model' DEVE coincidere con il nome")
+        print("  della cartella del modello (i path della pipeline si costruiscono da 'model').")
+        print(f"  -> imposta 'model: {folder}' oppure rinomina la cartella in '{modello}'.")
+
+    commessa_dir = DATA / commessa
+    if commessa_dir.is_dir():
+        folders = sorted(d.name for d in commessa_dir.iterdir() if d.is_dir())
+        if folders:
+            print(f"  Cartelle modello presenti in data/data/{commessa}: {', '.join(folders)}")
+    return False
+
+
 # ---------------------------------------------------------------------------
 # Commands
 # ---------------------------------------------------------------------------
@@ -158,6 +201,8 @@ def cmd_train(commessa: str | None = None, modello: str | None = None) -> None:
     if script is None or not script.exists():
         print(f"ERRORE: script di training non trovato per '{model_type}'.")
         return
+    if not _check_model_config(commessa, model):
+        return
 
     cli_utils.run_in_env(env, script, [commessa, modello])
 
@@ -180,6 +225,9 @@ def cmd_test(commessa: str | None = None, modello: str | None = None) -> None:
         print(f"ERRORE: tipo di modello sconosciuto '{model_type}'.")
         return
     env = backends.env_for(model_type, model.get("env"))
+
+    if not _check_model_config(commessa, model):
+        return
 
     test_folder = ARTIFACTS / commessa / modello / "test_folder"
     output_path = ARTIFACTS / commessa / modello / "output"

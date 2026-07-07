@@ -14,6 +14,7 @@ SCRIPTS_PATH = Path(__file__).parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS_PATH))
 
 import backends  # noqa: E402
+import cli  # noqa: E402
 import cli_utils  # noqa: E402
 
 
@@ -48,6 +49,34 @@ def test_backend_lookup():
     assert backends.get_backend("object_detection").test_conf_flag == "--conf-thres"
     assert backends.get_backend("anomaly_detection").needs_test_folder is False
     assert backends.get_backend("nope") is None
+
+
+def test_config_file_folder():
+    assert cli._config_file_folder("111/st1_bobina/config.yaml") == "st1_bobina"
+    assert cli._config_file_folder(None) is None
+    assert cli._config_file_folder("single") is None
+
+
+def test_check_model_config_ok(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    # a model whose folder + config.yaml exist -> OK
+    (tmp_path / "OK" / "m1").mkdir(parents=True)
+    (tmp_path / "OK" / "m1" / "config.yaml").write_text("x: 1")
+    assert cli._check_model_config("OK", {"model": "m1"}) is True
+
+
+def test_check_model_config_folder_mismatch(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    # folder renamed to st1_bobina but the 'model' field still says st1:
+    # config.yaml is missing under st1 and the mismatch must be called out.
+    (tmp_path / "BAD" / "st1_bobina").mkdir(parents=True)
+    (tmp_path / "BAD" / "st1_bobina" / "config.yaml").write_text("x: 1")
+    ok = cli._check_model_config(
+        "BAD", {"model": "st1", "config_file": "BAD/st1_bobina/config.yaml"}
+    )
+    assert ok is False
+    out = capsys.readouterr().out
+    assert "st1_bobina" in out and "config.yaml non trovato" in out
 
 
 def test_project_dir_engine_vs_task():

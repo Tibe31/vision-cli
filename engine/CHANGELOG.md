@@ -45,6 +45,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   in the YOLOv5→Ultralytics migration).
 
 ### Added
+- **Clear model/config validation in the CLI**: before launching a task,
+  `cmd_train`/`cmd_test` now check that the selected model's `config.yaml`
+  exists and, if not, print an actionable message instead of letting the task
+  die with a cryptic `FileNotFoundError`. It specifically detects the common
+  case where a model folder was renamed but the `model` field in
+  `ml_pipeline.yaml` was not updated (the pipeline builds all paths from
+  `model`, so it must match the folder name), and lists the available model
+  folders. Covered by `tests/test_cli.py`.
 - **Backend registry** (`scripts/backends.py`): a single declarative table
   mapping each model type to its orchestration metadata — the uv environment,
   the train/test scripts, and per-type UI quirks (confidence flag, whether the
