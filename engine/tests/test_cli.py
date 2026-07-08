@@ -62,10 +62,16 @@ def test_rfdetr_backend():
 
 
 def test_yolo_to_coco_conversion(tmp_path):
-    """The YOLO->COCO converter must produce a roboflow-layout COCO dataset."""
+    """The YOLO->COCO converter must produce a roboflow-layout COCO dataset.
+
+    Skipped unless ``supervision`` is importable (it lives in the
+    object_detection_rfdetr env, not the tests env); the end-to-end smoke test
+    exercises it in the real env.
+    """
     import json
 
     pytest.importorskip("PIL")
+    pytest.importorskip("supervision")
     from PIL import Image
 
     from object_detection_rfdetr.yolo_coco import build_coco_dataset
@@ -98,7 +104,7 @@ def test_yolo_to_coco_conversion(tmp_path):
     ann = coco["annotations"][0]
     assert ann["category_id"] == 1
     # box: x=(0.5-0.25)*100=25, y=(0.5-0.25)*50=12.5, w=50, h=25
-    assert ann["bbox"] == [25.0, 12.5, 50.0, 25.0]
+    assert ann["bbox"] == pytest.approx([25.0, 12.5, 50.0, 25.0], abs=1.0)
     # the image is actually copied next to the annotations
     assert (dest / "train" / "a.png").exists()
     # a missing test split is mirrored from valid

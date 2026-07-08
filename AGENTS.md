@@ -118,7 +118,8 @@ Python↔batch via `set "..."` + file temporanei).
   `rfdetr` **non pinna torch** → accetta il cu128. `environments=["win32"]`.
 - Le label si continuano a fare in **YOLO** (`dataset/{images,labels}`).
   `yolo_coco.py` converte gli split (post auto-split) nel layout **COCO roboflow**
-  (`{train,valid,test}/_annotations.coco.json`) prima del training. Variante scelta
+  (`{train,valid,test}/_annotations.coco.json`) prima del training, tramite
+  **`supervision`** (`DetectionDataset.from_yolo→as_coco`, dipendenza di rfdetr). Variante scelta
   in `config.yaml` (`model: rfdetr_nano|small|medium|large`; tutte block=32, quindi
   `resolution` multipla di 32). `num_classes` è dedotto da RF-DETR da `len(categories)`.
 - **Mappatura classi**: COCO `category_id = yolo_class + 1` (1-based); `predict`

@@ -4,125 +4,30 @@ RF-DETR trains on the "roboflow" dataset layout: a root directory with
 ``train/``, ``valid/`` and ``test/`` subfolders, each holding the split's images
 plus a single ``_annotations.coco.json``. The rest of vision-cli labels in YOLO
 format (``dataset/labels/*.txt`` alongside ``dataset/images/*``), so this module
-bridges the two: given per-split ``(images_dir, labels_dir)`` pairs and the class
-names, it materialises a ready-to-train COCO dataset.
+bridges the two.
 
-Category ids are ``yolo_class_id + 1`` (COCO is conventionally 1-based, id 0 is
-avoided). RF-DETR builds its dataset with ``remap_category_ids=True`` (sorted
-category ids -> contiguous 0-based training labels), but its ``predict`` reports
-detections back in the *original* category-id space — i.e. ``yolo_class + 1``.
-``test.py`` therefore subtracts 1 to recover the YOLO class. ``num_classes`` is
-derived by RF-DETR from ``len(categories)`` in ``train/_annotations.coco.json``,
-so every split writes the full category table (all classes), even classes absent
-from that split.
+The conversion is delegated to Roboflow's ``supervision`` (already a dependency
+of ``rfdetr``): ``DetectionDataset.from_yolo(...).as_coco(...)`` per split. This
+matches RF-DETR's own convention — ``supervision`` writes ``category_id =
+class_index + 1`` (1-based COCO), and RF-DETR reports predictions back in that
+same original category-id space, so ``test.py`` recovers the YOLO class by
+subtracting 1. ``num_classes`` is derived by RF-DETR from ``len(categories)`` in
+``train/_annotations.coco.json``; ``as_coco`` writes the full class table (from
+``ds.classes``) into every split, even classes absent from that split.
 """
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 
-from PIL import Image
-
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
-
-
-def _coco_categories(names: dict) -> list[dict]:
-    """Build the COCO ``categories`` table from a YOLO ``{id: name}`` mapping."""
-    categories = []
-    for class_id in sorted(int(k) for k in names):
-        categories.append(
-            {"id": class_id + 1, "name": str(names[class_id]), "supercategory": "none"}
-        )
-    return categories
+import supervision as sv
+import yaml
 
 
-def _yolo_line_to_bbox(parts: list[str], width: int, height: int):
-    """Convert one YOLO label line to an absolute COCO ``[x, y, w, h]`` bbox.
-
-    Returns ``(category_index, [x, y, w, h])`` or ``None`` if the line is malformed.
-    """
-    if len(parts) < 5:
-        return None
-    try:
-        cls = int(float(parts[0]))
-        cx, cy, bw, bh = (float(p) for p in parts[1:5])
-    except ValueError:
-        return None
-    abs_w = bw * width
-    abs_h = bh * height
-    x = (cx - bw / 2) * width
-    y = (cy - bh / 2) * height
-    # Clamp to the image bounds; degenerate boxes are dropped by the caller.
-    x = max(0.0, min(x, width))
-    y = max(0.0, min(y, height))
-    abs_w = max(0.0, min(abs_w, width - x))
-    abs_h = max(0.0, min(abs_h, height - y))
-    return cls, [x, y, abs_w, abs_h]
-
-
-def _convert_split(images_dir: Path, labels_dir: Path | None, names: dict,
-                   dest_split: Path) -> tuple[int, int]:
-    """Copy one split's images into ``dest_split`` and write its COCO annotations.
-
-    Returns ``(num_images, num_annotations)``.
-    """
-    dest_split.mkdir(parents=True, exist_ok=True)
-    images: list[dict] = []
-    annotations: list[dict] = []
-    img_id = 0
-    ann_id = 0
-
-    image_files = sorted(
-        p for p in images_dir.iterdir()
-        if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
-    )
-    for img_path in image_files:
-        try:
-            with Image.open(img_path) as im:
-                width, height = im.size
-        except OSError:
-            print(f"[WARN] Immagine illeggibile, saltata: {img_path}")
-            continue
-
-        img_id += 1
-        shutil.copy(img_path, dest_split / img_path.name)
-        images.append(
-            {"id": img_id, "file_name": img_path.name, "width": width, "height": height}
-        )
-
-        label_path = (labels_dir / f"{img_path.stem}.txt") if labels_dir else None
-        if not (label_path and label_path.exists()):
-            continue  # negative / background image — no annotations
-        with open(label_path, encoding="utf-8") as f:
-            for line in f:
-                parts = line.split()
-                parsed = _yolo_line_to_bbox(parts, width, height)
-                if parsed is None:
-                    continue
-                cls, bbox = parsed
-                if bbox[2] <= 0 or bbox[3] <= 0:
-                    continue
-                ann_id += 1
-                annotations.append({
-                    "id": ann_id,
-                    "image_id": img_id,
-                    "category_id": cls + 1,
-                    "bbox": [round(v, 2) for v in bbox],
-                    "area": round(bbox[2] * bbox[3], 2),
-                    "iscrowd": 0,
-                    "segmentation": [],
-                })
-
-    coco = {
-        "images": images,
-        "annotations": annotations,
-        "categories": _coco_categories(names),
-    }
-    with open(dest_split / "_annotations.coco.json", "w", encoding="utf-8") as f:
-        json.dump(coco, f)
-    return len(images), len(annotations)
+def _names_to_classes(names: dict) -> list[str]:
+    """Return class names ordered by YOLO class index from a ``{id: name}`` map."""
+    return [str(names[k]) for k in sorted(int(x) for x in names)]
 
 
 def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
@@ -130,10 +35,10 @@ def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
 
     Args:
         splits: Maps a roboflow split name (``"train"``, ``"valid"``, ``"test"``)
-            to a ``(images_dir, labels_dir)`` pair. ``labels_dir`` may be ``None``.
-            The ``train`` and ``valid`` entries are required by RF-DETR; a missing
-            or empty ``test`` split is mirrored from ``valid`` so the dataset stays
-            self-consistent.
+            to a ``(images_dir, labels_dir)`` pair. ``labels_dir`` may be ``None``
+            (all images treated as background). The ``train`` and ``valid``
+            entries are required by RF-DETR; a missing or empty ``test`` split is
+            mirrored from ``valid`` so the dataset stays self-consistent.
         names: YOLO ``{class_id: class_name}`` mapping.
         dest_root: Output directory (recreated fresh on each call).
 
@@ -145,7 +50,14 @@ def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
         shutil.rmtree(dest_root)
     dest_root.mkdir(parents=True, exist_ok=True)
 
-    counts: dict[str, tuple[int, int]] = {}
+    classes = _names_to_classes(names)
+    # supervision's from_yolo reads class names from a YOLO data.yaml.
+    data_yaml = dest_root / "data.yaml"
+    with open(data_yaml, "w", encoding="utf-8") as f:
+        yaml.safe_dump({"nc": len(classes), "names": classes}, f, sort_keys=False)
+
+    # Chain image/annotation ids across splits so they stay globally unique.
+    next_img_id, next_ann_id = 1, 1
     for split_name, pair in splits.items():
         images_dir, labels_dir = pair
         if not images_dir:
@@ -153,15 +65,29 @@ def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
         images_dir = Path(images_dir)
         if not images_dir.is_dir():
             continue
-        labels_dir = Path(labels_dir) if labels_dir else None
-        n_img, n_ann = _convert_split(images_dir, labels_dir, names, dest_root / split_name)
-        counts[split_name] = (n_img, n_ann)
-        print(f"[COCO] {split_name}: {n_img} immagini, {n_ann} annotazioni")
+        # from_yolo tolerates a missing labels dir (images become background).
+        labels_dir = str(labels_dir) if labels_dir else str(images_dir)
+
+        dataset = sv.DetectionDataset.from_yolo(
+            images_directory_path=str(images_dir),
+            annotations_directory_path=labels_dir,
+            data_yaml_path=str(data_yaml),
+        )
+        split_dir = dest_root / split_name
+        next_img_id, next_ann_id = dataset.as_coco(
+            images_directory_path=str(split_dir),
+            annotations_path=str(split_dir / "_annotations.coco.json"),
+            starting_image_id=next_img_id,
+            starting_annotation_id=next_ann_id,
+        )
+        print(f"[COCO] {split_name}: {len(dataset)} immagini")
+
+    data_yaml.unlink(missing_ok=True)
 
     # RF-DETR's roboflow loader references a test split; when absent, mirror valid
     # so downstream evaluation code always finds a valid COCO folder.
     test_dir = dest_root / "test"
-    if not test_dir.exists() or not (test_dir / "_annotations.coco.json").exists():
+    if not (test_dir / "_annotations.coco.json").exists():
         valid_dir = dest_root / "valid"
         if valid_dir.exists():
             if test_dir.exists():

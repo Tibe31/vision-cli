@@ -19,8 +19,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   cu128 torch build for Blackwell GPU) and its own train/test wrappers under
   `engine/scripts/object_detection_rfdetr/`. Labels are still authored in YOLO
   format: `yolo_coco.py` converts the auto-split YOLO dataset to the RF-DETR
-  (roboflow) COCO layout before training; the model variant is chosen in
-  `config.yaml` (`model: rfdetr_nano|small|medium|large`). Inference converts the
+  (roboflow) COCO layout before training via Roboflow's `supervision`
+  (`DetectionDataset.from_yolo(...).as_coco(...)`, already a dependency of
+  `rfdetr`); the model variant is chosen in `config.yaml`
+  (`model: rfdetr_nano|small|medium|large`). Inference converts the
   predicted 1-based COCO category ids back to YOLO classes and writes annotated
   images + YOLO `.txt` labels, matching the Ultralytics wrapper's output contract
   so the two backends are interchangeable downstream. The wrappers force UTF-8 on
