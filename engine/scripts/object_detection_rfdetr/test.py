@@ -1,0 +1,207 @@
+"""RF-DETR object-detection inference entry point (Roboflow ``rfdetr``).
+
+Thin wrapper around ``RFDETR.predict``. Interactively selects a trained
+``.pth`` checkpoint, runs inference on a folder of images, and saves annotated
+images plus YOLO-format ``.txt`` labels to the output directory — matching the
+contract of the Ultralytics test wrapper so the two backends are interchangeable
+downstream.
+
+Usage::
+
+    python test.py <commessa> <modello> <images_path> <outputs_path> <model_dir> [--conf-thres 0.5]
+"""
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+import yaml
+
+# RF-DETR prints Unicode tables; force UTF-8 on the console streams so the
+# default Windows codepage (cp1252) does not crash with UnicodeEncodeError.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
+# Ensure the shared scripts/ directory is importable (config_paths, shared_utils).
+scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
+
+from config_paths import PATHS
+
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
+
+
+def _select_checkpoint(model_dir: str):
+    """Resolve a trained RF-DETR ``.pth`` checkpoint under ``model_dir``.
+
+    RF-DETR writes checkpoints inside ``models/<run>/`` (not the ``models/`` root
+    the CLI passes), so the search is recursive. ``checkpoint_best_total.pth`` (the
+    consolidated best of regular vs EMA) is preferred; when several runs exist the
+    user is asked to choose, mirroring ``shared_utils.select_model_interactively``.
+    """
+    root = Path(model_dir)
+    if not root.is_dir():
+        raise FileNotFoundError(f"Model directory not found at: {model_dir}")
+
+    candidates = sorted(root.rglob("checkpoint_best_total.pth")) or sorted(root.rglob("*.pth"))
+    if not candidates:
+        raise FileNotFoundError(f"No '.pth' checkpoint found under: {model_dir}")
+    if len(candidates) == 1:
+        print(f"Found single checkpoint, using: {candidates[0].name}")
+        return str(candidates[0])
+
+    separator = "=" * 47
+    print(separator)
+    print("Checkpoint disponibili. Scegli quale usare:")
+    print(separator)
+    for i, path in enumerate(candidates):
+        print(f"  [{i + 1}] {path.parent.name}/{path.name}")
+    print(separator)
+    while True:
+        try:
+            choice = input(f"Inserisci il numero (1-{len(candidates)}) o premi Invio per annullare: ")
+        except (KeyboardInterrupt, EOFError):
+            print("\nSelezione annullata.")
+            return None
+        if not choice.strip():
+            print("\nSelezione annullata.")
+            return None
+        try:
+            idx = int(choice)
+        except ValueError:
+            print("Input non valido. Inserisci un numero.")
+            continue
+        if 1 <= idx <= len(candidates):
+            return str(candidates[idx - 1])
+        print(f"Numero non valido. Inserisci un numero tra 1 e {len(candidates)}.")
+
+
+def get_parser() -> argparse.ArgumentParser:
+    """Return the CLI argument parser."""
+    parser = argparse.ArgumentParser(description="RF-DETR inference (Roboflow rfdetr).")
+    parser.add_argument("commessa", help="Project number (e.g. 1230)")
+    parser.add_argument("modello", help="Station/model name (e.g. st1)")
+    parser.add_argument("images_path", help="Directory of test images.")
+    parser.add_argument("outputs_path", help="Output directory for results.")
+    parser.add_argument("model_dir", help="Directory containing the trained checkpoint(s).")
+    parser.add_argument("--conf-thres", type=float, default=0.5, help="Confidence threshold (0-1).")
+    parser.add_argument("--device", default=None, help="torch device, e.g. cuda, cuda:0 or cpu")
+    return parser
+
+
+def _class_names(commessa: str, modello: str) -> dict:
+    """Read the YOLO ``{id: name}`` mapping from the project config.yaml."""
+    cfg_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
+    if not cfg_path.exists():
+        return {}
+    try:
+        with open(cfg_path) as f:
+            cfg = yaml.safe_load(f) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    return cfg.get("names", {}) or {}
+
+
+def _to_yolo_class(category_id) -> int:
+    """Map an RF-DETR prediction ``class_id`` back to the original YOLO class.
+
+    The COCO categories written by ``yolo_coco`` use ``category_id = yolo_class + 1``
+    (1-based, COCO convention), and RF-DETR's ``predict`` returns those original
+    category ids — so the inverse is ``category_id - 1``.
+    """
+    return max(0, int(category_id) - 1)
+
+
+def _class_name(names: dict, yolo_class: int):
+    """Look up a class name tolerating int/str keys (YAML may load either)."""
+    if yolo_class in names:
+        return names[yolo_class]
+    return names.get(str(yolo_class), yolo_class)
+
+
+def _detections_to_yolo(detections, width: int, height: int) -> list[str]:
+    """Convert supervision Detections (xyxy px) to normalised YOLO label lines."""
+    lines = []
+    class_ids = detections.class_id if detections.class_id is not None else []
+    for (x1, y1, x2, y2), cls in zip(detections.xyxy, class_ids):
+        cx = ((x1 + x2) / 2) / width
+        cy = ((y1 + y2) / 2) / height
+        bw = (x2 - x1) / width
+        bh = (y2 - y1) / height
+        lines.append(f"{_to_yolo_class(cls)} {cx:.6f} {cy:.6f} {bw:.6f} {bh:.6f}")
+    return lines
+
+
+def test(args: argparse.Namespace) -> None:
+    """Run RF-DETR inference on a folder of images."""
+    weights = _select_checkpoint(args.model_dir)
+    if not weights:
+        return
+    print(f"[INFO] Caricamento modello da: {weights}")
+
+    import cv2
+    import supervision as sv
+    from rfdetr import RFDETR
+
+    names = _class_names(args.commessa, args.modello)
+    device = args.device or ("cuda" if _cuda_available() else "cpu")
+    model = RFDETR.from_checkpoint(weights, device=device)
+
+    out_dir = Path(args.outputs_path)
+    labels_dir = out_dir / "labels"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    labels_dir.mkdir(parents=True, exist_ok=True)
+
+    box_annotator = sv.BoxAnnotator()
+    label_annotator = sv.LabelAnnotator()
+
+    images = sorted(
+        p for p in Path(args.images_path).iterdir()
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+    )
+    if not images:
+        print(f"[ATTENZIONE] Nessuna immagine trovata in {args.images_path}")
+        return
+
+    for img_path in images:
+        image = cv2.imread(str(img_path))
+        if image is None:
+            print(f"[WARN] Immagine illeggibile, saltata: {img_path}")
+            continue
+        height, width = image.shape[:2]
+
+        detections = model.predict(str(img_path), threshold=args.conf_thres)
+
+        labels = [
+            f"{_class_name(names, _to_yolo_class(cls))} {conf:.2f}"
+            for cls, conf in zip(
+                detections.class_id if detections.class_id is not None else [],
+                detections.confidence if detections.confidence is not None else [],
+            )
+        ]
+        annotated = box_annotator.annotate(image.copy(), detections)
+        annotated = label_annotator.annotate(annotated, detections, labels)
+        cv2.imwrite(str(out_dir / img_path.name), annotated)
+
+        lines = _detections_to_yolo(detections, width, height)
+        with open(labels_dir / f"{img_path.stem}.txt", "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+
+    print(f"[INFO] Test completato. Risultati salvati in: {args.outputs_path}")
+
+
+def _cuda_available() -> bool:
+    try:
+        import torch
+        return torch.cuda.is_available()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+if __name__ == "__main__":
+    test(get_parser().parse_args())

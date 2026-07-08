@@ -167,7 +167,7 @@ def cmd_new(commessa: str, modello: str, model_type: str) -> None:
 
     dataset_dir = DATA / commessa / modello / "dataset"
     print(f"\nLe immagini per il training vanno posizionate in:\n  {dataset_dir}")
-    if model_type in ("object_detection", "yolov5_segmentation"):
+    if model_type in ("object_detection", "object_detection_rfdetr", "yolov5_segmentation"):
         print("  -> immagini in 'images', label YOLO (.txt) in 'labels'.")
     elif model_type == "segmentation":
         print("  -> immagini in 'images', maschere binarie in 'masks'.")
@@ -367,6 +367,15 @@ def _new_project_interactive() -> None:
     print("  1. Classification\n  2. Object_detection\n  3. Segmentation\n  4. Anomaly_detection")
     algo = input("Inserisci il numero (1-4): ").strip()
     model_type = ALGO_CHOICES.get(algo)
+    if model_type == "object_detection":
+        print("\nScegli il backend di Object Detection:")
+        print("  1. Ultralytics (YOLO v5/v8/v11...)\n  2. RF-DETR (Roboflow, transformer)")
+        od = input("Inserisci il numero (1-2): ").strip()
+        if od == "2":
+            model_type = "object_detection_rfdetr"
+        elif od != "1":
+            print("[ERRORE] Scelta object detection non valida.")
+            return
     if model_type == "segmentation":
         print("\nScegli il tipo di Segmentation:")
         print("  1. Instance Segmentation (Standard)\n  2. YOLOv5 Segmentation")

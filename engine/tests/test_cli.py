@@ -51,6 +51,60 @@ def test_backend_lookup():
     assert backends.get_backend("nope") is None
 
 
+def test_rfdetr_backend():
+    # RF-DETR is a distinct object-detection backend with its own uv env.
+    assert backends.env_for("object_detection_rfdetr", None) == "object_detection_rfdetr"
+    be = backends.get_backend("object_detection_rfdetr")
+    assert be is not None
+    assert be.env == "object_detection_rfdetr"
+    assert be.test_conf_flag == "--conf-thres"
+    assert be.needs_test_folder is True
+
+
+def test_yolo_to_coco_conversion(tmp_path):
+    """The YOLO->COCO converter must produce a roboflow-layout COCO dataset."""
+    import json
+
+    pytest.importorskip("PIL")
+    from PIL import Image
+
+    from object_detection_rfdetr.yolo_coco import build_coco_dataset
+
+    # One train image (100x50) with a single centered box (class 0), one val image.
+    for split in ("train", "val"):
+        img_dir = tmp_path / split / "images"
+        lbl_dir = tmp_path / split / "labels"
+        img_dir.mkdir(parents=True)
+        lbl_dir.mkdir(parents=True)
+        Image.new("RGB", (100, 50), "white").save(img_dir / "a.png")
+        (lbl_dir / "a.txt").write_text("0 0.5 0.5 0.5 0.5\n")
+
+    dest = build_coco_dataset(
+        {
+            "train": (str(tmp_path / "train" / "images"), str(tmp_path / "train" / "labels")),
+            "valid": (str(tmp_path / "val" / "images"), str(tmp_path / "val" / "labels")),
+        },
+        {0: "oggetto"},
+        tmp_path / "coco",
+    )
+
+    coco = json.loads((dest / "train" / "_annotations.coco.json").read_text())
+    # num_classes basis = len(categories); category id is yolo_class + 1.
+    assert len(coco["categories"]) == 1
+    assert coco["categories"][0]["id"] == 1
+    assert coco["categories"][0]["name"] == "oggetto"
+    assert len(coco["images"]) == 1
+    assert len(coco["annotations"]) == 1
+    ann = coco["annotations"][0]
+    assert ann["category_id"] == 1
+    # box: x=(0.5-0.25)*100=25, y=(0.5-0.25)*50=12.5, w=50, h=25
+    assert ann["bbox"] == [25.0, 12.5, 50.0, 25.0]
+    # the image is actually copied next to the annotations
+    assert (dest / "train" / "a.png").exists()
+    # a missing test split is mirrored from valid
+    assert (dest / "test" / "_annotations.coco.json").exists()
+
+
 def test_config_file_folder():
     assert cli._config_file_folder("111/st1_bobina/config.yaml") == "st1_bobina"
     assert cli._config_file_folder(None) is None

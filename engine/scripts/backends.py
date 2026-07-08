@@ -63,6 +63,13 @@ REGISTRY: dict[str, Backend] = {
         "object_detection/train.py", "object_detection/test.py",
         test_conf_flag="--conf-thres",
     ),
+    # RF-DETR (Roboflow) — alternative object-detection backend to Ultralytics.
+    # Own uv env (rfdetr's dependency tree conflicts with ultralytics' pins).
+    "object_detection_rfdetr": Backend(
+        "object_detection_rfdetr", "object_detection_rfdetr",
+        "object_detection_rfdetr/train.py", "object_detection_rfdetr/test.py",
+        test_conf_flag="--conf-thres",
+    ),
     # YOLO segmentation shares the Ultralytics wrappers and the object_detection env.
     "yolov5_segmentation": Backend(
         "yolov5_segmentation", "object_detection",

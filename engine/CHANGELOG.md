@@ -9,6 +9,26 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- **RF-DETR object-detection backend**: a second, pluggable object-detection
+  backend alongside Ultralytics YOLO. When creating a new project the CLI now
+  asks, after "Object detection", to pick the backend — `1. Ultralytics (YOLO)`
+  or `2. RF-DETR (Roboflow, transformer)` — mirroring the existing segmentation
+  sub-menu. RF-DETR maps to the new model type `object_detection_rfdetr` with its
+  own uv env (`engine/envs/object_detection_rfdetr`, `rfdetr[train]` on the
+  cu128 torch build for Blackwell GPU) and its own train/test wrappers under
+  `engine/scripts/object_detection_rfdetr/`. Labels are still authored in YOLO
+  format: `yolo_coco.py` converts the auto-split YOLO dataset to the RF-DETR
+  (roboflow) COCO layout before training; the model variant is chosen in
+  `config.yaml` (`model: rfdetr_nano|small|medium|large`). Inference converts the
+  predicted 1-based COCO category ids back to YOLO classes and writes annotated
+  images + YOLO `.txt` labels, matching the Ultralytics wrapper's output contract
+  so the two backends are interchangeable downstream. The wrappers force UTF-8 on
+  the console streams so RF-DETR's Unicode metric tables do not crash on the
+  Windows cp1252 codepage. Validated end-to-end on `CUDA:0 (RTX 5060)`: synthetic
+  train → `checkpoint_best_total.pth` → ONNX export, then inference producing
+  correctly-classed YOLO labels.
+
 ### Changed
 - **openvino_quant env uses CPU torch**: the quantization env pinned torch from
   the cu118 index (~2.7 GB) but `quant_openvino.py` uses torch/torchvision only

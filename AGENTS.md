@@ -108,10 +108,31 @@ Python↔batch via `set "..."` + file temporanei).
 - **GPU** ✅: `torch==2.8.0`+`torchvision==0.23.0` cu128 pinnati (py3.11) → ultralytics
   usa la GPU Blackwell. Validato: train YOLO su `CUDA:0 (RTX 5060)`.
 
+### object_detection_rfdetr (env `envs/object_detection_rfdetr`) — RF-DETR
+- Secondo backend di object detection (transformer DETR, Roboflow), **pluggable**
+  accanto a ultralytics. Nel menu "Nuovo Progetto", dopo "Object detection", si
+  sceglie il backend: `1. Ultralytics (YOLO)` / `2. RF-DETR`. RF-DETR → nuovo
+  model type **`object_detection_rfdetr`** (registry `backends.py`, env proprio).
+- Env: `rfdetr[train]` (porta pytorch_lightning, pycocotools, albumentations,
+  torchmetrics…) su torch **2.8.0/torchvision 0.23.0 cu128** (GPU Blackwell).
+  `rfdetr` **non pinna torch** → accetta il cu128. `environments=["win32"]`.
+- Le label si continuano a fare in **YOLO** (`dataset/{images,labels}`).
+  `yolo_coco.py` converte gli split (post auto-split) nel layout **COCO roboflow**
+  (`{train,valid,test}/_annotations.coco.json`) prima del training. Variante scelta
+  in `config.yaml` (`model: rfdetr_nano|small|medium|large`; tutte block=32, quindi
+  `resolution` multipla di 32). `num_classes` è dedotto da RF-DETR da `len(categories)`.
+- **Mappatura classi**: COCO `category_id = yolo_class + 1` (1-based); `predict`
+  ritorna il category_id originale → `test.py` sottrae 1 per tornare alla classe YOLO.
+- Wrapper forzano **UTF-8** su stdout/stderr (le tabelle metriche Unicode di RF-DETR
+  crashavano sulla codepage cp1252 di Windows).
+- **GPU** ✅ validato e2e su `CUDA:0 (RTX 5060)`: train sintetico → `checkpoint_best_total.pth`
+  → export ONNX; inferenza → immagini annotate + label YOLO con classe corretta.
+
 ### GPU per task (stato)
 - classification ✅ cu128 · segmentation ✅ cu128 · object_detection ✅ cu128 ·
-  anomaly_detection ⬜ (CPU: torch legato ad anomalib 0.7 / pytorch-lightning 1.9,
-  aggiornare la GPU lì richiederebbe una versione più nuova di anomalib).
+  object_detection_rfdetr ✅ cu128 · anomaly_detection ⬜ (CPU: torch legato ad
+  anomalib 0.7 / pytorch-lightning 1.9, aggiornare la GPU lì richiederebbe una
+  versione più nuova di anomalib).
 
 ### CLI (3A)
 - `scripts/cli.py` = menu interattivo (uguale a prima) + sottocomandi:
