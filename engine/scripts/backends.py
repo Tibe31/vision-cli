@@ -34,6 +34,11 @@ class Backend:
             ``test_folder`` from a previous validation split when it is missing.
         supports_input_size: Whether the test script accepts an ``--input-size``
             override (segmentation only).
+        calib_normalization: How this model type normalises its input, so the
+            OpenVINO INT8 quantization calibrates on data preprocessed the same
+            way the model is actually fed. ``"imagenet"`` = ``[0,1]`` then ImageNet
+            mean/std (segmentation, RF-DETR); ``"zero_one"`` = ``[0,1]`` only, no
+            mean/std (classification, Ultralytics YOLO).
     """
 
     name: str
@@ -43,6 +48,7 @@ class Backend:
     test_conf_flag: str = "--threshold"
     needs_test_folder: bool = True
     supports_input_size: bool = False
+    calib_normalization: str = "imagenet"
 
     @property
     def train_path(self) -> Path:
@@ -57,29 +63,35 @@ REGISTRY: dict[str, Backend] = {
     "classification": Backend(
         "classification", "classification",
         "classification/train.py", "classification/test.py",
+        calib_normalization="zero_one",
     ),
     "object_detection": Backend(
         "object_detection", "object_detection",
         "object_detection/train.py", "object_detection/test.py",
         test_conf_flag="--conf-thres",
+        calib_normalization="zero_one",
     ),
     # RF-DETR (Roboflow) — alternative object-detection backend to Ultralytics.
     # Own uv env (rfdetr's dependency tree conflicts with ultralytics' pins).
+    # Uses ImageNet normalization (DETR/DINOv2 convention).
     "object_detection_rfdetr": Backend(
         "object_detection_rfdetr", "object_detection_rfdetr",
         "object_detection_rfdetr/train.py", "object_detection_rfdetr/test.py",
         test_conf_flag="--conf-thres",
+        calib_normalization="imagenet",
     ),
     # YOLO segmentation shares the Ultralytics wrappers and the object_detection env.
     "yolov5_segmentation": Backend(
         "yolov5_segmentation", "object_detection",
         "object_detection/train.py", "object_detection/test.py",
         test_conf_flag="--conf-thres",
+        calib_normalization="zero_one",
     ),
     "segmentation": Backend(
         "segmentation", "segmentation",
         "segmentation/train.py", "segmentation/test.py",
         supports_input_size=True,
+        calib_normalization="imagenet",
     ),
     "anomaly_detection": Backend(
         "anomaly_detection", "anomaly_detection",

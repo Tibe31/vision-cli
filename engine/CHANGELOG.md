@@ -46,6 +46,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Changed
+- **Model-aware OpenVINO INT8 calibration**: `quant_openvino.py` always
+  normalised the calibration set with ImageNet mean/std. That is correct for
+  segmentation and RF-DETR (which feed `[0,1]` + ImageNet mean/std) but wrong for
+  classification and Ultralytics YOLO (which feed `[0,1]` only), so their INT8
+  statistics were collected on unrealistic inputs. The normalization is now a
+  per-model-type property (`Backend.calib_normalization` in the registry:
+  `zero_one` for classification / object_detection / yolov5_segmentation,
+  `imagenet` for segmentation / object_detection_rfdetr); `cmd_export_openvino`
+  resolves the model type from `ml_pipeline.yaml` and passes `--normalization`
+  to the quantizer. Both profiles validated end-to-end (ONNX→IR→INT8).
 - **openvino_quant env uses CPU torch**: the quantization env pinned torch from
   the cu118 index (~2.7 GB) but `quant_openvino.py` uses torch/torchvision only
   for CPU data loading of the calibration set — the quantization itself runs on

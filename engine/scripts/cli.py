@@ -28,6 +28,8 @@ import shutil
 import sys
 from pathlib import Path
 
+import yaml
+
 # Ensure the shared scripts/ directory is importable.
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS_DIR not in sys.path:
@@ -108,6 +110,22 @@ def _config_file_folder(config_file) -> str | None:
         return None
     parts = Path(str(config_file)).parts
     return parts[1] if len(parts) >= 2 else None
+
+
+def _model_type_for(commessa: str, modello: str) -> str | None:
+    """Look up a model's ``type`` from the commessa's ml_pipeline.yaml."""
+    ml_path = DATA / commessa / "ml_pipeline.yaml"
+    if not ml_path.exists():
+        return None
+    try:
+        with open(ml_path) as f:
+            data = yaml.safe_load(f) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+    for entry in data.get("models", []):
+        if entry.get("model") == modello:
+            return entry.get("type")
+    return None
 
 
 def _check_model_config(commessa: str, model: dict) -> bool:
@@ -337,11 +355,19 @@ def cmd_export_openvino(commessa: str | None = None) -> None:
 
     quant_out = ARTIFACTS / commessa / modello / "quantized_models" / onnx_name
     quant_script = SCRIPTS / "openvino_export" / "quant_openvino.py"
+
+    # Calibrate on data preprocessed the way the model is actually fed: the
+    # normalization profile is model-type metadata (see backends.Backend).
+    model_type = _model_type_for(commessa, modello)
+    backend = backends.get_backend(model_type) if model_type else None
+    normalization = backend.calib_normalization if backend else "imagenet"
+
     print("\n--- Inizio Quantizzazione Modello ---")
     cli_utils.run_in_env(
         "openvino_quant", quant_script,
         ["--model", ov_path, "--val_dataset", val_dataset,
-         "--output_dir", str(quant_out), "--model_name", onnx_name],
+         "--output_dir", str(quant_out), "--model_name", onnx_name,
+         "--normalization", normalization],
     )
 
 

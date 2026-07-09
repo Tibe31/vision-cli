@@ -149,6 +149,15 @@ Python↔batch via `set "..."` + file temporanei).
   (stessa via `supervision` del training rfdetr). YOLO resta la **sorgente unica**;
   il COCO è un deliverable derivato. Gira nell'env `object_detection_rfdetr`.
 
+### Quantizzazione OpenVINO INT8 — calibrazione model-aware
+- Il preprocessing di calibrazione deve combaciare con l'input reale del modello.
+  Profilo per tipo in `Backend.calib_normalization`:
+  - `zero_one` (`[0,1]`, no mean/std): classification, object_detection (YOLO), yolov5_segmentation.
+  - `imagenet` (`[0,1]` + ImageNet mean/std): segmentation, object_detection_rfdetr.
+- `cmd_export_openvino` risolve il tipo da `ml_pipeline.yaml` (`_model_type_for`) e
+  passa `--normalization` a `quant_openvino.py`. Prima era sempre ImageNet (giusto per
+  seg/rfdetr, **sbagliato** per classification/YOLO). Entrambi i profili validati e2e.
+
 ### CLI (3A)
 - `scripts/cli.py` = menu interattivo (uguale a prima) + sottocomandi:
   `new/train/test/export-onnx/export-openvino/dvc-save/preprocessing/labeling`.

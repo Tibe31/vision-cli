@@ -98,6 +98,13 @@ def main():
     parser.add_argument("--output_dir", required=True, help="Directory to save the quantized model.")
     parser.add_argument("--model_name", required=True, help="Name of the model to use for the output file.")
     parser.add_argument("--max_val_images", type=int, default=500, help="Maximum number of validation images to use.")
+    parser.add_argument(
+        "--normalization", choices=["imagenet", "zero_one"], default="imagenet",
+        help="Calibration preprocessing: 'imagenet' = [0,1] + ImageNet mean/std "
+             "(segmentation, RF-DETR); 'zero_one' = [0,1] only (classification, "
+             "Ultralytics YOLO). Must match how the model is actually fed so INT8 "
+             "statistics are collected on realistic inputs.",
+    )
     args = parser.parse_args()
 
     # Instantiate your uncompressed model
@@ -146,14 +153,21 @@ def main():
     # Get input size from the model, passing the determined layout
     height, width = get_input_size(model, model_layout)
 
-    # Provide validation part of the dataset to collect statistics needed for the compression algorithm
+    # Provide validation part of the dataset to collect statistics needed for the
+    # compression algorithm. The preprocessing must match how the model is fed at
+    # inference (see --normalization): ToTensor already yields [0, 1]; ImageNet
+    # mean/std is added only for models trained with it (segmentation, RF-DETR).
     IMAGE_NET_MEAN = [0.485, 0.456, 0.406]
     IMAGE_NET_STD = [0.229, 0.224, 0.225]
     transform_list = [
         transforms.Resize((height, width)),
         transforms.ToTensor(),
-        transforms.Normalize(mean=IMAGE_NET_MEAN, std=IMAGE_NET_STD)
     ]
+    if args.normalization == "imagenet":
+        print("Calibration normalization: [0,1] + ImageNet mean/std.")
+        transform_list.append(transforms.Normalize(mean=IMAGE_NET_MEAN, std=IMAGE_NET_STD))
+    else:
+        print("Calibration normalization: [0,1] only (no ImageNet mean/std).")
     # Add permutation only if the model expects NHWC layout, as ToTensor() produces NCHW
     if model_layout == ov.Layout("NHWC"):
         print("Adding NCHW to NHWC permutation to the transform pipeline.")

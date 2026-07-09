@@ -61,6 +61,27 @@ def test_rfdetr_backend():
     assert be.needs_test_folder is True
 
 
+def test_calib_normalization_profiles():
+    # [0,1]-only models (classification, Ultralytics YOLO) vs ImageNet-normalised
+    # models (segmentation, RF-DETR) — drives the OpenVINO INT8 calibration.
+    assert backends.get_backend("classification").calib_normalization == "zero_one"
+    assert backends.get_backend("object_detection").calib_normalization == "zero_one"
+    assert backends.get_backend("yolov5_segmentation").calib_normalization == "zero_one"
+    assert backends.get_backend("segmentation").calib_normalization == "imagenet"
+    assert backends.get_backend("object_detection_rfdetr").calib_normalization == "imagenet"
+
+
+def test_model_type_for(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    (tmp_path / "C1").mkdir()
+    (tmp_path / "C1" / "ml_pipeline.yaml").write_text(
+        "models:\n  - model: st1\n    type: object_detection_rfdetr\n"
+    )
+    assert cli._model_type_for("C1", "st1") == "object_detection_rfdetr"
+    assert cli._model_type_for("C1", "nope") is None  # model not listed
+    assert cli._model_type_for("CX", "st1") is None    # commessa without ml_pipeline
+
+
 def test_yolo_to_coco_conversion(tmp_path):
     """The YOLO->COCO converter must produce a roboflow-layout COCO dataset.
 
