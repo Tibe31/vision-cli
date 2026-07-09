@@ -128,6 +128,13 @@ Python↔batch via `set "..."` + file temporanei).
   crashavano sulla codepage cp1252 di Windows).
 - **GPU** ✅ validato e2e su `CUDA:0 (RTX 5060)`: train sintetico → `checkpoint_best_total.pth`
   → export ONNX; inferenza → immagini annotate + label YOLO con classe corretta.
+- **OpenVINO** ✅: il path ONNX→OpenVINO→INT8 esistente funziona **senza modifiche**
+  (verificato e2e). `mo` converte l'ONNX RF-DETR (deformable attention inclusa) in IR;
+  la calibrazione di `quant_openvino.py` usa normalizzazione ImageNet = **esattamente**
+  l'input di RF-DETR (`means=[.485,.456,.406]`, `stds=[.229,.224,.225]`), quindi INT8 accurata.
+- **names dict o lista**: `yolo_coco._names_to_classes` / `test._class_name` accettano
+  sia `{0: cane}` sia `[cane, gatto]` (le label `.txt` hanno sempre l'id intero; i nomi
+  sono solo display).
 
 ### GPU per task (stato)
 - classification ✅ cu128 · segmentation ✅ cu128 · object_detection ✅ cu128 ·

@@ -38,7 +38,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the console streams so RF-DETR's Unicode metric tables do not crash on the
   Windows cp1252 codepage. Validated end-to-end on `CUDA:0 (RTX 5060)`: synthetic
   train → `checkpoint_best_total.pth` → ONNX export, then inference producing
-  correctly-classed YOLO labels.
+  correctly-classed YOLO labels. The existing ONNX→OpenVINO→INT8 path already
+  handles RF-DETR unchanged (verified end-to-end): `mo` converts the RF-DETR
+  ONNX — deformable-attention graph included — to IR, and the quantization
+  calibration's ImageNet normalization exactly matches RF-DETR's input
+  (`means=[0.485,0.456,0.406]`, `stds=[0.229,0.224,0.225]`), so INT8 calibration
+  is accurate.
 
 ### Changed
 - **openvino_quant env uses CPU torch**: the quantization env pinned torch from
@@ -50,6 +55,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   ran on the GPU anyway.
 
 ### Fixed
+- **RF-DETR class names accept dict or list form**: the YOLO→COCO converter and
+  the inference class-name lookup assumed `names` was a `{id: name}` dict and
+  broke on the list form (`names: [cane, gatto]`) or numeric string keys. Both
+  forms are now handled. (Class ids in the YOLO `.txt` labels are always
+  integers; `names` only maps them to human-readable labels for display.)
 - **labelImg env on Windows**: `labelImg` pulled `PyQt5-Qt5` unpinned, which
   resolved to 5.15.19 — a version with no Windows wheel — so `uv sync` for the
   `labelimg` env failed. Pin `pyqt5==5.15.2` + `pyqt5-qt5==5.15.2` (the last

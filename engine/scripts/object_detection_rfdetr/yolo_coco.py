@@ -25,9 +25,17 @@ import supervision as sv
 import yaml
 
 
-def _names_to_classes(names: dict) -> list[str]:
-    """Return class names ordered by YOLO class index from a ``{id: name}`` map."""
-    return [str(names[k]) for k in sorted(int(x) for x in names)]
+def _names_to_classes(names) -> list[str]:
+    """Return class names in YOLO class-index order.
+
+    Accepts either YAML form of ``names``: a ``{class_id: name}`` mapping (keys
+    ordered numerically, tolerating int or str keys) or a plain ``[name0, name1,
+    ...]`` list (already in index order). Names are human-readable labels only —
+    the YOLO ``.txt`` files always carry the integer class id, never the string.
+    """
+    if isinstance(names, dict):
+        return [str(names[k]) for k in sorted(names, key=lambda k: int(k))]
+    return [str(n) for n in names]
 
 
 def _write_data_yaml(classes: list[str], path: Path) -> None:

@@ -117,11 +117,19 @@ def _to_yolo_class(category_id) -> int:
     return max(0, int(category_id) - 1)
 
 
-def _class_name(names: dict, yolo_class: int):
-    """Look up a class name tolerating int/str keys (YAML may load either)."""
-    if yolo_class in names:
+def _class_name(names, yolo_class: int):
+    """Look up a class name from the ``names`` config (dict or list form).
+
+    ``names`` may be a ``{id: name}`` dict (int or str keys) or a ``[name, ...]``
+    list. Falls back to the integer class id when no name is available.
+    """
+    if isinstance(names, dict):
+        if yolo_class in names:
+            return names[yolo_class]
+        return names.get(str(yolo_class), yolo_class)
+    if isinstance(names, (list, tuple)) and 0 <= yolo_class < len(names):
         return names[yolo_class]
-    return names.get(str(yolo_class), yolo_class)
+    return yolo_class
 
 
 def _detections_to_yolo(detections, width: int, height: int) -> list[str]:
