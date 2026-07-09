@@ -135,6 +135,13 @@ Python↔batch via `set "..."` + file temporanei).
   anomalib 0.7 / pytorch-lightning 1.9, aggiornare la GPU lì richiederebbe una
   versione più nuova di anomalib).
 
+### export-dataset (YOLO→COCO)
+- Menu **9** / `vision export-dataset <commessa>`: converte il dataset YOLO
+  (`dataset/{images,labels}`) in un COCO flat (`_annotations.coco.json` + immagini)
+  in `artifacts/<commessa>/<modello>/coco_export`. Riusa `yolo_coco.export_coco`
+  (stessa via `supervision` del training rfdetr). YOLO resta la **sorgente unica**;
+  il COCO è un deliverable derivato. Gira nell'env `object_detection_rfdetr`.
+
 ### CLI (3A)
 - `scripts/cli.py` = menu interattivo (uguale a prima) + sottocomandi:
   `new/train/test/export-onnx/export-openvino/dvc-save/preprocessing/labeling`.

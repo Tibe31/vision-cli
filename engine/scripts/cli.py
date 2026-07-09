@@ -16,6 +16,7 @@ Or invoke a command directly::
     python cli.py new   <commessa> <modello> <model_type>
     python cli.py export-onnx <commessa>
     python cli.py export-openvino <commessa>
+    python cli.py export-dataset <commessa>
     python cli.py dvc-save
 """
 
@@ -261,6 +262,28 @@ def cmd_test(commessa: str | None = None, modello: str | None = None) -> None:
     )
 
 
+def cmd_export_dataset(commessa: str | None = None, modello: str | None = None) -> None:
+    """Export a project's YOLO-labelled dataset to COCO format."""
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+
+    model = model_selector.choose_model(commessa)
+    if not model:
+        return
+    modello = model.get("model")
+
+    out_dir = ARTIFACTS / commessa / modello / "coco_export"
+    script = SCRIPTS / "object_detection_rfdetr" / "export_dataset.py"
+    # Runs in the rfdetr env (it provides `supervision`, which does the conversion).
+    cli_utils.run_in_env(
+        "object_detection_rfdetr", script,
+        [commessa, modello, "--format", "coco", "--out", str(out_dir)],
+    )
+
+
 def cmd_export_onnx(commessa: str | None = None) -> None:
     """Export a trained model to ONNX (two-stage handshake, as in the BAT)."""
     if commessa is None:
@@ -408,6 +431,7 @@ MENU = f"""
  {YELLOW}6. Esporta Modello in ONNX{RESET}
  {YELLOW}7. Esporta Modello in Formato Openvino{RESET}
  {YELLOW}8. Salva Modifiche Dati (DVC){RESET}
+ {YELLOW}9. Esporta Dataset in COCO{RESET}
  {YELLOW}0. Esci{RESET}
 ==============================================="""
 
@@ -420,6 +444,7 @@ MENU_ACTIONS = {
     "6": cmd_export_onnx,
     "7": cmd_export_openvino,
     "8": cmd_dvc_save,
+    "9": cmd_export_dataset,
 }
 
 
@@ -427,7 +452,7 @@ def menu_loop() -> None:
     while True:
         _print_banner()
         print(MENU)
-        choice = input("Digita il numero dell'opzione (0-8): ").strip()
+        choice = input("Digita il numero dell'opzione (0-9): ").strip()
         if choice == "0":
             print("Script terminato.")
             return
@@ -472,6 +497,9 @@ def main() -> int:
     p_ov = sub.add_parser("export-openvino", help="Export a model to OpenVINO + quantize")
     p_ov.add_argument("commessa", nargs="?")
 
+    p_ds = sub.add_parser("export-dataset", help="Export a YOLO dataset to COCO")
+    p_ds.add_argument("commessa", nargs="?")
+
     sub.add_parser("dvc-save", help="Version dataset changes with DVC")
     sub.add_parser("preprocessing", help="Launch the preprocessing tool")
     sub.add_parser("labeling", help="Launch a labeling tool")
@@ -488,6 +516,8 @@ def main() -> int:
         cmd_export_onnx(args.commessa)
     elif args.command == "export-openvino":
         cmd_export_openvino(args.commessa)
+    elif args.command == "export-dataset":
+        cmd_export_dataset(args.commessa)
     elif args.command == "dvc-save":
         cmd_dvc_save()
     elif args.command == "preprocessing":

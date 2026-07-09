@@ -10,6 +10,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`export-dataset` CLI command (YOLO → COCO)**: new menu entry (9) and
+  subcommand `vision export-dataset <commessa>` that converts a project's
+  YOLO-labelled dataset (`dataset/{images,labels}`) into a flat COCO folder
+  (images + `_annotations.coco.json`) under `artifacts/<commessa>/<modello>/
+  coco_export`, ready to share or import into Roboflow / RF-DETR / other COCO
+  tooling. Reuses the same `supervision`-based converter as the RF-DETR training
+  path (`yolo_coco.export_coco`), so YOLO labels remain the single source of
+  truth. Runs in the `object_detection_rfdetr` env (which provides
+  `supervision`).
 - **RF-DETR object-detection backend**: a second, pluggable object-detection
   backend alongside Ultralytics YOLO. When creating a new project the CLI now
   asks, after "Object detection", to pick the backend — `1. Ultralytics (YOLO)`

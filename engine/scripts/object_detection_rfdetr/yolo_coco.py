@@ -30,6 +30,53 @@ def _names_to_classes(names: dict) -> list[str]:
     return [str(names[k]) for k in sorted(int(x) for x in names)]
 
 
+def _write_data_yaml(classes: list[str], path: Path) -> None:
+    """Write a minimal YOLO data.yaml (nc + names) for ``from_yolo`` to read."""
+    with open(path, "w", encoding="utf-8") as f:
+        yaml.safe_dump({"nc": len(classes), "names": classes}, f, sort_keys=False)
+
+
+def export_coco(images_dir, labels_dir, names: dict, out_dir) -> tuple[Path, int]:
+    """Export a single YOLO-labelled dataset to a flat COCO folder.
+
+    Produces ``out_dir/`` containing the images plus one ``_annotations.coco.json``
+    (the standard single-folder COCO layout, directly loadable by Roboflow /
+    RF-DETR). Unlike :func:`build_coco_dataset` this does not split — it is the
+    ``export-dataset --format coco`` deliverable for the whole labelled set.
+
+    Args:
+        images_dir: Directory of images.
+        labels_dir: Directory of YOLO ``.txt`` labels (``None`` -> all background).
+        names: YOLO ``{class_id: class_name}`` mapping.
+        out_dir: Output directory (recreated fresh).
+
+    Returns:
+        ``(out_dir, num_images)``.
+    """
+    out_dir = Path(out_dir)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    classes = _names_to_classes(names)
+    data_yaml = out_dir / "data.yaml"
+    _write_data_yaml(classes, data_yaml)
+
+    images_dir = str(images_dir)
+    labels_dir = str(labels_dir) if labels_dir and Path(labels_dir).is_dir() else images_dir
+    dataset = sv.DetectionDataset.from_yolo(
+        images_directory_path=images_dir,
+        annotations_directory_path=labels_dir,
+        data_yaml_path=str(data_yaml),
+    )
+    dataset.as_coco(
+        images_directory_path=str(out_dir),
+        annotations_path=str(out_dir / "_annotations.coco.json"),
+    )
+    data_yaml.unlink(missing_ok=True)
+    return out_dir, len(dataset)
+
+
 def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
     """Materialise an RF-DETR (roboflow) COCO dataset under ``dest_root``.
 
@@ -53,8 +100,7 @@ def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
     classes = _names_to_classes(names)
     # supervision's from_yolo reads class names from a YOLO data.yaml.
     data_yaml = dest_root / "data.yaml"
-    with open(data_yaml, "w", encoding="utf-8") as f:
-        yaml.safe_dump({"nc": len(classes), "names": classes}, f, sort_keys=False)
+    _write_data_yaml(classes, data_yaml)
 
     # Chain image/annotation ids across splits so they stay globally unique.
     next_img_id, next_ann_id = 1, 1
