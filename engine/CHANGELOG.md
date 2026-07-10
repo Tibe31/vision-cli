@@ -46,6 +46,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Changed
+- **Unified dataset splitter**: object detection, classification and
+  segmentation each shipped their own auto-split implementation (plus a
+  fourth, broken standalone CLI in `segmentation/split_dataset.py` that
+  imported a non-existent module) with diverging semantics — the root cause of
+  the "auto-split trains on the wrong folder" bug class. `scripts/data_splitter.py`
+  now hosts a single partitioning engine with two layout adapters (paired
+  ``images``+companion folders; stratified class folders) and one thin entry
+  point per task with the existing call signatures. Unified guarantees, now
+  shared by every task: **deterministic splits** (seeded, `auto_split.seed`,
+  default 42 — OD and classification were previously unseeded, so every run
+  produced a different split), **never-empty validation split** when the val
+  ratio is > 0 (segmentation could previously produce an empty val on small
+  datasets and crash the datamodule), and **fresh output directory** on every
+  run (segmentation previously copied over a stale split, mixing runs).
+  Covered by 13 new unit tests and re-validated end-to-end on GPU for all
+  three task families (segmentation, classification, RF-DETR).
 - **Lint-clean codebase + lint gate in CI**: fixed all 126 outstanding ruff
   violations across the legacy scripts (import order, dead variables, legacy
   `typing.List`, whitespace) and added a `lint` job to the CI workflow. Fixed

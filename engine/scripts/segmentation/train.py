@@ -35,10 +35,11 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 from config_paths import PATHS
+from data_splitter import perform_segmentation_auto_split
 from onnx_utils import add_onnx_metadata
 from src.data.datamodule import SegmentationDataModule
 from src.models.unet import SegmentationModels
-from src.utils.dataset_utils import show_augmentation_samples, split_dataset
+from src.utils.dataset_utils import show_augmentation_samples
 
 
 def load_config(config_path):
@@ -69,7 +70,7 @@ def main():
     # without it the user provides dataset/{train,val} directly.
     if config.get('auto_split', {}).get('enabled', False):
         print("Auto-split enabled. Preparing to split dataset...")
-        splits_dir = split_dataset(config, dataset_root)
+        splits_dir = perform_segmentation_auto_split(config, dataset_root)
         if not splits_dir:
             print("[ERRORE] Auto-split fallito: controlla 'auto_split' nel config.")
             sys.exit(1)

@@ -1,8 +1,6 @@
 """Utility functions for dataset splitting, config loading and previews."""
 
 import os
-import random
-import shutil
 
 import matplotlib
 import numpy as np
@@ -69,91 +67,3 @@ def load_config(config_path):
     with open(config_path) as f:
         config = yaml.safe_load(f)
     return config
-
-def split_dataset(config, dataset_root, ext='.png', seed=42):
-    """
-    Split the dataset into train, val, and test folders with images and masks.
-
-    Reads ``<dataset_root>/[source_dir/]images`` + ``masks`` and writes the
-    splits under ``<dataset_root>/<output_dir>/{train,val,test}/{images,masks}``.
-    Ratios come from ``config['split_ratios']``.
-
-    Args:
-        config (dict): Configuration dictionary.
-        dataset_root (str): Absolute path to the root of the dataset for the current project.
-        ext (str): File extension to filter images (default: '.png')
-        seed (int): Random seed for reproducibility
-
-    Returns:
-        str | None: Absolute path of the split directory (to be used as the
-        datamodule's ``splits_dir``), or ``None`` on error.
-    """
-    auto_split_cfg = config.get('auto_split', {})
-    # source_dir is optional: empty/'.'/missing means the dataset root itself
-    # (the project scaffold creates dataset/images + dataset/masks directly).
-    source_folder = auto_split_cfg.get('source_dir') or ''
-    if source_folder == '.':
-        source_folder = ''
-    output_folder = auto_split_cfg.get('output_dir')
-
-    if not output_folder:
-        print("Error: 'output_dir' must be defined in 'auto_split' config.")
-        return None
-
-    # Construct absolute paths
-    images_dir = os.path.join(dataset_root, source_folder, 'images')
-    masks_dir = os.path.join(dataset_root, source_folder, 'masks')
-    split_dir = os.path.join(dataset_root, output_folder)
-
-    print(f"Source images directory: {images_dir}")
-    print(f"Destination splits directory: {split_dir}")
-
-    split_config = config.get('split_ratios', {
-        'train': 0.7,
-        'val': 0.15,
-        'test': 0.15
-    })
-    train_ratio = split_config.get('train', 0.7)
-    val_ratio = split_config.get('val', 0.15)
-
-    if not os.path.isdir(images_dir):
-        print(f"Error: Source images directory not found at {images_dir}")
-        return None
-
-    # Gather and shuffle all image files
-    all_files = [f for f in os.listdir(images_dir) if f.endswith(ext)]
-    random.seed(seed)
-    random.shuffle(all_files)
-
-    n_total = len(all_files)
-    n_train = int(train_ratio * n_total)
-    n_val = int(val_ratio * n_total)
-
-    train_files = all_files[:n_train]
-    val_files = all_files[n_train:n_train+n_val]
-    test_files = all_files[n_train+n_val:]
-
-    splits = {'train': train_files, 'val': val_files, 'test': test_files}
-
-    for split, files in splits.items():
-        if not files:
-            continue
-        split_images_dir = os.path.join(split_dir, split, 'images')
-        split_masks_dir = os.path.join(split_dir, split, 'masks')
-        os.makedirs(split_images_dir, exist_ok=True)
-        os.makedirs(split_masks_dir, exist_ok=True)
-        for fname in files:
-            src_img = os.path.join(images_dir, fname)
-            src_mask = os.path.join(masks_dir, fname)
-            dst_img = os.path.join(split_images_dir, fname)
-            dst_mask = os.path.join(split_masks_dir, fname)
-            shutil.copy2(src_img, dst_img)
-            if os.path.exists(src_mask):
-                shutil.copy2(src_mask, dst_mask)
-            else:
-                print(f"Warning: mask not found for {fname}, skipping mask copy.")
-    print(f"Splits created in {split_dir}!")
-    print(f"Train: {len(train_files)} images ({train_ratio*100:.1f}%)")
-    print(f"Val: {len(val_files)} images ({val_ratio*100:.1f}%)")
-    print(f"Test: {len(test_files)} images ({100 - (train_ratio*100 + val_ratio*100):.1f}%)")
-    return split_dir

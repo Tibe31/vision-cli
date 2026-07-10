@@ -17,11 +17,8 @@ from __future__ import annotations
 import argparse
 import datetime
 import os
-import random
-import shutil
 import sys
 from argparse import Namespace
-from pathlib import Path
 
 import matplotlib
 import numpy as np
@@ -33,6 +30,7 @@ from torchvision.datasets import ImageFolder
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from config_paths import PATHS  # noqa: E402
+from data_splitter import perform_classification_auto_split  # noqa: E402
 from model.image_classification_model import ImageClassificationModel  # noqa: E402
 from onnx_utils import add_onnx_metadata  # noqa: E402
 from utils.callbacks import BestCheckpoint  # noqa: E402
@@ -43,8 +41,6 @@ from utils.utils import (  # noqa: E402
     save_augmentation_preview,
 )
 
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif"}
-
 
 def parse_args() -> Namespace:
     """Parse and return command-line arguments."""
@@ -54,51 +50,6 @@ def parse_args() -> Namespace:
     parser.add_argument("--config", default="config.yaml", help="Config filename in the station folder")
     parser.add_argument("--device", default=None, help="Force device: cuda or cpu (default: auto)")
     return parser.parse_args()
-
-
-def perform_classification_auto_split(
-    cfg: dict, project_number: str, station_number: str
-) -> tuple[str, str, str]:
-    """Split a class-folder dataset into train/val/test preserving class structure.
-
-    Creates ``tmp_split/{train,val,test}/<class>/`` next to the dataset and
-    returns the three absolute directory paths.
-    """
-    auto_cfg = cfg.get("auto_split", {}) or {}
-    val_split = float(auto_cfg.get("val_split", 0.2))
-    test_split = float(auto_cfg.get("test_split", 0.0))
-
-    project_root = Path(PATHS["data"]) / project_number / station_number
-    source_root = project_root / "dataset"
-    if not source_root.exists():
-        raise FileNotFoundError(f"Dataset folder not found: {source_root}")
-
-    class_dirs = [d for d in source_root.iterdir() if d.is_dir()]
-    if not class_dirs:
-        raise FileNotFoundError(f"No class sub-folders found in {source_root}")
-
-    output_dir = project_root / auto_cfg.get("output_dir", "tmp_split")
-    if output_dir.exists():
-        shutil.rmtree(output_dir)
-    splits = {name: output_dir / name for name in ("train", "val", "test")}
-    for path in splits.values():
-        path.mkdir(parents=True, exist_ok=True)
-
-    for class_dir in class_dirs:
-        images = [f for f in class_dir.iterdir() if f.is_file() and f.suffix.lower() in IMAGE_EXTENSIONS]
-        random.shuffle(images)
-        n = len(images)
-        n_val = max(int(n * val_split), 1) if val_split > 0 and n > 0 else 0
-        n_test = int(n * test_split)
-        n_train = max(n - n_val - n_test, 0)
-        plan = ["train"] * n_train + ["val"] * n_val + ["test"] * n_test
-        random.shuffle(plan)
-        for img_path, dest in zip(images, plan):
-            dest_dir = splits[dest] / class_dir.name
-            dest_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy(img_path, dest_dir)
-
-    return str(splits["train"]), str(splits["val"]), str(splits["test"])
 
 
 def _evaluate(model, loader, criterion, device, binary: bool) -> tuple[float, float]:

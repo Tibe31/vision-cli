@@ -27,19 +27,14 @@ dataset_root/
 - Each split (`train`, `val`, `test`) contains an `images/` folder with input images and a `masks/` folder with the corresponding masks. The mask filenames must match the image filenames.
 
 ## Dataset Splitting
-Dataset splitting is performed **automatically** when you launch training with `scripts/train.py`. The utility functions for splitting (`split_dataset`) and config loading (`load_config`) are located in `src/segmentation/utils/dataset_utils.py`.
-
-A CLI script (`scripts/split_dataset.py`) is also available if you want to manually split the dataset (for example, to inspect or modify the splits before training):
-
-```bash
-python scripts/split_dataset.py
-```
-This will create the `train/`, `val/`, and `test/` folders with the correct structure inside the directory specified by `data.splits_dir` in your config.
-
-## Training
-Update your `configs/config.yaml` to point to the new split folders:
-- `data.splits_dir`: path to the folder containing `train/`, `val/`, `test/` (e.g., `dataset_creation/`)
-- `data.images_dir` and `data.masks_dir` are only needed for the initial split, not for training.
+Dataset splitting is performed **automatically** when you launch training with
+`scripts/segmentation/train.py` (when `auto_split.enabled` is true in the
+project's `config.yaml`). The splitter is the shared, task-agnostic
+`scripts/data_splitter.py` (`perform_segmentation_auto_split`): it reads
+`dataset/{images,masks}`, writes `dataset/<output_dir>/{train,val,test}/{images,masks}`
+deterministically (seeded), and the ratios come from `split_ratios` in the
+config. With `auto_split` disabled, populate `dataset/{train,val}` (and
+optionally `test`) manually with the same `images/` + `masks/` layout.
 
 To start training:
 ```bash

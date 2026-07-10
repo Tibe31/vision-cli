@@ -168,9 +168,16 @@ Python↔batch via `set "..."` + file temporanei).
   (prima non matchavano nulla); rimosso shim `parse_yaml.py`.
 - **LICENSE**: decisione rimandata dall'utente (il badge dice "Proprietary", file
   assente — da risolvere prima della pubblicazione).
-- Restano aperti (proposti, non richiesti): unificazione dei 3 splitter, schema
-  validation config (pydantic), modalità non-interattiva, comando `evaluate` con
-  metriche, supporto Linux/macOS.
+- **Splitter unificato** (2026-07-10): `data_splitter.py` ora contiene il motore
+  unico (`_partition` + `split_paired_folders`/`split_class_folders`) e i tre
+  entry point per task (`perform_auto_split`, `perform_classification_auto_split`,
+  `perform_segmentation_auto_split`) con firme invariate. Garanzie comuni: split
+  deterministico (`auto_split.seed`, default 42), val mai vuoto se ratio>0, output
+  ricreato fresco. Rimossi: splitter locale in classification/train.py, split_dataset
+  in segmentation/dataset_utils, CLI rotto segmentation/split_dataset.py.
+  13 unit test (`tests/test_split.py`) + e2e GPU su tutti e tre i task.
+- Restano aperti (proposti, non richiesti): schema validation config (pydantic),
+  modalità non-interattiva, comando `evaluate` con metriche, supporto Linux/macOS.
 
 ### Quantizzazione OpenVINO INT8 — calibrazione model-aware
 - Il preprocessing di calibrazione deve combaciare con l'input reale del modello.
