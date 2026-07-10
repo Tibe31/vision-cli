@@ -131,18 +131,52 @@ def _model_type_for(commessa: str, modello: str) -> str | None:
     return None
 
 
+def _validate_config_schema(cfg_path: Path, model_type: str) -> bool:
+    """Validate config.yaml against the task's schema; print errors if any.
+
+    Runs in the orchestration env *before* provisioning/launching the heavy
+    task environment, so a typo'd config fails in a second with a pointed
+    message instead of being silently ignored mid-training. Degrades
+    gracefully (skip + warning) if pydantic is unavailable.
+    """
+    try:
+        from config_schemas import validate_config
+    except ImportError:
+        print("[AVVISO] pydantic non disponibile: salto la validazione del config "
+              "(esegui 'uv sync --project engine').")
+        return True
+
+    try:
+        with open(cfg_path, encoding="utf-8") as f:
+            config = yaml.safe_load(f) or {}
+    except yaml.YAMLError as exc:
+        print(f"\n[ERRORE] config.yaml non e' YAML valido: {exc}")
+        return False
+
+    errors = validate_config(model_type, config)
+    if not errors:
+        return True
+
+    print(f"\n[ERRORE] config.yaml non valido per il tipo '{model_type}' ({cfg_path}):")
+    for err in errors:
+        print(f"  - {err}")
+    print("  Correggi il file e rilancia.")
+    return False
+
+
 def _check_model_config(commessa: str, model: dict) -> bool:
-    """Verify the selected model's config.yaml exists; explain clearly if not.
+    """Verify the selected model's config.yaml exists and is valid.
 
     Paths are built from the ``model`` field (the folder name), so a common
     mistake is renaming the folder without updating ``model`` in ml_pipeline.yaml
-    (or vice-versa). Returns True if config.yaml is present, else prints an
-    actionable message and returns False.
+    (or vice-versa). When the file exists, its content is validated against the
+    task's schema (see ``config_schemas``). Returns True only if both checks
+    pass; otherwise prints an actionable message and returns False.
     """
     modello = model.get("model")
     cfg = DATA / commessa / modello / "config.yaml"
     if cfg.exists():
-        return True
+        return _validate_config_schema(cfg, model.get("type"))
 
     print(f"\n[ERRORE] config.yaml non trovato per il modello '{modello}'.")
     print(f"  Atteso in: {cfg}")

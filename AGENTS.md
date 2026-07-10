@@ -184,8 +184,18 @@ Python↔batch via `set "..."` + file temporanei).
   UTC): progetto sintetico → train CPU → ONNX → inference via CLI reale
   (`engine/tests/e2e/make_classification_project.py`). Validato locale con stdin
   chiuso su classification e segmentation (entrambi i mode).
-- Restano aperti (proposti, non richiesti): schema validation config (pydantic),
-  comando `evaluate` con metriche, supporto Linux/macOS.
+- **Validazione schema config** (2026-07-10): `scripts/config_schemas.py` (pydantic,
+  env engine+tests) — schemi per classification/od/yolo_seg/rfdetr/segmentation,
+  `extra="forbid"` con suggerimento "forse intendevi" (difflib), vincoli di valore
+  (input_size %32, variante rfdetr, nc vs names...). Gate in `cli._check_model_config`
+  → blocca il lancio PRIMA di provisionare l'env task. anomaly_detection esclusa di
+  proposito (config OmegaConf di anomalib, validata dalla libreria). Test: ogni
+  template deve validare col suo schema (pin template↔schema). NOTA: annotations
+  `typing.Optional/Union` obbligatorie in config_schemas.py (pydantic le valuta a
+  runtime su py3.9) — per-file-ignore UP006/UP007/UP035 in ruff. Config 111 reale
+  verificato: valida.
+- Restano aperti (proposti, non richiesti): comando `evaluate` con metriche,
+  supporto Linux/macOS.
 
 ### Quantizzazione OpenVINO INT8 — calibrazione model-aware
 - Il preprocessing di calibrazione deve combaciare con l'input reale del modello.

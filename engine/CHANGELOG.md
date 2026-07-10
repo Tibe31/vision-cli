@@ -10,6 +10,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **Config schema validation (pydantic)**: every project `config.yaml` is now
+  validated against a per-task schema (`scripts/config_schemas.py`) by the CLI
+  *before* provisioning/launching the task environment, killing the worst
+  config failure mode — a typo'd key (`epoch` vs `epochs`) or wrong type being
+  silently ignored while the run proceeds with defaults. Unknown keys are
+  rejected with a "did you mean" suggestion; errors are path-qualified
+  (`model.input_shape: ...`) and value-checked (segmentation `input_size`
+  multiple of 32, RF-DETR variant/resolution, `nc` vs `names` count, positive
+  epochs/batch/lr...). Every task template is pinned to its schema by a test,
+  so templates and schemas cannot drift apart. `anomaly_detection` is
+  intentionally not covered (its config is anomalib's own OmegaConf schema,
+  validated by the library). Degrades gracefully (skip + warning) if pydantic
+  is missing. Verified live through the real CLI: a corrupted config is
+  refused in ~a second with pointed messages, a valid one trains end-to-end;
+  the existing commessa 111 config validates unchanged.
 - **Non-interactive mode (scriptable CLI) + e2e smoke in CI**: every command
   can now run without a human at the keyboard, while the interactive menu
   stays the default and unchanged. The rule: passing ``modello`` on the

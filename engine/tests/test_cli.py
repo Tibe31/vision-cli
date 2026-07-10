@@ -147,6 +147,40 @@ def test_check_model_config_ok(tmp_path, monkeypatch):
     assert cli._check_model_config("OK", {"model": "m1"}) is True
 
 
+def test_check_model_config_schema_invalid(tmp_path, monkeypatch, capsys):
+    """A config with a typo'd key is refused before launching the task."""
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    (tmp_path / "C1" / "m1").mkdir(parents=True)
+    (tmp_path / "C1" / "m1" / "config.yaml").write_text(
+        "epoch: 5\nbatch: 4\n"  # typos: epochs/batch_size missing
+        "lr: 0.001\nmodel:\n  num_classes: 2\n  input_shape: [64, 64, 3]\n"
+    )
+    ok = cli._check_model_config("C1", {"model": "m1", "type": "classification"})
+    assert ok is False
+    out = capsys.readouterr().out
+    assert "config.yaml non valido" in out
+    assert "epoch" in out and "forse intendevi" in out
+
+
+def test_check_model_config_schema_valid(tmp_path, monkeypatch):
+    """A schema-conforming config passes the gate."""
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    (tmp_path / "C1" / "m1").mkdir(parents=True)
+    (tmp_path / "C1" / "m1" / "config.yaml").write_text(
+        "epochs: 5\nbatch_size: 4\nlr: 0.001\n"
+        "model:\n  num_classes: 2\n  input_shape: [64, 64, 3]\n"
+    )
+    assert cli._check_model_config("C1", {"model": "m1", "type": "classification"}) is True
+
+
+def test_check_model_config_no_schema_type_passes(tmp_path, monkeypatch):
+    """Types without a schema (anomaly_detection) skip validation."""
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    (tmp_path / "C1" / "m1").mkdir(parents=True)
+    (tmp_path / "C1" / "m1" / "config.yaml").write_text("dataset:\n  name: custom\n")
+    assert cli._check_model_config("C1", {"model": "m1", "type": "anomaly_detection"}) is True
+
+
 def test_check_model_config_folder_mismatch(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "DATA", tmp_path)
     # folder renamed to st1_bobina but the 'model' field still says st1:

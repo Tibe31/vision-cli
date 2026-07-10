@@ -19,6 +19,8 @@ dependencies = [
     "dvc>=3.0",
     "python-dotenv>=1.0",
     "pyfiglet>=1.0",
+    # config.yaml schema validation (scripts/config_schemas.py)
+    "pydantic>=2.5",
 ]
 
 [tool.uv]
@@ -62,6 +64,10 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Test mocks are intentionally minimal.
 "tests/mocks/*" = ["F401", "F811"]
+# Pydantic evaluates annotations at RUNTIME: on Python 3.9 `X | Y` and builtin
+# generics raise TypeError when the models are built, so typing.Optional/Union/
+# Dict/List are required here — the pyupgrade rewrites would break the module.
+"scripts/config_schemas.py" = ["UP006", "UP007", "UP035"]
 
 # ---------------------------------------------------------------------------
 # Mypy — optional static type checking
