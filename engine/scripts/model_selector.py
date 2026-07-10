@@ -1,18 +1,12 @@
-"""Interactive model selector for Windows batch environments.
+"""Interactive model selector.
 
-Reads ``ml_pipeline.yaml`` for a given *commessa*, shows an interactive
-selection menu on stderr, and prints the result as Windows ``SET`` commands
-to stdout so the calling BAT script can capture them with ``FOR /F``.
-
-Output format (stdout)::
-
-    set "modello=st1"
-    set "model_type=anomaly_detection"
-    set "model_env=anomaly_detection"
+Reads ``ml_pipeline.yaml`` for a given *commessa* and shows an interactive
+selection menu. The CLI imports :func:`choose_model` in-process; the legacy
+script mode prints the result as Windows ``SET`` commands to stdout.
 
 Usage::
 
-    python parse_yaml.py <commessa>
+    python model_selector.py <commessa>
 """
 
 import os

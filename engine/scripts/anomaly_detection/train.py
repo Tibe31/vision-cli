@@ -9,9 +9,9 @@ results.
 # SPDX-License-Identifier: Apache-2.0
 
 import logging
-import warnings
 import os
 import sys
+import warnings
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
 
@@ -20,9 +20,6 @@ scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from omegaconf import OmegaConf
-from pytorch_lightning import Trainer, seed_everything
-
 from anomalib.config import get_configurable_parameters
 from anomalib.data import get_datamodule
 from anomalib.data.utils import TestSplitMode
@@ -30,6 +27,8 @@ from anomalib.models import get_model
 from anomalib.utils.callbacks import LoadModelCallback, get_callbacks
 from anomalib.utils.loggers import get_experiment_logger
 from config_paths import PATHS
+from omegaconf import OmegaConf
+from pytorch_lightning import Trainer, seed_everything
 
 logger = logging.getLogger(__name__)
 

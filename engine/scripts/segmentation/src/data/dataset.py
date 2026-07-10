@@ -1,8 +1,8 @@
-from torchvision import transforms
-from torchvision.transforms import InterpolationMode
-from torch.utils.data import Dataset
 import numpy as np
 from PIL import Image
+from torch.utils.data import Dataset
+from torchvision import transforms
+from torchvision.transforms import InterpolationMode
 
 
 class SegmentationDataset(Dataset):

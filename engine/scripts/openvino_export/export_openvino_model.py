@@ -1,10 +1,11 @@
 import argparse
+import glob
 import os
+import subprocess
 import sys
 from pathlib import Path
+
 import yaml
-import subprocess
-import glob
 
 # Assicura che la directory degli script sia nel sys.path per importare config_paths
 scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -12,6 +13,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 from config_paths import PATHS
+
 
 def eprint(*args, **kwargs):
     """Stampa messaggi di interazione con l'utente su stderr."""
@@ -23,7 +25,7 @@ def get_model_type_from_config(commessa, modello_name):
     config_path = Path(PATHS["data"]) / commessa / "ml_pipeline.yaml"
     if not config_path.exists():
         raise FileNotFoundError(f"File ml_pipeline.yaml non trovato per la commessa {commessa} in {config_path}")
-    with open(config_path, 'r') as f:
+    with open(config_path) as f:
         full_config = yaml.safe_load(f)
     models_list = full_config.get('models', [])
     for model_entry in models_list:
@@ -70,7 +72,7 @@ def convert_to_openvino(onnx_file_path):
     output_model_path = output_dir / f"{Path(onnx_file_path).stem}.xml"
 
     command = ["mo", "--input_model", str(onnx_file_path), "--output_dir", str(output_dir)]
-    
+
     try:
         eprint(f"Eseguo comando: {' '.join(command)}")
         subprocess.run(command, check=True, capture_output=True, text=True)
@@ -112,7 +114,7 @@ def main():
             if not modello:
                 eprint("ERRORE: Il nome del modello è richiesto per questa fase.")
                 sys.exit(1)
-            
+
             onnx_models_path = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
             if not onnx_models_path.exists():
                 raise FileNotFoundError(f"La cartella 'onnx_models' non esiste in: {onnx_models_path}")
@@ -123,11 +125,11 @@ def main():
 
             if not item_list:
                 raise FileNotFoundError(f"Nessun file modello ONNX (.onnx) trovato in {onnx_models_path}")
-            
+
             selected_item = select_item_from_list(item_list, item_type_str)
             if not selected_item:
                 sys.exit(0)
-            
+
             openvino_model_path = convert_to_openvino(selected_item)
             if openvino_model_path:
                 onnx_model_name = Path(selected_item).stem

@@ -1,16 +1,14 @@
 ﻿
 import os
-import threading
 import queue
 import random
-from dataclasses import dataclass
-from typing import List
-
+import threading
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from dataclasses import dataclass
+from tkinter import filedialog, messagebox, ttk
 
-from PIL import Image, ImageTk, ImageEnhance, ImageFilter, ImageOps
 import numpy as np
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps, ImageTk
 
 try:
     import cv2
@@ -44,8 +42,8 @@ class App(tk.Tk):
         self.title("Image Preprocessing GUI")
         self.state("zoomed")
 
-        self.images: List[str] = []
-        self.crops: List[CropRect] = []
+        self.images: list[str] = []
+        self.crops: list[CropRect] = []
         self.current_image_path = None
         self.current_index = 0
         self.preview_scale = 1.0

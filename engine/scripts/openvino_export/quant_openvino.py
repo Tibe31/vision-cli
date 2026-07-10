@@ -1,12 +1,14 @@
 
+import argparse
+import os
+import random
+from pathlib import Path
+
 import nncf
 import openvino as ov
 import torch
-from torchvision import datasets, transforms
-import os
-import argparse
-from pathlib import Path
-import random
+from torchvision import transforms
+
 
 def get_input_size(model, model_layout):
     """Reads the input size from the model, handling dynamic shapes and different layouts."""
@@ -67,11 +69,12 @@ def get_input_size(model, model_layout):
 
         if height is None or width is None:
             raise ValueError(f"Could not determine static height/width for dynamic input shape: {input_shape}. Please ensure your model has static input shapes or provide them explicitly.")
-        
+
         print(f"Info: Model has dynamic input shape, using height={height}, width={width} for quantization.")
         return height, width
 
 from PIL import Image
+
 
 class ImageDataset(torch.utils.data.Dataset):
     def __init__(self, data_dir, transform=None):
@@ -114,7 +117,7 @@ def main():
     # Determine model input layout (NCHW or NHWC)
     input_tensor = model.input(0)
     input_shape = input_tensor.get_partial_shape()
-    
+
     # Safely try to get explicit layout, if available
     model_layout = ov.Layout() # Initialize with an empty layout
     try:
@@ -144,7 +147,7 @@ def main():
             else:
                 # Default fallback if inference fails.
                 model_layout = ov.Layout("NHWC") # Default to NHWC if heuristics fail for 4D
-                print(f"Could not infer layout from shape for 4D input. Defaulting to NHWC. This might lead to issues for NCHW models.")
+                print("Could not infer layout from shape for 4D input. Defaulting to NHWC. This might lead to issues for NCHW models.")
         else:
             model_layout = ov.Layout("NHWC") # Default for non-4D inputs, or if other heuristics fail
             print(f"Could not infer layout from non-4D input shape ({len(input_shape)}D). Defaulting to NHWC. This might lead to issues.")
@@ -174,7 +177,7 @@ def main():
         transform_list.append(lambda x: x.permute(1, 2, 0)) # x is a torch.Tensor of shape (C, H, W)
 
     transform = transforms.Compose(transform_list)
-    
+
     val_dataset = ImageDataset(args.val_dataset, transform=transform)
 
     # Limit the number of validation images if the dataset is too large
@@ -191,7 +194,7 @@ def main():
 
     # Step 2: Initialize NNCF Dataset
     calibration_dataset = nncf.Dataset(dataset_loader, transform_fn)
-    
+
     # Step 3: Run the quantization pipeline
     print("Starting quantization...")
     quantized_model = nncf.quantize(model, calibration_dataset)

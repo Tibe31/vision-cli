@@ -2,13 +2,15 @@
 Utility functions for segmentation model loading and configuration.
 """
 
-import sys
 import os
+import sys
+
 import yaml
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.models.unet import SegmentationModels
+
 
 def load_torch_model(config_path="configs/config.yaml"):
     """
@@ -21,7 +23,7 @@ def load_torch_model(config_path="configs/config.yaml"):
             images_path (str): Directory containing input images for inference
             outputs_path (str): Directory to save output predictions
     """
-    with open(config_path, "r") as f:
+    with open(config_path) as f:
         config = yaml.safe_load(f)
 
     # Get model parameters and paths from config

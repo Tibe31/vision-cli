@@ -1,11 +1,12 @@
+import argparse
+import glob
 import os
 import sys
-import glob
-import yaml
-import argparse
+
 import numpy as np
-from PIL import Image
 import torch
+import yaml
+from PIL import Image
 from torchvision import transforms
 
 # Ensure project root is in sys.path
@@ -15,7 +16,6 @@ if project_root not in sys.path:
 
 from config_paths import PATHS
 from segmentation.src.models.unet import SegmentationModels
-
 
 # ---------------------------------------------------------------------------
 # PyTorch inference
@@ -175,7 +175,7 @@ if __name__ == "__main__":
     # --- Load Config ---
     config_path = os.path.join(PATHS["data"], args.commessa, args.modello, 'config.yaml')
     try:
-        with open(config_path, 'r') as f:
+        with open(config_path) as f:
             config = yaml.safe_load(f)
     except FileNotFoundError:
         print(f"[ERRORE] File di configurazione non trovato: {config_path}")
@@ -254,7 +254,7 @@ if __name__ == "__main__":
         ort_session=ort_session,
     )
     print("[INFO] Predizione completata.")
-    print(f"[INFO] Output salvato in:")
+    print("[INFO] Output salvato in:")
     print(f"       images/ -> {os.path.join(args.outputs_path, 'images')}")
     print(f"       mask/   -> {os.path.join(args.outputs_path, 'mask')}")
     print(f"       debug/  -> {os.path.join(args.outputs_path, 'debug')}")

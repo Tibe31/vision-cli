@@ -42,8 +42,9 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 from data_splitter import perform_auto_split
-from object_detection_rfdetr.yolo_coco import build_coco_dataset
 from onnx_utils import add_onnx_metadata
+
+from object_detection_rfdetr.yolo_coco import build_coco_dataset
 
 # Friendly config strings -> RF-DETR variant classes. Imported lazily inside
 # _resolve_variant so `python train.py --help` does not pay the heavy import.

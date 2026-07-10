@@ -93,9 +93,8 @@ def test_yolo_to_coco_conversion(tmp_path):
 
     pytest.importorskip("PIL")
     pytest.importorskip("supervision")
-    from PIL import Image
-
     from object_detection_rfdetr.yolo_coco import build_coco_dataset
+    from PIL import Image
 
     # One train image (100x50) with a single centered box (class 0), one val image.
     for split in ("train", "val"):

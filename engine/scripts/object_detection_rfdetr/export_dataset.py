@@ -27,6 +27,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 from config_paths import PATHS
+
 from object_detection_rfdetr.yolo_coco import export_coco
 
 

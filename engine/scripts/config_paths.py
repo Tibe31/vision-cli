@@ -86,7 +86,6 @@ PATHS: dict[str, str] = {
 
     # --- Shared orchestration scripts ---
     "model_selector": os.path.join(SCRIPTS_DIR, "model_selector.py"),
-    "parse_yaml": os.path.join(SCRIPTS_DIR, "model_selector.py"),  # backward-compat alias
     "config_paths": os.path.join(SCRIPTS_DIR, "config_paths.py"),
     "update_model_config": os.path.join(SCRIPTS_DIR, "update_model_config.py"),
 

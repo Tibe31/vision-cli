@@ -23,14 +23,13 @@ scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from omegaconf import OmegaConf
-from pytorch_lightning import Trainer, seed_everything
-
 from anomalib.config import get_configurable_parameters
 from anomalib.data import get_datamodule
 from anomalib.models import get_model
 from anomalib.utils.callbacks import get_callbacks
 from config_paths import PATHS
+from omegaconf import OmegaConf
+from pytorch_lightning import Trainer, seed_everything
 from shared_utils import select_model_interactively
 
 logger = logging.getLogger(__name__)

@@ -1,8 +1,9 @@
+import os
+from collections import deque  # stack Undo/Redo
+from tkinter import Tk, filedialog
+
 import cv2
 import numpy as np
-import os
-from tkinter import Tk, filedialog
-from collections import deque  # stack Undo/Redo
 
 # --- Seleziona cartella immagini ---
 root = Tk()
