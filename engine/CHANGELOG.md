@@ -77,6 +77,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   ran on the GPU anyway.
 
 ### Fixed
+- **Ultralytics ONNX export no longer hangs on `onnxruntime-gpu` AutoUpdate**:
+  when CUDA is present, Ultralytics' ONNX export requires `onnxruntime-gpu` and,
+  if missing, tries to pip-install it at runtime — which hangs offline / on a
+  flaky network (seen exporting a YOLO-seg model). The env already pins CPU
+  `onnxruntime` + `onnxslim`, which are enough. Set `YOLO_AUTOINSTALL=false`
+  before importing ultralytics in the object_detection train/test wrappers so no
+  runtime install is ever attempted; the export still simplifies via onnxslim on
+  CPU onnxruntime. Validated: `yolo_segmentation` trains on `CUDA:0 (RTX 5060)`,
+  exports ONNX, and inference writes YOLO-segmentation polygon labels.
 - **RF-DETR class names accept dict or list form**: the YOLO→COCO converter and
   the inference class-name lookup assumed `names` was a `{id: name}` dict and
   broke on the list form (`names: [cane, gatto]`) or numeric string keys. Both

@@ -23,7 +23,12 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 from shared_utils import select_model_interactively
-from ultralytics import YOLO
+
+# Disable Ultralytics' runtime auto-install (hangs offline / on flaky networks);
+# the env already pins everything needed. Must precede the ultralytics import.
+os.environ.setdefault("YOLO_AUTOINSTALL", "false")
+
+from ultralytics import YOLO  # noqa: E402
 
 
 def get_parser() -> argparse.ArgumentParser:

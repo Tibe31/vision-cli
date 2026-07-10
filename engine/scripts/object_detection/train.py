@@ -34,7 +34,14 @@ if scripts_dir not in sys.path:
 from config_paths import PATHS
 from data_splitter import perform_auto_split
 from onnx_utils import add_onnx_metadata
-from ultralytics import YOLO
+
+# Ultralytics auto-installs missing optional deps at runtime (e.g. onnxruntime-gpu
+# during ONNX export when CUDA is present), which hangs offline / on a flaky
+# network. Everything needed is already pinned in the env, so disable it. Must be
+# set before importing ultralytics (AUTOINSTALL is read at import time).
+os.environ.setdefault("YOLO_AUTOINSTALL", "false")
+
+from ultralytics import YOLO  # noqa: E402
 
 DEFAULT_MODEL = "yolo11s.pt"
 
