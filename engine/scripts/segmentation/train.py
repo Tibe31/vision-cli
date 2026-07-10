@@ -1,9 +1,11 @@
+import argparse
 import os
 import sys
-import yaml
-import argparse
+
 import pytorch_lightning as pl
-from pytorch_lightning.callbacks import ModelCheckpoint, Callback
+import yaml
+from pytorch_lightning.callbacks import Callback, ModelCheckpoint
+
 
 # Custom callback to capture best metrics
 class MetricsCaptureCallback(Callback):
@@ -33,13 +35,14 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 from config_paths import PATHS
-from src.models.unet import SegmentationModels
-from src.data.datamodule import SegmentationDataModule
-from src.utils.dataset_utils import split_dataset, show_augmentation_samples
 from onnx_utils import add_onnx_metadata
+from src.data.datamodule import SegmentationDataModule
+from src.models.unet import SegmentationModels
+from src.utils.dataset_utils import show_augmentation_samples, split_dataset
+
 
 def load_config(config_path):
-    with open(config_path, 'r') as f:
+    with open(config_path) as f:
         config = yaml.safe_load(f)
     return config
 
@@ -61,16 +64,19 @@ def main():
     print(f"[RIEPILOGO] Numero Epoche: {config['training']['epochs']}")
 
     # --- Dataset Handling ---
+    # The datamodule loads <splits_dir>/{train,val[,test]}/{images,masks}. With
+    # auto_split the splits live in the split output folder (e.g. dataset/tmp_split);
+    # without it the user provides dataset/{train,val} directly.
     if config.get('auto_split', {}).get('enabled', False):
         print("Auto-split enabled. Preparing to split dataset...")
-        split_dataset(config, dataset_root)
+        splits_dir = split_dataset(config, dataset_root)
+        if not splits_dir:
+            print("[ERRORE] Auto-split fallito: controlla 'auto_split' nel config.")
+            sys.exit(1)
+        config['splits_dir'] = splits_dir
     else:
         print("Uso directory già divise nel dataset...")
-        train_dir = os.path.join(dataset_root, config[PATHS["training_conf_key"]])  # Es: "train"
-        val_dir = os.path.join(dataset_root, config[PATHS["validation_conf_key"]])  # Es: "val"
-        test_dir = None
-    
-    config['splits_dir'] = dataset_root
+        config['splits_dir'] = dataset_root
 
     # --- Model and DataModule Initialization ---
     model_cfg = config['model']
@@ -78,13 +84,16 @@ def main():
         model_cfg.get('architecture', 'fpn'),
         model_cfg.get('backbone', 'resnet34'),
         in_channels=model_cfg.get('in_channels', 3),
-        out_classes=model_cfg.get('out_classes', 1)
+        out_classes=model_cfg.get('out_classes', 1),
+        lr=config['training'].get('lr', 2e-4),
     )
     data_module = SegmentationDataModule(config)
 
     if config.get('show_augmentation_samples', True):
-        print("Showing augmentation samples...")
-        show_augmentation_samples(data_module)
+        preview_path = os.path.join(
+            PATHS["artifacts"], args.commessa, args.modello, "logs", "augmentations_preview.png"
+        )
+        show_augmentation_samples(data_module, preview_path)
 
     # --- Checkpoint Callback ---
     output_cfg = config.get('output', {})
@@ -123,15 +132,15 @@ def main():
         if best_model_path and os.path.exists(best_model_path):
             print(f"Modello migliore trovato in: {best_model_path}")
 
-            # 1. Crea una copia temporanea del file di configurazione
+            # 1. Crea una copia temporanea del file di configurazione. Il path del
+            # checkpoint è assoluto: un relpath si romperebbe quando la data root
+            # (VISION_DATA_ROOT) vive fuori dall'albero del repo.
             temp_config_path = None
             with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.yaml') as tmp_f:
-                config['inference'] = {
-                    'model_path': os.path.relpath(best_model_path, PATHS["ai_projects_root"])
-                }
+                config['inference'] = {'model_path': os.path.abspath(best_model_path)}
                 yaml.dump(config, tmp_f)
                 temp_config_path = tmp_f.name
-            
+
             print(f"Configurazione temporanea creata in: {temp_config_path}")
 
             # 2. Definisci i percorsi per lo script di conversione
@@ -152,13 +161,19 @@ def main():
             print(f"Conversione ONNX completata. Output dello script:\n{result.stdout}")
 
             # --- AGGIUNTA METADATI AL MODELLO ONNX ---
-            # Costruisci il percorso del file ONNX basandoti sulla logica dello script di export
-            h, w = config['model']['input_size']
-            onnx_filename = f"unet_resnet34_{h}x{w}_fixed.onnx"
-            final_onnx_path = os.path.join(final_output_dir, onnx_filename)
+            # Il file appena esportato è il .onnx più recente nella cartella di
+            # output (niente nomi ricostruiti a mano: il nome dipende da
+            # architettura/backbone e vive nello script di export).
+            import glob
+            produced = sorted(
+                glob.glob(os.path.join(final_output_dir, "*.onnx")),
+                key=os.path.getmtime,
+                reverse=True,
+            )
+            final_onnx_path = produced[0] if produced else None
 
-            if not os.path.exists(final_onnx_path):
-                print(f"ATTENZIONE: File ONNX non trovato in {final_onnx_path}. Salto aggiunta metadati.")
+            if not final_onnx_path:
+                print(f"ATTENZIONE: Nessun file ONNX trovato in {final_output_dir}. Salto aggiunta metadati.")
             else:
                 print("Aggiungo metadati di performance al modello ONNX...")
                 best_metrics = metrics_capture_callback.best_metrics
@@ -177,7 +192,7 @@ def main():
             # 4. Pulisci il file di configurazione temporaneo
             if temp_config_path and os.path.exists(temp_config_path):
                 os.remove(temp_config_path)
-                print(f"File di configurazione temporaneo rimosso.")
+                print("File di configurazione temporaneo rimosso.")
 
         else:
             print("ATTENZIONE: Nessun modello 'best' trovato. Salto la conversione in ONNX.")
@@ -185,7 +200,7 @@ def main():
     except FileNotFoundError as e:
         print(f"--- ERRORE: File non trovato durante la conversione ONNX: {e} ---")
     except subprocess.CalledProcessError as e:
-        print(f"--- ERRORE durante l'esecuzione dello script di conversione ONNX ---")
+        print("--- ERRORE durante l'esecuzione dello script di conversione ONNX ---")
         print(f"Return code: {e.returncode}")
         print(f"STDOUT: {e.stdout}")
         print(f"STDERR: {e.stderr}")

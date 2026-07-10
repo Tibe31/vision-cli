@@ -1,10 +1,10 @@
-import torch
 import pytorch_lightning as pl
 import segmentation_models_pytorch as smp
+import torch
 
 
 class SegmentationModels(pl.LightningModule):
-    def __init__(self, arch, encoder_name, in_channels, out_classes, **kwargs):
+    def __init__(self, arch, encoder_name, in_channels, out_classes, lr=2e-4, **kwargs):
         super().__init__()
         self.save_hyperparameters(
             ignore=["arch", "encoder_name", "in_channels", "out_classes"]
@@ -16,6 +16,8 @@ class SegmentationModels(pl.LightningModule):
             classes=out_classes,
             **kwargs,
         )
+        self.lr = float(lr)
+        self.loss_fn = smp.losses.DiceLoss(smp.losses.BINARY_MODE, from_logits=True)
         self.validation_step_outputs = []
         self.training_step_outputs = []
 
@@ -29,8 +31,7 @@ class SegmentationModels(pl.LightningModule):
         targets = targets.squeeze(
             1
         )  # Remove the channel dimension, as it's single channel
-        loss_fn = smp.losses.DiceLoss(smp.losses.BINARY_MODE, from_logits=True)
-        return loss_fn(outputs, targets)
+        return self.loss_fn(outputs, targets)
 
     def shared_step(self, batch, stage):
         image, mask = batch
@@ -137,5 +138,5 @@ class SegmentationModels(pl.LightningModule):
         return
 
     def configure_optimizers(self) -> dict:
-        """Configure Adam optimizer."""
-        return {"optimizer": torch.optim.Adam(self.parameters(), lr=2e-4)}
+        """Configure Adam optimizer with the learning rate from config."""
+        return {"optimizer": torch.optim.Adam(self.parameters(), lr=self.lr)}

@@ -1,8 +1,7 @@
 import os
 import sys
+
 import torch
-import json
-import yaml
 
 # Add the parent directory to Python path to import src module
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -39,16 +38,20 @@ resize = model_cfg['input_size']
 TARGET_HEIGHT, TARGET_WIDTH = resize
 
 # === Create output directory and define ONNX model path ===
+# The filename reflects the actual architecture/backbone from config (it used
+# to be hardcoded to "unet_resnet34" regardless of the trained model).
 os.makedirs(args.output_dir, exist_ok=True)
-onnx_filename = f"unet_resnet34_{TARGET_HEIGHT}x{TARGET_WIDTH}_fixed.onnx"
+onnx_filename = f"{ARCH}_{ENCODER}_{TARGET_HEIGHT}x{TARGET_WIDTH}_fixed.onnx"
 ONNX_MODEL_NAME = os.path.join(args.output_dir, onnx_filename)
 
 # === Load Lightning model checkpoint path from config ===
+# The training script writes an absolute path; a relative one (legacy configs)
+# is resolved against the repository root.
 model_path_from_config = config['inference']['model_path']
-# Sanitize the path: remove leading '../' or '..' if present, which might be incorrectly added by the calling script
-if model_path_from_config.startswith(('..', '../')):
-    model_path_from_config = model_path_from_config[3:]
-ckpt_path = os.path.join(project_root, model_path_from_config)
+if os.path.isabs(model_path_from_config):
+    ckpt_path = model_path_from_config
+else:
+    ckpt_path = os.path.join(project_root, model_path_from_config)
 
 # === Load LightningModule ===
 """
