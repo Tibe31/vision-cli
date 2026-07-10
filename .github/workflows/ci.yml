@@ -7,6 +7,18 @@ on:
     branches: [main, develop]
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest  # Lint is platform-independent; ubuntu is fastest.
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Ruff (lint)
+        run: uvx ruff@0.4.4 check engine/scripts engine/tests
+
   build:
     runs-on: windows-latest  # Project uses .bat scripts requiring a Windows runner.
 
