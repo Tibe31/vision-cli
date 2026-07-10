@@ -42,7 +42,7 @@ def find_best_threshold(labels, scores) -> tuple[float, float]:
 
 def load_model(checkpoint_path: str, device: torch.device):
     """Rebuild the model from a checkpoint and return (model, input_shape, num_classes)."""
-    state = torch.load(checkpoint_path, map_location="cpu")
+    state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
     input_shape = state["input_shape"]
     num_classes = int(state["num_classes"])
     cfg = {"model": {
@@ -92,7 +92,14 @@ def main() -> None:
     threshold = args.threshold if args.threshold is not None else config["test"]["threshold"]
     h, w = int(input_shape[0]), int(input_shape[1])
 
-    class_names = sorted(os.listdir(args.images_path))
+    # Class folders sorted alphabetically -> index, mirroring how ImageFolder
+    # assigned labels at training time. Works with any folder name ("0"/"1" as
+    # well as "cane"/"gatto"); files in images_path are ignored.
+    class_names = sorted(
+        d for d in os.listdir(args.images_path)
+        if os.path.isdir(os.path.join(args.images_path, d))
+    )
+    class_to_idx = {name: idx for idx, name in enumerate(class_names)}
     for cls_name in class_names:
         os.makedirs(os.path.join(args.outputs_path, str(cls_name)), exist_ok=True)
 
@@ -128,7 +135,7 @@ def main() -> None:
                     score = float(probs[pred_idx])
                     prefix = str(pred_idx)
 
-            gt_labels.append(int(true_class))
+            gt_labels.append(class_to_idx[true_class])
             pred_labels.append(int(pred_idx))
 
             base_name = "_".join(img_name.split("_")[1:]) if "_" in img_name else img_name

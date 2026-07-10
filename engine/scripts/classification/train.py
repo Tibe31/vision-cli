@@ -158,7 +158,7 @@ def main(args: Namespace) -> None:
         if not ckpt_path.endswith(".pt"):
             ckpt_path += ".pt"
         print(f"Carico modello preaddestrato da: {ckpt_path}")
-        state = torch.load(ckpt_path, map_location="cpu")
+        state = torch.load(ckpt_path, map_location="cpu", weights_only=True)
         model.load_state_dict(state["state_dict"] if "state_dict" in state else state)
     else:
         print("Creo un nuovo modello da zero (MobileNetV2 preaddestrato su ImageNet)")
@@ -312,7 +312,7 @@ def _export_onnx(checkpoint_path, model_name, input_shape, artifact_root, checkp
     output_onnx_path = os.path.join(onnx_dir, f"{model_name}.onnx")
 
     try:
-        state = torch.load(checkpoint_path, map_location="cpu")
+        state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
         cfg = {"model": {
             "input_shape": state["input_shape"],
             "num_classes": state["num_classes"],
@@ -332,7 +332,9 @@ def _export_onnx(checkpoint_path, model_name, input_shape, artifact_root, checkp
         )
         print(f"Conversione ONNX completata. Modello salvato in: {output_onnx_path}")
 
-        best_loss, best_acc = checkpoint.best_loss, checkpoint.best_accuracy
+        # Use the metrics of the epoch actually saved to disk (best_* are
+        # independent baselines and may mix metrics from different epochs).
+        best_loss, best_acc = checkpoint.saved_loss, checkpoint.saved_accuracy
         if np.isfinite(best_loss) and np.isfinite(best_acc):
             metadata = {
                 "best_val_loss": f"{best_loss:.4f}",

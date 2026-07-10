@@ -24,6 +24,11 @@ class BestCheckpoint:
         self.tolerance = tolerance
         self.best_accuracy = -math.inf
         self.best_loss = math.inf
+        # Metrics of the epoch whose weights are actually on disk. Kept separate
+        # from best_accuracy/best_loss (comparison baselines, tracked
+        # independently) so exported metadata always describes the saved model.
+        self.saved_accuracy = -math.inf
+        self.saved_loss = math.inf
         os.makedirs(os.path.dirname(checkpoint_path), exist_ok=True)
         os.makedirs(log_dir, exist_ok=True)
 
@@ -64,6 +69,8 @@ class BestCheckpoint:
         if save:
             self.best_accuracy = max(self.best_accuracy, val_accuracy)
             self.best_loss = min(self.best_loss, val_loss)
+            self.saved_accuracy = val_accuracy
+            self.saved_loss = val_loss
             save_fn(self.checkpoint_path)
             msg = (
                 f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} - "
