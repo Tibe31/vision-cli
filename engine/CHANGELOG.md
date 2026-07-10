@@ -46,6 +46,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Changed
+- **Lint-clean codebase + lint gate in CI**: fixed all 126 outstanding ruff
+  violations across the legacy scripts (import order, dead variables, legacy
+  `typing.List`, whitespace) and added a `lint` job to the CI workflow. Fixed
+  the pre-commit `files` patterns, which were resolved against the monorepo
+  git root and never matched `engine/scripts` (the hooks were effectively
+  disabled). Removed the dead `parse_yaml.py` shim and its PATHS alias;
+  `dvc_add_safe.py` derives the `.gitignore` path from the target instead of
+  the CWD.
 - **`yolov5_segmentation` → `yolo_segmentation` (renamed + made functional)**: the
   old model type was misleadingly named (any Ultralytics generation works, not just
   v5) and was actually non-functional — no `data/templates/yolov5_segmentation/`
@@ -77,6 +85,48 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   ran on the GPU anyway.
 
 ### Fixed
+- **Segmentation auto-split now feeds the training** (found in a full-repo
+  audit): with the default template the split was written to
+  `dataset/tmp_split/` but the datamodule always loaded `dataset/{train,val,test}`
+  — so auto-split trained on missing/stale folders. `split_dataset` now returns
+  the split dir and the trainer uses it as `splits_dir`; `source_dir` semantics
+  fixed (empty = the dataset folder the scaffold creates; the template pointed
+  to a non-existent `dataset/<modello>/images`). Dead `train_dir`/`val_dir`
+  variables removed. Validated end-to-end on GPU (auto-split → train → ONNX).
+- **Segmentation trains without a test split and with `num_workers: 0`**: the
+  datamodule required a populated `dataset/test` even though `fit` never uses
+  it (now optional), and passed `persistent_workers=True` unconditionally,
+  which raises `ValueError` with `num_workers: 0`.
+- **Segmentation config `lr` was silently ignored**: `configure_optimizers`
+  hardcoded `lr=2e-4`; the value from `training.lr` is now used (and stored in
+  the checkpoint hparams). DiceLoss is instantiated once instead of per step.
+- **Segmentation training no longer blocks on augmentation preview windows**:
+  `show_augmentation_samples` opened 5 `plt.show()` windows to close by hand
+  (hanging headless runs); it now saves a single preview PNG under the model's
+  `logs/` dir, matching the classification behaviour.
+- **Segmentation ONNX filename reflects the trained model**: the export
+  hardcoded `unet_resnet34_...` regardless of the configured
+  architecture/backbone (default is `fpn`!). The name is now built from config,
+  the trainer locates the produced file by glob instead of duplicating the
+  naming logic, and the checkpoint path is passed absolute (the old
+  `relpath` + `[3:]` sanitizer broke with a custom `VISION_DATA_ROOT`).
+- **Export menus are visible again**: `run_capture` captured stderr too, hiding
+  the interactive model-selection menus (printed on stderr) of the ONNX/OpenVINO
+  export flows while the process silently waited for input — a regression from
+  the BAT→Python port (`FOR /F` captured stdout only). stderr now stays on the
+  console.
+- **Classification test works with named class folders**: ground-truth labels
+  were derived with `int(folder_name)`, crashing on non-numeric class names
+  (`cane`/`gatto`); folders are now mapped alphabetically to indices, mirroring
+  ImageFolder's training-time assignment. ONNX metadata now reports the metrics
+  of the epoch actually saved (accuracy/loss baselines were tracked
+  independently and could mix epochs), and `torch.load` uses
+  `weights_only=True`.
+- **Test suite green**: `test_quantization` was stale (asserted a filename the
+  quantizer never wrote and mocked a pre-rewrite OpenVINO API) — rewritten to
+  run the real pipeline on a minimal real IR model, parametrized over both
+  calibration profiles; the artifact-flow tests injected registry-era-removed
+  PATHS keys and now reference the mocks directly. 33 passed, 0 failed.
 - **Ultralytics ONNX export no longer hangs on `onnxruntime-gpu` AutoUpdate**:
   when CUDA is present, Ultralytics' ONNX export requires `onnxruntime-gpu` and,
   if missing, tries to pip-install it at runtime — which hangs offline / on a

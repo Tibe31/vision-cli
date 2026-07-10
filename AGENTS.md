@@ -154,6 +154,24 @@ Python↔batch via `set "..."` + file temporanei).
   (stessa via `supervision` del training rfdetr). YOLO resta la **sorgente unica**;
   il COCO è un deliverable derivato. Gira nell'env `object_detection_rfdetr`.
 
+### Audit pre-pubblicazione (2026-07-10) — bug corretti
+- Audit completo del repo in vista della pubblicazione GitHub. Fix (tutti validati,
+  segmentation con e2e sintetico su GPU): auto-split segmentation non collegato al
+  training (splits_dir/output_dir); test split ora opzionale; `persistent_workers`
+  con `num_workers: 0`; `training.lr` era ignorato (hardcoded 2e-4); preview
+  augmentation su file (era `plt.show()` bloccante); nome ONNX da arch/backbone
+  (era hardcoded `unet_resnet34`); `run_capture` non cattura più stderr (i menu
+  export erano invisibili — regressione BAT→Python); classification test con
+  classi non numeriche; metadati ONNX = metriche dell'epoca salvata;
+  `torch.load(weights_only=True)`; suite verde (test_quantization riscritto su IR
+  reale, 33 pass/0 fail); ruff 126→0 + job lint in CI; regex pre-commit corrette
+  (prima non matchavano nulla); rimosso shim `parse_yaml.py`.
+- **LICENSE**: decisione rimandata dall'utente (il badge dice "Proprietary", file
+  assente — da risolvere prima della pubblicazione).
+- Restano aperti (proposti, non richiesti): unificazione dei 3 splitter, schema
+  validation config (pydantic), modalità non-interattiva, comando `evaluate` con
+  metriche, supporto Linux/macOS.
+
 ### Quantizzazione OpenVINO INT8 — calibrazione model-aware
 - Il preprocessing di calibrazione deve combaciare con l'input reale del modello.
   Profilo per tipo in `Backend.calib_normalization`:

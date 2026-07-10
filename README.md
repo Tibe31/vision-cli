@@ -36,6 +36,17 @@ vision-cli/
 | **Path coupling** | `engine/scripts/config_paths.py` resolves the data root as the sibling `../data` directory. In this layout `engine/` and `data/` are siblings under `vision-cli/`, so resolution works with **zero configuration**. |
 | **Override** | Set `VISION_DATA_ROOT` (env var or `engine/.env`) to point the engine at a different data location when needed. |
 
+## Requirements
+
+- **Windows 10/11** — the platform currently targets Windows (the launcher is a
+  `.bat` shell, uv environments resolve `Scripts/python.exe`, and the GPU
+  builds are pinned for native Windows CUDA). Linux/macOS support is on the
+  roadmap.
+- **[uv](https://docs.astral.sh/uv/)** — manages every Python version and
+  dependency tree; nothing is installed into the system Python.
+- An NVIDIA GPU is recommended for training (CUDA 12.8 wheels are pinned for
+  the training tasks); everything also runs on CPU.
+
 ## Quickstart
 
 ```bash
