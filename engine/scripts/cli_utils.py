@@ -87,15 +87,17 @@ def run_capture(env_name: str, script: Path, args: Sequence[str]) -> Optional[st
     """Run a script and capture its stdout (stripped), or ``None`` on failure.
 
     Used for the export scripts' ``--stage select_*`` handshakes that print a
-    machine-readable result on stdout.
+    machine-readable result on stdout. Only stdout is captured: these scripts
+    render their interactive selection menus on **stderr** (and read the choice
+    from stdin), so stderr must stay attached to the console — capturing it
+    would leave the user staring at a blank prompt (the pre-Python BAT flow
+    used ``FOR /F``, which also captured stdout only).
     """
     python = resolve_python(env_name)
     if python is None:
         return None
     cmd = [str(python), str(script), *[str(a) for a in args]]
-    proc = subprocess.run(cmd, env=_task_env(), capture_output=True, text=True)
+    proc = subprocess.run(cmd, env=_task_env(), stdout=subprocess.PIPE, text=True)
     if proc.returncode != 0:
-        if proc.stderr:
-            print(proc.stderr, file=sys.stderr)
         return None
     return proc.stdout.strip()
