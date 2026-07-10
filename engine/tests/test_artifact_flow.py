@@ -1,10 +1,8 @@
 import os
-import sys
-import shutil
 import subprocess
-import importlib
-import stat
+import sys
 from pathlib import Path
+
 import pytest
 
 # --- SETUP PERCORSI E IMPORT --- #
@@ -15,8 +13,8 @@ MOCKS_PATH = AI_ENGINE_ROOT / "tests" / "mocks"
 sys.path.insert(0, str(SCRIPTS_PATH))
 
 # Importa i moduli che verranno usati
-import create_project
 import config_paths
+import create_project
 
 # --- CONFIGURAZIONE DEI TEST --- #
 TEST_COMMESSA = "9999"
@@ -77,9 +75,6 @@ models:
     monkeypatch.setitem(config_paths.PATHS, "data", str(tmp_ai_data / "data"))
     monkeypatch.setitem(config_paths.PATHS, "artifacts", str(tmp_ai_data / "artifacts"))
     monkeypatch.setitem(config_paths.PATHS, "templates", str(templates_path))
-    monkeypatch.setitem(config_paths.PATHS, "object_detection_train", str(MOCKS_PATH / 'mock_train.py'))
-    monkeypatch.setitem(config_paths.PATHS, "object_detection_test", str(MOCKS_PATH / 'mock_test.py'))
-    monkeypatch.setitem(config_paths.PATHS, "export_model", str(MOCKS_PATH / 'mock_export.py'))
 
     print("--- [SETUP] Ambiente isolato pronto. ---")
 
@@ -134,7 +129,7 @@ def test_mocked_train_flow(created_project):
     """Verify the training pipeline using a mock script (no real ML)."""
     print("\n--- TEST: Verifica flusso di Training (Mock) ---")
     commessa, modello, _, tmp_receipts_dir = created_project
-    train_script = config_paths.PATHS["object_detection_train"]
+    train_script = str(MOCKS_PATH / "mock_train.py")
 
     train_proc = subprocess.run(
         ["python", train_script, commessa, modello],
@@ -151,7 +146,7 @@ def test_mocked_test_flow(created_project):
     """Verify the inference pipeline using a mock script."""
     print("\n--- TEST: Verifica flusso di Testing (Mock) ---")
     commessa, modello, _, tmp_receipts_dir = created_project
-    test_script = config_paths.PATHS["object_detection_test"]
+    test_script = str(MOCKS_PATH / "mock_test.py")
 
     test_proc = subprocess.run(
         ["python", test_script, commessa, modello, "dummy_path1", "dummy_path2", "dummy_path3"],
@@ -168,7 +163,7 @@ def test_mocked_export_flow(created_project):
     """Verify the export pipeline using a mock script."""
     print("\n--- TEST: Verifica flusso di Esportazione (Mock) ---")
     commessa, modello, _, tmp_receipts_dir = created_project
-    export_script = config_paths.PATHS["export_model"]
+    export_script = str(MOCKS_PATH / "mock_export.py")
 
     select_proc = subprocess.run(
         ["python", export_script, commessa, "--stage", "select_modello"],
