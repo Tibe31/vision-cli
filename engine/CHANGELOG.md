@@ -46,13 +46,25 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Changed
+- **`yolov5_segmentation` → `yolo_segmentation` (renamed + made functional)**: the
+  old model type was misleadingly named (any Ultralytics generation works, not just
+  v5) and was actually non-functional — no `data/templates/yolov5_segmentation/`
+  config and no `ml_pipeline.yaml` blueprint, so scaffolding failed. Renamed to the
+  version-neutral `yolo_segmentation` across the registry, CLI menu, project
+  scaffolding, and ONNX export, and made it work: added a proper template
+  (`model: yolo11s-seg`, YOLO-polygon labels) and an `ml_pipeline.yaml` blueprint.
+  It reuses the `object_detection` wrappers/env and stays clearly distinct from the
+  PyTorch `segmentation` task (masks + ImageNet norm vs YOLO polygons + `zero_one`).
+  Verified: scaffolding a `yolo_segmentation` project now succeeds end-to-end. Also
+  documented the interchangeable YOLO versions/sizes (v5/v8/v9/v10/v11, n→x) in the
+  `object_detection` config template — switching is config-only, no code changes.
 - **Model-aware OpenVINO INT8 calibration**: `quant_openvino.py` always
   normalised the calibration set with ImageNet mean/std. That is correct for
   segmentation and RF-DETR (which feed `[0,1]` + ImageNet mean/std) but wrong for
   classification and Ultralytics YOLO (which feed `[0,1]` only), so their INT8
   statistics were collected on unrealistic inputs. The normalization is now a
   per-model-type property (`Backend.calib_normalization` in the registry:
-  `zero_one` for classification / object_detection / yolov5_segmentation,
+  `zero_one` for classification / object_detection / yolo_segmentation,
   `imagenet` for segmentation / object_detection_rfdetr); `cmd_export_openvino`
   resolves the model type from `ml_pipeline.yaml` and passes `--normalization`
   to the quantizer. Both profiles validated end-to-end (ONNX→IR→INT8).

@@ -102,9 +102,14 @@ Python↔batch via `set "..."` + file temporanei).
 - `train.py`/`test.py` riscritti come wrapper sottili sull'API `YOLO`. Il modello
   si sceglie in `config.yaml` col campo **`model:`** (es. `yolo11s`, `yolov8s`,
   `yolov5su`, `yolo11s-seg`). Template aggiornato: `weights:` → `model:`.
-- `yolov5_segmentation` riusa gli stessi wrapper (config_paths ripuntato). NOTA:
-  era già **non funzionante** prima (template `yolov5_segmentation/config.yaml`
-  vuoto e nessun blueprint in `ml_pipeline.yaml`).
+- Versioni intercambiabili senza toccare codice: v5 (`yolov5su`), v8 (`yolov8s`),
+  v9/v10 (`yolov9s`/`yolov10s`), v11 (`yolo11s`, senza "v"); taglie n<s<m<l<x.
+- `yolo_segmentation`: segmentation Ultralytics (ex `yolov5_segmentation`, rinominato
+  perché il nome v5 era fuorviante ed era **non funzionante** — mancavano template e
+  blueprint). Ora ha `data/templates/yolo_segmentation/config.yaml` (`model: yolo11s-seg`)
+  + blueprint in `ml_pipeline.yaml`; riusa i wrapper/env di object_detection. **Distinto**
+  dalla `segmentation` PyTorch (quella usa maschere + ImageNet norm; questa usa label
+  poligoni YOLO + `zero_one`).
 - **GPU** ✅: `torch==2.8.0`+`torchvision==0.23.0` cu128 pinnati (py3.11) → ultralytics
   usa la GPU Blackwell. Validato: train YOLO su `CUDA:0 (RTX 5060)`.
 
@@ -152,7 +157,7 @@ Python↔batch via `set "..."` + file temporanei).
 ### Quantizzazione OpenVINO INT8 — calibrazione model-aware
 - Il preprocessing di calibrazione deve combaciare con l'input reale del modello.
   Profilo per tipo in `Backend.calib_normalization`:
-  - `zero_one` (`[0,1]`, no mean/std): classification, object_detection (YOLO), yolov5_segmentation.
+  - `zero_one` (`[0,1]`, no mean/std): classification, object_detection (YOLO), yolo_segmentation.
   - `imagenet` (`[0,1]` + ImageNet mean/std): segmentation, object_detection_rfdetr.
 - `cmd_export_openvino` risolve il tipo da `ml_pipeline.yaml` (`_model_type_for`) e
   passa `--normalization` a `quant_openvino.py`. Prima era sempre ImageNet (giusto per

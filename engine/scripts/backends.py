@@ -80,9 +80,11 @@ REGISTRY: dict[str, Backend] = {
         test_conf_flag="--conf-thres",
         calib_normalization="imagenet",
     ),
-    # YOLO segmentation shares the Ultralytics wrappers and the object_detection env.
-    "yolov5_segmentation": Backend(
-        "yolov5_segmentation", "object_detection",
+    # Ultralytics YOLO segmentation — shares the object_detection wrappers/env.
+    # Version-neutral: pick any -seg model in config.yaml (yolo11s-seg, yolov8s-seg,
+    # ...). Distinct from the PyTorch "segmentation" task below.
+    "yolo_segmentation": Backend(
+        "yolo_segmentation", "object_detection",
         "object_detection/train.py", "object_detection/test.py",
         test_conf_flag="--conf-thres",
         calib_normalization="zero_one",
@@ -110,8 +112,8 @@ def env_for(model_type: str, model_env: str | None = None) -> str:
     """Resolve the uv environment for a model type.
 
     An explicit ``env`` from ml_pipeline.yaml wins; otherwise the registry's
-    default is used. The ``yolov5_segmentation`` alias always maps to the
+    default is used. The ``yolo_segmentation`` alias always maps to the
     ``object_detection`` environment.
     """
     env = model_env or (REGISTRY[model_type].env if model_type in REGISTRY else model_type)
-    return "object_detection" if env == "yolov5_segmentation" else env
+    return "object_detection" if env == "yolo_segmentation" else env

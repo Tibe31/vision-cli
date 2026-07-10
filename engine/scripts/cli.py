@@ -48,7 +48,7 @@ ARTIFACTS = Path(PATHS["artifacts"])
 ALGO_CHOICES = {
     "1": "classification",
     "2": "object_detection",
-    "3": "segmentation",        # may be remapped to yolov5_segmentation
+    "3": "segmentation",        # may be remapped to yolo_segmentation
     "4": "anomaly_detection",
 }
 
@@ -186,7 +186,7 @@ def cmd_new(commessa: str, modello: str, model_type: str) -> None:
 
     dataset_dir = DATA / commessa / modello / "dataset"
     print(f"\nLe immagini per il training vanno posizionate in:\n  {dataset_dir}")
-    if model_type in ("object_detection", "object_detection_rfdetr", "yolov5_segmentation"):
+    if model_type in ("object_detection", "object_detection_rfdetr", "yolo_segmentation"):
         print("  -> immagini in 'images', label YOLO (.txt) in 'labels'.")
     elif model_type == "segmentation":
         print("  -> immagini in 'images', maschere binarie in 'masks'.")
@@ -427,10 +427,11 @@ def _new_project_interactive() -> None:
             return
     if model_type == "segmentation":
         print("\nScegli il tipo di Segmentation:")
-        print("  1. Instance Segmentation (Standard)\n  2. YOLOv5 Segmentation")
+        print("  1. Instance Segmentation PyTorch (maschere)\n"
+              "  2. YOLO Segmentation Ultralytics (v8/v11-seg, label poligoni)")
         seg = input("Inserisci il numero (1-2): ").strip()
         if seg == "2":
-            model_type = "yolov5_segmentation"
+            model_type = "yolo_segmentation"
         elif seg != "1":
             print("[ERRORE] Scelta segmentation non valida.")
             return

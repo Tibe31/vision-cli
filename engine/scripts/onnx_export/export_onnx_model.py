@@ -202,7 +202,7 @@ def main():
             if model_type == 'object_detection':
                 item_list = sorted(glob.glob(str(models_path / "**/*.pt"), recursive=True), key=os.path.getctime, reverse=True)
                 item_type_str = "modello (.pt)"
-            elif model_type == 'yolov5_segmentation':
+            elif model_type == 'yolo_segmentation':
                 item_list = sorted(glob.glob(str(models_path / "**/*.pt"), recursive=True), key=os.path.getctime, reverse=True)
                 item_type_str = "modello (.pt)"
             elif model_type == 'classification':
@@ -219,7 +219,7 @@ def main():
                 sys.exit(1)
             if not item_list:
                 raise FileNotFoundError(f"Nessun file/cartella modello compatibile (tipo: {item_type_str}) trovato in {models_path}")
-            display_base = str(models_path) if model_type in ("object_detection", "yolov5_segmentation") else None
+            display_base = str(models_path) if model_type in ("object_detection", "yolo_segmentation") else None
             selected_item = select_item_from_list(item_list, item_type_str, display_base=display_base)
             if not selected_item:
                 sys.exit(0)
@@ -227,7 +227,7 @@ def main():
                 convert_classification(commessa, modello, selected_item)
             elif model_type == 'object_detection':
                 convert_object_detection(commessa, modello, selected_item)
-            elif model_type == 'yolov5_segmentation':
+            elif model_type == 'yolo_segmentation':
                 convert_object_detection(commessa, modello, selected_item)
             elif model_type == 'segmentation':
                 convert_segmentation(commessa, modello, selected_item)

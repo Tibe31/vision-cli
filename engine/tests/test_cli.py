@@ -23,12 +23,12 @@ import cli_utils  # noqa: E402
     [
         ("object_detection", None, "object_detection"),
         ("classification", None, "classification"),
-        # yolov5 segmentation shares the object_detection environment
-        ("yolov5_segmentation", None, "object_detection"),
+        # YOLO segmentation shares the object_detection environment
+        ("yolo_segmentation", None, "object_detection"),
         # an explicit env override wins over the model type
         ("segmentation", "custom_env", "custom_env"),
-        # ... unless it is the yolov5_segmentation alias, which is remapped
-        ("anything", "yolov5_segmentation", "object_detection"),
+        # ... unless it is the yolo_segmentation alias, which is remapped
+        ("anything", "yolo_segmentation", "object_detection"),
     ],
 )
 def test_env_for(model_type, model_env, expected):
@@ -66,7 +66,7 @@ def test_calib_normalization_profiles():
     # models (segmentation, RF-DETR) — drives the OpenVINO INT8 calibration.
     assert backends.get_backend("classification").calib_normalization == "zero_one"
     assert backends.get_backend("object_detection").calib_normalization == "zero_one"
-    assert backends.get_backend("yolov5_segmentation").calib_normalization == "zero_one"
+    assert backends.get_backend("yolo_segmentation").calib_normalization == "zero_one"
     assert backends.get_backend("segmentation").calib_normalization == "imagenet"
     assert backends.get_backend("object_detection_rfdetr").calib_normalization == "imagenet"
 

@@ -12,7 +12,7 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 
-ALGORITHMS = ["classification", "object_detection", "object_detection_rfdetr", "segmentation", "yolov5_segmentation", "anomaly_detection"]
+ALGORITHMS = ["classification", "object_detection", "object_detection_rfdetr", "segmentation", "yolo_segmentation", "anomaly_detection"]
 
 def substitute_placeholders(data, substitutions):
     """
@@ -57,7 +57,7 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
         os.makedirs(modello_artifacts_path / "logs", exist_ok=True)
         os.makedirs(modello_artifacts_path / "test_folder", exist_ok=True)
         
-        if model_type.lower() in ('object_detection', 'object_detection_rfdetr', 'yolov5_segmentation'):
+        if model_type.lower() in ('object_detection', 'object_detection_rfdetr', 'yolo_segmentation'):
             os.makedirs(dataset_path / "images", exist_ok=True)
             os.makedirs(dataset_path / "labels", exist_ok=True)
             logs.append(f"[OK]   Cartelle 'images' e 'labels' create per {model_type}.")
