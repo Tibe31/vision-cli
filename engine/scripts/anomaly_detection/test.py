@@ -51,6 +51,11 @@ def get_parser() -> ArgumentParser:
         default=None,
         help="Override anomaly threshold (0–1).",
     )
+    parser.add_argument(
+        "--model-path",
+        default=None,
+        help="Checkpoint to use; skips the interactive selection.",
+    )
     return parser
 
 
@@ -105,7 +110,13 @@ def test(args: Namespace) -> None:
     Args:
         args: Parsed CLI arguments.
     """
-    model_path = select_model_interactively(args.model_dir)
+    if args.model_path:  # non-interactive: explicit checkpoint from the CLI
+        if not os.path.exists(args.model_path):
+            print(f"[ERRORE] Checkpoint non trovato: {args.model_path}")
+            return
+        model_path = args.model_path
+    else:
+        model_path = select_model_interactively(args.model_dir)
     if not model_path:
         return
     print(f"[INFO] Caricamento modello da: {model_path}")

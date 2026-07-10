@@ -176,8 +176,16 @@ Python↔batch via `set "..."` + file temporanei).
   ricreato fresco. Rimossi: splitter locale in classification/train.py, split_dataset
   in segmentation/dataset_utils, CLI rotto segmentation/split_dataset.py.
   13 unit test (`tests/test_split.py`) + e2e GPU su tutti e tre i task.
+- **Modalità non-interattiva** (2026-07-10): `modello` sulla riga di comando =
+  nessun prompt (selezione per nome via `choose_model(commessa, modello)`, default
+  per i flag mancanti). Flag `test`: `--conf-thres/--threshold`, `--model-path`
+  (bypass selezione nei 5 test.py), `--input-size`, `--mode pytorch|onnx` (seg).
+  Menu interattivo invariato. Job CI `e2e-smoke` (workflow_dispatch + lunedì 05:00
+  UTC): progetto sintetico → train CPU → ONNX → inference via CLI reale
+  (`engine/tests/e2e/make_classification_project.py`). Validato locale con stdin
+  chiuso su classification e segmentation (entrambi i mode).
 - Restano aperti (proposti, non richiesti): schema validation config (pydantic),
-  modalità non-interattiva, comando `evaluate` con metriche, supporto Linux/macOS.
+  comando `evaluate` con metriche, supporto Linux/macOS.
 
 ### Quantizzazione OpenVINO INT8 — calibrazione model-aware
 - Il preprocessing di calibrazione deve combaciare con l'input reale del modello.

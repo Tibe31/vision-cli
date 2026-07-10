@@ -170,6 +170,10 @@ if __name__ == "__main__":
         metavar=('HEIGHT', 'WIDTH'),
         help='Override inference input size, e.g. --input-size 1024 1024. Only used for PyTorch inference.',
     )
+    parser.add_argument('--mode', choices=['pytorch', 'onnx'], default=None,
+                        help='Inference engine; skips the interactive prompt.')
+    parser.add_argument('--model-path', default=None,
+                        help='Checkpoint (.ckpt) or model (.onnx) to use; skips the interactive selection.')
     args = parser.parse_args()
 
     # --- Load Config ---
@@ -188,20 +192,30 @@ if __name__ == "__main__":
         resize_size = tuple(args.input_size)
         resize_source = "CLI override"
 
-    # --- Scelta modalità di inferenza ---
-    print("=" * 47)
-    print("Scegli la modalità di inferenza:")
-    print("  [1] PyTorch (.ckpt)")
-    print("  [2] ONNX    (.onnx)")
-    print("=" * 47)
-    while True:
-        mode_str = input("Inserisci il numero (1-2): ").strip()
-        if mode_str in ("1", "2"):
-            break
-        print("Scelta non valida.")
-    use_onnx = (mode_str == "2")
+    # --- Scelta modalità di inferenza (flag CLI o prompt interattivo) ---
+    if args.mode is not None:
+        use_onnx = args.mode == 'onnx'
+    elif args.model_path is not None:
+        # The engine is implied by the provided model file's extension.
+        use_onnx = args.model_path.lower().endswith('.onnx')
+    else:
+        print("=" * 47)
+        print("Scegli la modalità di inferenza:")
+        print("  [1] PyTorch (.ckpt)")
+        print("  [2] ONNX    (.onnx)")
+        print("=" * 47)
+        while True:
+            mode_str = input("Inserisci il numero (1-2): ").strip()
+            if mode_str in ("1", "2"):
+                break
+            print("Scelta non valida.")
+        use_onnx = (mode_str == "2")
 
     from shared_utils import select_model_interactively
+
+    if args.model_path is not None and not os.path.exists(args.model_path):
+        print(f"[ERRORE] Modello non trovato: {args.model_path}")
+        sys.exit(1)
 
     pytorch_model = None
     ort_session   = None
@@ -212,7 +226,7 @@ if __name__ == "__main__":
         print(f"[INFO] Modelli ONNX disponibili in: {onnx_dir}")
         print("-" * 60)
         try:
-            onnx_path = select_model_interactively(onnx_dir, '.onnx')
+            onnx_path = args.model_path or select_model_interactively(onnx_dir, '.onnx')
             if not onnx_path:
                 sys.exit(0)
             import onnxruntime
@@ -227,7 +241,7 @@ if __name__ == "__main__":
         print(f"[INFO] Checkpoint disponibili in: {args.model_dir}")
         print("-" * 60)
         try:
-            ckpt_path = select_model_interactively(args.model_dir, '.ckpt')
+            ckpt_path = args.model_path or select_model_interactively(args.model_dir, '.ckpt')
             if not ckpt_path:
                 sys.exit(0)
             pytorch_model = SegmentationModels.load_from_checkpoint(

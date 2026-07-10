@@ -10,6 +10,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **Non-interactive mode (scriptable CLI) + e2e smoke in CI**: every command
+  can now run without a human at the keyboard, while the interactive menu
+  stays the default and unchanged. The rule: passing ``modello`` on the
+  command line (``vision train 1230 st1``, ``vision test 1230 st1 [flags]``)
+  selects the model **by name** from ml_pipeline.yaml and suppresses every
+  prompt — missing flags fall back to defaults. New ``test`` flags:
+  ``--conf-thres/--threshold``, ``--model-path`` (skips the interactive
+  checkpoint selection; supported by all five task test scripts),
+  ``--input-size`` and ``--mode pytorch|onnx`` (segmentation). In interactive
+  use nothing changes: prompts appear exactly as before when a value is
+  missing. On top of this, a new ``e2e-smoke`` CI job (manual + weekly — the
+  task env downloads the ~2.7 GB pinned torch wheel, cached between runs)
+  generates a synthetic classification project and drives a real
+  train → ONNX export → inference cycle through the actual CLI, proving the
+  platform works end to end, not just that unit tests pass.
 - **`export-dataset` CLI command (YOLO → COCO)**: new menu entry (9) and
   subcommand `vision export-dataset <commessa>` that converts a project's
   YOLO-labelled dataset (`dataset/{images,labels}`) into a flat COCO folder

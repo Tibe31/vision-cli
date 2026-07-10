@@ -64,6 +64,8 @@ def main() -> None:
     parser.add_argument("model_dir", help="Directory containing the trained checkpoint(s).")
     parser.add_argument("--threshold", type=float, default=None, help="Override threshold (0-1).")
     parser.add_argument("--device", default=None, help="Force device: cuda or cpu (default: auto)")
+    parser.add_argument("--model-path", default=None,
+                        help="Checkpoint (.pt) to use; skips the interactive selection.")
     args = parser.parse_args()
 
     config_path = os.path.join(PATHS["data"], args.commessa, args.modello, "config.yaml")
@@ -74,7 +76,13 @@ def main() -> None:
         print(f"[ERROR] Configuration file not found at: {config_path}")
         return
 
-    model_path = select_model_interactively(args.model_dir, file_extension=".pt")
+    if args.model_path:  # non-interactive: explicit checkpoint from the CLI
+        if not os.path.exists(args.model_path):
+            print(f"[ERRORE] Checkpoint non trovato: {args.model_path}")
+            return
+        model_path = args.model_path
+    else:
+        model_path = select_model_interactively(args.model_dir, file_extension=".pt")
     if not model_path:
         return
 

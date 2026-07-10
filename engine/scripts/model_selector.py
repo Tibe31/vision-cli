@@ -17,13 +17,15 @@ import yaml
 from config_paths import PATHS
 
 
-def choose_model(commessa: str) -> Optional[dict]:
-    """Interactively pick a model entry from a commessa's ``ml_pipeline.yaml``.
+def choose_model(commessa: str, modello: Optional[str] = None) -> Optional[dict]:
+    """Pick a model entry from a commessa's ``ml_pipeline.yaml``.
 
-    Prints prompts on stdout and returns the selected model dict (with at least
-    ``model``, ``type`` and optionally ``env`` keys), or ``None`` if the file is
-    missing/empty or the user cancels. This is the in-process API used by the
-    Python CLI; :func:`select_model_from_yaml` wraps it for legacy callers.
+    With ``modello`` the entry is selected **by name without prompting** (the
+    non-interactive path used when the CLI is invoked as
+    ``vision train <commessa> <modello>``); otherwise the selection is
+    interactive. Returns the selected model dict (with at least ``model``,
+    ``type`` and optionally ``env`` keys), or ``None`` if the file is
+    missing/empty, the name is unknown, or the user cancels.
     """
     yaml_path = os.path.join(PATHS["data"], commessa, "ml_pipeline.yaml")
     if not os.path.exists(yaml_path):
@@ -40,6 +42,15 @@ def choose_model(commessa: str) -> Optional[dict]:
     models = config.get("models", [])
     if not models:
         print(f"Nessun modello trovato in ml_pipeline.yaml per la commessa '{commessa}'.")
+        return None
+
+    if modello is not None:
+        for entry in models:
+            if entry.get("model") == modello:
+                return entry
+        known = ", ".join(str(m.get("model", "N/A")) for m in models)
+        print(f"ERRORE: modello '{modello}' non trovato in ml_pipeline.yaml "
+              f"(disponibili: {known}).")
         return None
 
     if len(models) == 1:

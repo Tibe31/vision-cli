@@ -9,10 +9,13 @@ Run the interactive menu::
 
     python cli.py
 
-Or invoke a command directly::
+Or invoke a command directly. With ``modello`` on the command line the run is
+**non-interactive**: the model entry is resolved by name and no prompt is
+shown (missing flags fall back to defaults) — scriptable and CI-friendly::
 
-    python cli.py train <commessa> <modello>
-    python cli.py test  <commessa> <modello>
+    python cli.py train <commessa> [modello]
+    python cli.py test  <commessa> [modello] [--conf-thres X] [--model-path P]
+                                   [--input-size H W] [--mode pytorch|onnx]
     python cli.py new   <commessa> <modello> <model_type>
     python cli.py export-onnx <commessa>
     python cli.py export-openvino <commessa>
@@ -199,14 +202,19 @@ def cmd_new(commessa: str, modello: str, model_type: str) -> None:
 
 
 def cmd_train(commessa: str | None = None, modello: str | None = None) -> None:
-    """Train a model for the selected commessa/modello."""
+    """Train a model for the selected commessa/modello.
+
+    With ``modello`` (``vision train <commessa> <modello>``) the model entry is
+    resolved by name from ml_pipeline.yaml without prompting — the
+    non-interactive path. Otherwise the interactive picker is shown.
+    """
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
         print("Nessuna commessa selezionata.")
         return
 
-    model = model_selector.choose_model(commessa)
+    model = model_selector.choose_model(commessa, modello)
     if not model:
         return
     modello = model.get("model")
@@ -226,15 +234,32 @@ def cmd_train(commessa: str | None = None, modello: str | None = None) -> None:
     cli_utils.run_in_env(env, script, [commessa, modello])
 
 
-def cmd_test(commessa: str | None = None, modello: str | None = None) -> None:
-    """Run inference/testing for the selected commessa/modello."""
+def cmd_test(commessa: str | None = None, modello: str | None = None,
+             conf_thres: float | None = None, model_file: str | None = None,
+             input_size: list | None = None, mode: str | None = None) -> None:
+    """Run inference/testing for the selected commessa/modello.
+
+    Passing ``modello`` (``vision test <commessa> <modello> [flags]``) selects
+    the non-interactive path: the model entry is resolved by name and **no
+    prompt is shown** — missing parameters fall back to their defaults. In the
+    interactive path (menu / no modello) the behaviour is unchanged.
+
+    Args:
+        conf_thres: Confidence/threshold value (forwarded with the backend's
+            flag, ``--conf-thres`` or ``--threshold``).
+        model_file: Explicit checkpoint/model path, skips the task script's
+            interactive selection (forwarded as ``--model-path``).
+        input_size: ``[H, W]`` inference size override (segmentation only).
+        mode: ``pytorch``/``onnx`` inference engine (segmentation only).
+    """
+    non_interactive = modello is not None
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
         print("Nessuna commessa selezionata.")
         return
 
-    model = model_selector.choose_model(commessa)
+    model = model_selector.choose_model(commessa, modello)
     if not model:
         return
     modello = model.get("model")
@@ -261,14 +286,27 @@ def cmd_test(commessa: str | None = None, modello: str | None = None) -> None:
         else:
             print(f"ATTENZIONE: cartella di test non trovata e nessun '{val_split}'.")
 
-    conf = input("\nInserisci la confidence/threshold (0-1) o premi Invio per i default: ").strip()
     extra: list = []
-    if conf:
-        extra += [backend.test_conf_flag, conf]
+    if conf_thres is not None:
+        extra += [backend.test_conf_flag, str(conf_thres)]
+    elif not non_interactive:
+        conf = input("\nInserisci la confidence/threshold (0-1) o premi Invio per i default: ").strip()
+        if conf:
+            extra += [backend.test_conf_flag, conf]
     if backend.supports_input_size:
-        size = input("Input size per l'inferenza 'H W' (es. 1024 1024) o Invio per il default: ").strip()
-        if size:
-            extra += ["--input-size", *size.split()]
+        if input_size:
+            extra += ["--input-size", *[str(v) for v in input_size]]
+        elif not non_interactive:
+            size = input("Input size per l'inferenza 'H W' (es. 1024 1024) o Invio per il default: ").strip()
+            if size:
+                extra += ["--input-size", *size.split()]
+    if model_file:
+        extra += ["--model-path", model_file]
+    if mode:
+        if model_type == "segmentation":
+            extra += ["--mode", mode]
+        else:
+            print(f"ATTENZIONE: --mode e' supportato solo dalla segmentation; ignorato per '{model_type}'.")
 
     script = backend.test_path
     if not script.exists():
@@ -288,7 +326,7 @@ def cmd_export_dataset(commessa: str | None = None, modello: str | None = None) 
         print("Nessuna commessa selezionata.")
         return
 
-    model = model_selector.choose_model(commessa)
+    model = model_selector.choose_model(commessa, modello)
     if not model:
         return
     modello = model.get("model")
@@ -514,9 +552,22 @@ def main() -> int:
 
     p_train = sub.add_parser("train", help="Train a model")
     p_train.add_argument("commessa", nargs="?")
+    p_train.add_argument("modello", nargs="?",
+                         help="Model name from ml_pipeline.yaml; skips the interactive picker.")
 
     p_test = sub.add_parser("test", help="Run inference/testing")
     p_test.add_argument("commessa", nargs="?")
+    p_test.add_argument("modello", nargs="?",
+                        help="Model name from ml_pipeline.yaml; with it, no prompt is shown "
+                             "(missing flags use defaults).")
+    p_test.add_argument("--conf-thres", "--threshold", dest="conf_thres", type=float,
+                        default=None, help="Confidence/threshold (0-1).")
+    p_test.add_argument("--model-path", dest="model_file", default=None,
+                        help="Checkpoint/model file; skips the interactive model selection.")
+    p_test.add_argument("--input-size", nargs=2, type=int, metavar=("H", "W"),
+                        default=None, help="Inference input size (segmentation only).")
+    p_test.add_argument("--mode", choices=["pytorch", "onnx"], default=None,
+                        help="Inference engine (segmentation only).")
 
     p_onnx = sub.add_parser("export-onnx", help="Export a model to ONNX")
     p_onnx.add_argument("commessa", nargs="?")
@@ -526,6 +577,8 @@ def main() -> int:
 
     p_ds = sub.add_parser("export-dataset", help="Export a YOLO dataset to COCO")
     p_ds.add_argument("commessa", nargs="?")
+    p_ds.add_argument("modello", nargs="?",
+                      help="Model name from ml_pipeline.yaml; skips the interactive picker.")
 
     sub.add_parser("dvc-save", help="Version dataset changes with DVC")
     sub.add_parser("preprocessing", help="Launch the preprocessing tool")
@@ -536,15 +589,16 @@ def main() -> int:
     if args.command == "new":
         cmd_new(args.commessa, args.modello, args.model_type)
     elif args.command == "train":
-        cmd_train(args.commessa)
+        cmd_train(args.commessa, args.modello)
     elif args.command == "test":
-        cmd_test(args.commessa)
+        cmd_test(args.commessa, args.modello, conf_thres=args.conf_thres,
+                 model_file=args.model_file, input_size=args.input_size, mode=args.mode)
     elif args.command == "export-onnx":
         cmd_export_onnx(args.commessa)
     elif args.command == "export-openvino":
         cmd_export_openvino(args.commessa)
     elif args.command == "export-dataset":
-        cmd_export_dataset(args.commessa)
+        cmd_export_dataset(args.commessa, args.modello)
     elif args.command == "dvc-save":
         cmd_dvc_save()
     elif args.command == "preprocessing":

@@ -91,6 +91,8 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument("model_dir", help="Directory containing the trained checkpoint(s).")
     parser.add_argument("--conf-thres", type=float, default=0.5, help="Confidence threshold (0-1).")
     parser.add_argument("--device", default=None, help="torch device, e.g. cuda, cuda:0 or cpu")
+    parser.add_argument("--model-path", default=None,
+                        help="Checkpoint (.pth) to use; skips the interactive selection.")
     return parser
 
 
@@ -147,7 +149,13 @@ def _detections_to_yolo(detections, width: int, height: int) -> list[str]:
 
 def test(args: argparse.Namespace) -> None:
     """Run RF-DETR inference on a folder of images."""
-    weights = _select_checkpoint(args.model_dir)
+    if args.model_path:  # non-interactive: explicit checkpoint from the CLI
+        if not os.path.exists(args.model_path):
+            print(f"[ERRORE] Checkpoint non trovato: {args.model_path}")
+            return
+        weights = args.model_path
+    else:
+        weights = _select_checkpoint(args.model_dir)
     if not weights:
         return
     print(f"[INFO] Caricamento modello da: {weights}")

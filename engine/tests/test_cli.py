@@ -16,6 +16,8 @@ sys.path.insert(0, str(SCRIPTS_PATH))
 import backends  # noqa: E402
 import cli  # noqa: E402
 import cli_utils  # noqa: E402
+import config_paths  # noqa: E402
+import model_selector  # noqa: E402
 
 
 @pytest.mark.parametrize(
@@ -157,6 +159,78 @@ def test_check_model_config_folder_mismatch(tmp_path, monkeypatch, capsys):
     assert ok is False
     out = capsys.readouterr().out
     assert "st1_bobina" in out and "config.yaml non trovato" in out
+
+
+def test_choose_model_by_name(tmp_path, monkeypatch):
+    """choose_model(commessa, modello) resolves by name without prompting."""
+    monkeypatch.setitem(config_paths.PATHS, "data", str(tmp_path))
+    (tmp_path / "C9").mkdir()
+    (tmp_path / "C9" / "ml_pipeline.yaml").write_text(
+        "models:\n"
+        "  - model: st1\n    type: classification\n"
+        "  - model: st2\n    type: segmentation\n"
+    )
+    # input() must never be reached on the non-interactive path
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("prompt shown"))
+
+    entry = model_selector.choose_model("C9", "st2")
+    assert entry == {"model": "st2", "type": "segmentation"}
+    # unknown name -> None (with a clear error), still no prompt
+    assert model_selector.choose_model("C9", "nope") is None
+
+
+def test_cmd_test_non_interactive_forwards_flags(tmp_path, monkeypatch):
+    """`vision test <commessa> <modello> --flags` runs without any prompt and
+    forwards the flags to the task script with the backend's conventions."""
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    monkeypatch.setattr(cli, "DATA", tmp_path / "data")
+    monkeypatch.setattr(
+        cli.model_selector, "choose_model",
+        lambda commessa, modello=None: {"model": modello, "type": "segmentation"},
+    )
+    monkeypatch.setattr(cli, "_check_model_config", lambda *a: True)
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("prompt shown"))
+    captured = {}
+    monkeypatch.setattr(
+        cli.cli_utils, "run_in_env",
+        lambda env, script, args, cwd=None: captured.update(env=env, args=list(args)) or 0,
+    )
+
+    cli.cmd_test("C9", "st2", conf_thres=0.4, model_file="best.ckpt",
+                 input_size=[256, 256], mode="onnx")
+
+    args = captured["args"]
+    assert captured["env"] == "segmentation"
+    assert args[:2] == ["C9", "st2"]
+    # segmentation uses --threshold; input size, model path and mode forwarded
+    assert ["--threshold", "0.4"] == args[args.index("--threshold"):args.index("--threshold") + 2]
+    assert ["--input-size", "256", "256"] == args[args.index("--input-size"):args.index("--input-size") + 3]
+    assert ["--model-path", "best.ckpt"] == args[args.index("--model-path"):args.index("--model-path") + 2]
+    assert ["--mode", "onnx"] == args[args.index("--mode"):args.index("--mode") + 2]
+
+
+def test_cmd_test_non_interactive_defaults_skip_prompts(tmp_path, monkeypatch):
+    """With modello given but no flags, defaults are used and nothing prompts."""
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    monkeypatch.setattr(cli, "DATA", tmp_path / "data")
+    monkeypatch.setattr(
+        cli.model_selector, "choose_model",
+        lambda commessa, modello=None: {"model": modello, "type": "object_detection"},
+    )
+    monkeypatch.setattr(cli, "_check_model_config", lambda *a: True)
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("prompt shown"))
+    captured = {}
+    monkeypatch.setattr(
+        cli.cli_utils, "run_in_env",
+        lambda env, script, args, cwd=None: captured.update(args=list(args)) or 0,
+    )
+
+    cli.cmd_test("C9", "st1")
+
+    # no threshold/model-path/mode flags: task script defaults apply
+    assert captured["args"][:2] == ["C9", "st1"]
+    assert "--conf-thres" not in captured["args"]
+    assert "--model-path" not in captured["args"]
 
 
 def test_project_dir_engine_vs_task():

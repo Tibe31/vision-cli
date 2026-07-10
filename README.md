@@ -68,6 +68,27 @@ uv sync --project engine/envs/object_detection
 vision.bat
 ```
 
+## Interactive menu or scriptable commands
+
+Both modes ship with the same CLI — the choice is implicit in how you invoke it:
+
+```bat
+REM Interactive: guided menu, prompts for every choice
+vision.bat
+
+REM Non-interactive: subcommand = what to do, arguments = on what.
+REM With <modello> on the command line no prompt is ever shown
+REM (missing flags fall back to defaults) — scriptable and CI-friendly.
+vision.bat train 1230 st1
+vision.bat test  1230 st1 --conf-thres 0.4
+vision.bat test  1230 st1 --mode onnx --model-path path\to\model.onnx
+vision.bat export-dataset 1230 st1
+```
+
+The CI runs a weekly end-to-end smoke this way: it scaffolds a synthetic
+project and drives a real train → ONNX export → inference cycle through the
+CLI with no human at the keyboard.
+
 For the full task matrix, configuration format, and development workflow, see
 **[engine/README.md](engine/README.md)**.
 

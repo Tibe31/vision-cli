@@ -41,6 +41,8 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument("model_dir", help="Directory containing the trained checkpoint(s).")
     parser.add_argument("--conf-thres", type=float, default=0.25, help="Confidence threshold (0-1).")
     parser.add_argument("--device", default=None, help="cuda device, e.g. 0 or cpu")
+    parser.add_argument("--model-path", default=None,
+                        help="Checkpoint (.pt) to use; skips the interactive selection.")
     return parser
 
 
@@ -62,7 +64,13 @@ def _imgsz_from_config(commessa: str, modello: str):
 
 def test(args: argparse.Namespace) -> None:
     """Run YOLO inference on a folder of images."""
-    weights = select_model_interactively(args.model_dir, file_extension=".pt")
+    if args.model_path:  # non-interactive: explicit checkpoint from the CLI
+        if not os.path.exists(args.model_path):
+            print(f"[ERRORE] Checkpoint non trovato: {args.model_path}")
+            return
+        weights = args.model_path
+    else:
+        weights = select_model_interactively(args.model_dir, file_extension=".pt")
     if not weights:
         return
     print(f"[INFO] Caricamento modello da: {weights}")
