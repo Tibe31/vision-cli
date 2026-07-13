@@ -82,8 +82,14 @@ REM (missing flags fall back to defaults) — scriptable and CI-friendly.
 vision.bat train 1230 st1
 vision.bat test  1230 st1 --conf-thres 0.4
 vision.bat test  1230 st1 --mode onnx --model-path path\to\model.onnx
+vision.bat evaluate 1230 st1
 vision.bat export-dataset 1230 st1
 ```
+
+`evaluate` measures a trained model on a labelled split with real metrics —
+mAP50/mAP50-95 for detection (official Ultralytics val / supervision mAP for
+RF-DETR), IoU/Dice for segmentation, accuracy/F1/ROC-AUC for classification —
+printed and saved to `artifacts/<commessa>/<modello>/metrics/metrics.json`.
 
 The CI runs a weekly end-to-end smoke this way: it scaffolds a synthetic
 project and drives a real train → ONNX export → inference cycle through the

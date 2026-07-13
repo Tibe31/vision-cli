@@ -40,10 +40,22 @@ def test_env_for(model_type, model_env, expected):
 def test_registry_backends_are_consistent():
     for name, be in backends.REGISTRY.items():
         assert be.name == name
-        # every declared train/test script must actually exist on disk
+        # every declared train/test/evaluate script must actually exist on disk
         assert be.train_path.exists(), f"{name}: missing {be.train_path}"
         assert be.test_path.exists(), f"{name}: missing {be.test_path}"
+        if be.evaluate is not None:
+            assert be.evaluate_path.exists(), f"{name}: missing {be.evaluate_path}"
         assert be.test_conf_flag in ("--conf-thres", "--threshold")
+
+
+def test_registry_evaluate_coverage():
+    # every task except anomaly (metrics come from anomalib's own test stage)
+    # must declare a quantitative-evaluation script
+    for name, be in backends.REGISTRY.items():
+        if name == "anomaly_detection":
+            assert be.evaluate is None
+        else:
+            assert be.evaluate is not None, f"{name}: evaluate script missing"
 
 
 def test_backend_lookup():
@@ -265,6 +277,42 @@ def test_cmd_test_non_interactive_defaults_skip_prompts(tmp_path, monkeypatch):
     assert captured["args"][:2] == ["C9", "st1"]
     assert "--conf-thres" not in captured["args"]
     assert "--model-path" not in captured["args"]
+
+
+def test_cmd_evaluate_forwards_flags(tmp_path, monkeypatch):
+    """`vision evaluate <c> <m> --model-path --split` forwards to the script."""
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    monkeypatch.setattr(
+        cli.model_selector, "choose_model",
+        lambda commessa, modello=None: {"model": modello, "type": "classification"},
+    )
+    monkeypatch.setattr(cli, "_check_model_config", lambda *a: True)
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("prompt shown"))
+    captured = {}
+    monkeypatch.setattr(
+        cli.cli_utils, "run_in_env",
+        lambda env, script, args, cwd=None: captured.update(
+            env=env, script=script, args=list(args)) or 0,
+    )
+
+    cli.cmd_evaluate("C9", "st1", model_file="best.pt", split="test")
+
+    assert captured["env"] == "classification"
+    assert captured["script"].name == "evaluate.py"
+    assert captured["args"] == ["C9", "st1", "--model-path", "best.pt", "--split", "test"]
+
+
+def test_cmd_evaluate_anomaly_explains_and_skips(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(
+        cli.model_selector, "choose_model",
+        lambda commessa, modello=None: {"model": modello, "type": "anomaly_detection"},
+    )
+    launched = []
+    monkeypatch.setattr(cli.cli_utils, "run_in_env",
+                        lambda *a, **k: launched.append(a) or 0)
+    cli.cmd_evaluate("C9", "st1")
+    assert launched == []
+    assert "anomalib" in capsys.readouterr().out
 
 
 def test_project_dir_engine_vs_task():

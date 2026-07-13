@@ -39,6 +39,9 @@ class Backend:
             way the model is actually fed. ``"imagenet"`` = ``[0,1]`` then ImageNet
             mean/std (segmentation, RF-DETR); ``"zero_one"`` = ``[0,1]`` only, no
             mean/std (classification, Ultralytics YOLO).
+        evaluate: Quantitative-evaluation script path, relative to ``scripts/``
+            (``None`` = the task has no evaluate flow, e.g. anomaly detection
+            where anomalib's own test stage reports AUROC/F1).
     """
 
     name: str
@@ -49,6 +52,7 @@ class Backend:
     needs_test_folder: bool = True
     supports_input_size: bool = False
     calib_normalization: str = "imagenet"
+    evaluate: str | None = None
 
     @property
     def train_path(self) -> Path:
@@ -58,18 +62,24 @@ class Backend:
     def test_path(self) -> Path:
         return SCRIPTS / self.test
 
+    @property
+    def evaluate_path(self) -> Path | None:
+        return SCRIPTS / self.evaluate if self.evaluate else None
+
 
 REGISTRY: dict[str, Backend] = {
     "classification": Backend(
         "classification", "classification",
         "classification/train.py", "classification/test.py",
         calib_normalization="zero_one",
+        evaluate="classification/evaluate.py",
     ),
     "object_detection": Backend(
         "object_detection", "object_detection",
         "object_detection/train.py", "object_detection/test.py",
         test_conf_flag="--conf-thres",
         calib_normalization="zero_one",
+        evaluate="object_detection/evaluate.py",
     ),
     # RF-DETR (Roboflow) — alternative object-detection backend to Ultralytics.
     # Own uv env (rfdetr's dependency tree conflicts with ultralytics' pins).
@@ -79,6 +89,7 @@ REGISTRY: dict[str, Backend] = {
         "object_detection_rfdetr/train.py", "object_detection_rfdetr/test.py",
         test_conf_flag="--conf-thres",
         calib_normalization="imagenet",
+        evaluate="object_detection_rfdetr/evaluate.py",
     ),
     # Ultralytics YOLO segmentation — shares the object_detection wrappers/env.
     # Version-neutral: pick any -seg model in config.yaml (yolo11s-seg, yolov8s-seg,
@@ -88,12 +99,14 @@ REGISTRY: dict[str, Backend] = {
         "object_detection/train.py", "object_detection/test.py",
         test_conf_flag="--conf-thres",
         calib_normalization="zero_one",
+        evaluate="object_detection/evaluate.py",
     ),
     "segmentation": Backend(
         "segmentation", "segmentation",
         "segmentation/train.py", "segmentation/test.py",
         supports_input_size=True,
         calib_normalization="imagenet",
+        evaluate="segmentation/evaluate.py",
     ),
     "anomaly_detection": Backend(
         "anomaly_detection", "anomaly_detection",

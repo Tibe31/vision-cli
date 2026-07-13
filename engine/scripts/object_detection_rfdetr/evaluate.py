@@ -1,0 +1,144 @@
+"""RF-DETR quantitative evaluation (supervision MeanAveragePrecision).
+
+Measures a trained RF-DETR checkpoint on a labelled YOLO split
+(``images``+``labels``): ground-truth boxes are read from the YOLO ``.txt``
+labels, predictions come from ``RFDETR.predict`` at a very low threshold (mAP
+needs the full ranked list of detections), and supervision's
+``MeanAveragePrecision`` produces mAP50 / mAP75 / mAP50-95. Results are
+printed and saved to ``artifacts/<commessa>/<modello>/metrics/metrics.json``.
+
+Non-interactive by design: with no ``--model-path`` the newest
+``checkpoint_best_total.pth`` is used.
+
+Usage::
+
+    python evaluate.py <commessa> <modello> [--split val] [--model-path P] [--device cpu]
+"""
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+
+# UTF-8 console (RF-DETR prints Unicode tables; cp1252 would crash).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
+from config_paths import PATHS
+from eval_utils import newest_file, resolve_split_dir, save_report
+
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
+# mAP integrates precision/recall over the full ranked detection list, so
+# predictions are taken at a near-zero confidence threshold.
+PREDICT_THRESHOLD = 0.001
+
+
+def get_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Evaluate an RF-DETR checkpoint (mAP).")
+    parser.add_argument("commessa", help="Project number (e.g. 1230)")
+    parser.add_argument("modello", help="Station/model name (e.g. st1)")
+    parser.add_argument("--split", default="val", help="Labelled split to evaluate (default: val)")
+    parser.add_argument("--model-path", default=None,
+                        help="Checkpoint (.pth); default: newest checkpoint_best_total.pth.")
+    parser.add_argument("--device", default=None, help="torch device, e.g. cuda or cpu")
+    return parser
+
+
+def _gt_detections(label_path: Path, width: int, height: int):
+    """Build ground-truth sv.Detections from a YOLO label file (may be missing)."""
+    import supervision as sv
+
+    if not label_path.exists():
+        return sv.Detections.empty()
+    xyxy, class_ids = [], []
+    with open(label_path, encoding="utf-8") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) < 5:
+                continue
+            cls, cx, cy, bw, bh = (float(p) for p in parts[:5])
+            xyxy.append([(cx - bw / 2) * width, (cy - bh / 2) * height,
+                         (cx + bw / 2) * width, (cy + bh / 2) * height])
+            class_ids.append(int(cls))
+    if not xyxy:
+        return sv.Detections.empty()
+    return sv.Detections(xyxy=np.array(xyxy, dtype=np.float32),
+                         class_id=np.array(class_ids, dtype=int))
+
+
+def main() -> int:
+    args = get_parser().parse_args()
+    data_root = Path(PATHS["data"]) / args.commessa / args.modello
+    artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
+
+    split_dir = resolve_split_dir([
+        data_root / "tmp_split" / args.split,
+        data_root / "dataset" / args.split,
+    ])
+    if split_dir is None or not (split_dir / "images").is_dir():
+        print(f"[ERRORE] Nessuno split etichettato '{args.split}' con images/labels trovato "
+              f"(cercato in tmp_split e dataset). Esegui prima un training con auto_split.")
+        return 1
+
+    weights = args.model_path or newest_file(
+        artifacts_root / "models", ["**/checkpoint_best_total.pth", "**/*.pth"]
+    )
+    if not weights or not os.path.exists(weights):
+        print("[ERRORE] Nessun checkpoint .pth trovato: allena il modello o passa --model-path.")
+        return 1
+    print(f"[INFO] Checkpoint: {weights}\n[INFO] Split: {split_dir}")
+
+    import supervision as sv
+    import torch
+    from PIL import Image
+    from rfdetr import RFDETR
+    from supervision.metrics import MeanAveragePrecision, MetricTarget
+
+    device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    model = RFDETR.from_checkpoint(weights, device=device)
+
+    images = sorted(
+        p for p in (split_dir / "images").iterdir()
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+    )
+    if not images:
+        print(f"[ERRORE] Nessuna immagine in {split_dir / 'images'}.")
+        return 1
+
+    map_metric = MeanAveragePrecision(metric_target=MetricTarget.BOXES)
+    for img_path in images:
+        with Image.open(img_path) as im:
+            width, height = im.size
+        gt = _gt_detections(split_dir / "labels" / f"{img_path.stem}.txt", width, height)
+
+        pred = model.predict(str(img_path), threshold=PREDICT_THRESHOLD)
+        if pred.class_id is not None and len(pred.class_id):
+            # Predictions carry the original COCO category id (= yolo class + 1,
+            # see yolo_coco.py) — map back to the YOLO class space of the GT.
+            pred = sv.Detections(
+                xyxy=pred.xyxy,
+                confidence=pred.confidence,
+                class_id=np.maximum(pred.class_id - 1, 0),
+            )
+        else:
+            pred = sv.Detections.empty()
+        map_metric.update(pred, gt)
+
+    result = map_metric.compute()
+    metrics = {
+        "mAP50": float(result.map50),
+        "mAP75": float(result.map75),
+        "mAP50-95": float(result.map50_95),
+    }
+    save_report("object_detection_rfdetr", args.commessa, args.modello, weights,
+                split_dir, len(images), metrics, artifacts_root)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

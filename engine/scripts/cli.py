@@ -16,6 +16,7 @@ shown (missing flags fall back to defaults) — scriptable and CI-friendly::
     python cli.py train <commessa> [modello]
     python cli.py test  <commessa> [modello] [--conf-thres X] [--model-path P]
                                    [--input-size H W] [--mode pytorch|onnx]
+    python cli.py evaluate <commessa> [modello] [--model-path P] [--split val]
     python cli.py new   <commessa> <modello> <model_type>
     python cli.py export-onnx <commessa>
     python cli.py export-openvino <commessa>
@@ -352,6 +353,52 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     )
 
 
+def cmd_evaluate(commessa: str | None = None, modello: str | None = None,
+                 model_file: str | None = None, split: str | None = None) -> None:
+    """Quantitative evaluation of a trained model on a labelled split.
+
+    Produces real metrics per task (mAP for detection, IoU/Dice for
+    segmentation, accuracy/F1/AUC for classification), printed and saved to
+    ``artifacts/<commessa>/<modello>/metrics/metrics.json``. The evaluate
+    scripts are non-interactive: without ``--model-path`` the newest
+    checkpoint is used.
+    """
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+    model_type = model.get("type")
+    backend = backends.get_backend(model_type)
+    if backend is None:
+        print(f"ERRORE: tipo di modello sconosciuto '{model_type}'.")
+        return
+    script = backend.evaluate_path
+    if script is None:
+        print(f"Il tipo '{model_type}' non ha una valutazione quantitativa dedicata.")
+        if model_type == "anomaly_detection":
+            print("Le metriche (AUROC/F1) sono riportate dallo stage di test di anomalib.")
+        return
+    if not script.exists():
+        print(f"ERRORE: script di valutazione non trovato per '{model_type}'.")
+        return
+    if not _check_model_config(commessa, model):
+        return
+
+    env = backends.env_for(model_type, model.get("env"))
+    extra: list = []
+    if model_file:
+        extra += ["--model-path", model_file]
+    if split:
+        extra += ["--split", split]
+    cli_utils.run_in_env(env, script, [commessa, modello, *extra])
+
+
 def cmd_export_dataset(commessa: str | None = None, modello: str | None = None) -> None:
     """Export a project's YOLO-labelled dataset to COCO format."""
     if commessa is None:
@@ -531,6 +578,7 @@ MENU = f"""
  {YELLOW}7. Esporta Modello in Formato Openvino{RESET}
  {YELLOW}8. Salva Modifiche Dati (DVC){RESET}
  {YELLOW}9. Esporta Dataset in COCO{RESET}
+ {YELLOW}10. Valuta Modello (metriche){RESET}
  {YELLOW}0. Esci{RESET}
 ==============================================="""
 
@@ -544,6 +592,7 @@ MENU_ACTIONS = {
     "7": cmd_export_openvino,
     "8": cmd_dvc_save,
     "9": cmd_export_dataset,
+    "10": cmd_evaluate,
 }
 
 
@@ -551,7 +600,7 @@ def menu_loop() -> None:
     while True:
         _print_banner()
         print(MENU)
-        choice = input("Digita il numero dell'opzione (0-9): ").strip()
+        choice = input("Digita il numero dell'opzione (0-10): ").strip()
         if choice == "0":
             print("Script terminato.")
             return
@@ -609,6 +658,14 @@ def main() -> int:
     p_ov = sub.add_parser("export-openvino", help="Export a model to OpenVINO + quantize")
     p_ov.add_argument("commessa", nargs="?")
 
+    p_eval = sub.add_parser("evaluate", help="Quantitative metrics on a labelled split")
+    p_eval.add_argument("commessa", nargs="?")
+    p_eval.add_argument("modello", nargs="?",
+                        help="Model name from ml_pipeline.yaml; skips the interactive picker.")
+    p_eval.add_argument("--model-path", dest="model_file", default=None,
+                        help="Checkpoint to evaluate (default: newest).")
+    p_eval.add_argument("--split", default=None, help="Labelled split (default: val).")
+
     p_ds = sub.add_parser("export-dataset", help="Export a YOLO dataset to COCO")
     p_ds.add_argument("commessa", nargs="?")
     p_ds.add_argument("modello", nargs="?",
@@ -631,6 +688,8 @@ def main() -> int:
         cmd_export_onnx(args.commessa)
     elif args.command == "export-openvino":
         cmd_export_openvino(args.commessa)
+    elif args.command == "evaluate":
+        cmd_evaluate(args.commessa, args.modello, model_file=args.model_file, split=args.split)
     elif args.command == "export-dataset":
         cmd_export_dataset(args.commessa, args.modello)
     elif args.command == "dvc-save":

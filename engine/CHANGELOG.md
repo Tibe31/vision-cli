@@ -10,6 +10,27 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`evaluate` command — real quantitative metrics per task**: new menu entry
+  (10) and subcommand `vision evaluate <commessa> [modello] [--model-path P]
+  [--split val]` that measures a trained model on a **labelled** split and
+  saves a `metrics.json` report under `artifacts/<c>/<m>/metrics/` (plus a
+  printed table). Per task: object_detection / yolo_segmentation run the
+  official Ultralytics validation (`YOLO.val` → mAP50, mAP50-95, precision,
+  recall; mask metrics too for `-seg` models); object_detection_rfdetr
+  computes mAP50/75/50-95 with supervision's `MeanAveragePrecision` (GT from
+  the YOLO labels, predictions at near-zero threshold, COCO→YOLO class
+  remapping); segmentation reports dataset-wise and mean per-image IoU/Dice
+  (empty-vs-empty counted as perfect, threshold configurable); classification
+  reports accuracy, per-class precision/recall/F1, confusion matrix and — for
+  binary — ROC AUC with the F1-optimal threshold. The evaluate scripts are
+  non-interactive by design (newest checkpoint unless `--model-path`), so the
+  flow is scriptable/CI-ready. `anomaly_detection` is excluded: anomalib's own
+  test stage already reports AUROC/F1 (the CLI explains this). Registry gains
+  the `evaluate` field; a test enforces that every task except anomaly
+  declares an evaluate script. Validated end-to-end through the real CLI for
+  all four flows, including a counter-test proving the RF-DETR metric
+  pipeline: a poor 1-epoch checkpoint scores mAP 0.0, retraining with 6 epochs
+  scores mAP 1.0 on the synthetic set.
 - **Config schema validation (pydantic)**: every project `config.yaml` is now
   validated against a per-task schema (`scripts/config_schemas.py`) by the CLI
   *before* provisioning/launching the task environment, killing the worst

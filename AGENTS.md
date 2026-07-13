@@ -194,8 +194,20 @@ Python↔batch via `set "..."` + file temporanei).
   `typing.Optional/Union` obbligatorie in config_schemas.py (pydantic le valuta a
   runtime su py3.9) — per-file-ignore UP006/UP007/UP035 in ruff. Config 111 reale
   verificato: valida.
-- Restano aperti (proposti, non richiesti): comando `evaluate` con metriche,
-  supporto Linux/macOS.
+- **Comando `evaluate`** (2026-07-13): menu 10 / `vision evaluate <c> [m]
+  [--model-path] [--split]` → metriche vere su split etichettato +
+  `artifacts/<c>/<m>/metrics/metrics.json`. Per task: od/yolo_seg = `YOLO.val`
+  ufficiale (mAP50/50-95/P/R, + mask per -seg); rfdetr = supervision
+  `MeanAveragePrecision` (GT da label YOLO, pred a soglia ~0, rimappatura
+  COCO→YOLO); segmentation = IoU/Dice dataset + media per immagine;
+  classification = accuracy/P/R/F1 per classe, confusion matrix, AUC+soglia
+  ottima (binario). Script evaluate NON interattivi (checkpoint più recente se
+  manca --model-path). Registry: campo `Backend.evaluate` (+`evaluate_path`);
+  anomaly esclusa (AUROC/F1 dallo stage test di anomalib). Helper condivisi in
+  `eval_utils.py`. Validato e2e via CLI reale sui 4 flussi; controprova rfdetr:
+  ckpt 1 epoca → mAP 0.0, 6 epoche → mAP 1.0 (pipeline metrica corretta).
+- Restano aperti (proposti, non richiesti): supporto Linux/macOS, GIF nel README,
+  LICENSE.
 
 ### Quantizzazione OpenVINO INT8 — calibrazione model-aware
 - Il preprocessing di calibrazione deve combaciare con l'input reale del modello.
