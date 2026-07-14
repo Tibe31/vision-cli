@@ -26,7 +26,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   combinations: YOLO-det "4 persons, 1 bus"; YOLO-seg "4 persons, 1 bus, 1 stop
   sign" with masks; RF-DETR-det bus/person/tie; RF-DETR-seg 5 masks
   (1080×810) with correct COCO names. Standalone from the project registry
-  (just an env+script per backend).
+  (just an env+script per backend). The RF-DETR demo prints the per-image
+  inference time (CUDA-synchronised for an honest number) plus a final average;
+  the YOLO demo already shows Ultralytics' native per-image timing.
 - **Automatic post-training evaluation**: after every successful training the
   CLI now runs the task's quantitative evaluation on the validation split
   automatically, so real metrics (and the `metrics.json` report) land in

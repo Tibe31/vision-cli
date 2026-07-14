@@ -16,6 +16,7 @@ Usage::
 
 import argparse
 import sys
+import time
 from pathlib import Path
 
 # UTF-8 console (RF-DETR prints Unicode tables; cp1252 would crash).
@@ -81,6 +82,7 @@ def main() -> int:
     print(f"[INFO] Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
 
     model = variants[args.variant](device=device)  # auto-downloads COCO weights
+    use_cuda = torch.cuda.is_available() and str(device) != "cpu"
 
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -88,6 +90,7 @@ def main() -> int:
     box_annotator = sv.BoxAnnotator()
     label_annotator = sv.LabelAnnotator()
 
+    inference_times = []
     for img_path in images:
         image = cv2.imread(str(img_path))
         if image is None:
@@ -97,7 +100,16 @@ def main() -> int:
         # RF-DETR's loader keep an alpha channel (RGBA -> 4 channels), which
         # predict() rejects ("Tensor inputs must be ... 3 channels").
         rgb = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+        # Time just the inference. On CUDA, sync around it so the async kernels
+        # are actually finished when we read the clock (otherwise it lies).
+        if use_cuda:
+            torch.cuda.synchronize()
+        t0 = time.perf_counter()
         detections = model.predict(rgb, threshold=args.conf)
+        if use_cuda:
+            torch.cuda.synchronize()
+        elapsed_ms = (time.perf_counter() - t0) * 1000
+        inference_times.append(elapsed_ms)
         # RF-DETR attaches the resolved COCO name to data["class_name"].
         names = detections.data.get("class_name") if detections.class_id is not None else None
         confidences = detections.confidence if detections.confidence is not None else []
@@ -108,8 +120,12 @@ def main() -> int:
         annotated = box_annotator.annotate(annotated, detections)
         annotated = label_annotator.annotate(annotated, detections, labels)
         cv2.imwrite(str(out_dir / img_path.name), annotated)
-        print(f"[INFO] {img_path.name}: {len(labels)} oggetti rilevati.")
+        print(f"[INFO] {img_path.name}: {len(labels)} oggetti rilevati ({elapsed_ms:.1f} ms).")
 
+    if inference_times:
+        avg = sum(inference_times) / len(inference_times)
+        print(f"[INFO] Inferenza media: {avg:.1f} ms/immagine su {len(inference_times)} immagini "
+              f"(la prima include il warm-up).")
     print(f"[INFO] Demo completata. Immagini annotate (nomi classe COCO) in: {out_dir}")
     return 0
 
