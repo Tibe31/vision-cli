@@ -1,0 +1,92 @@
+"""RF-DETR COCO-pretrained demo (Roboflow ``rfdetr``).
+
+Run a stock, COCO-pretrained RF-DETR model on any folder of images — no
+project, no config, no training. The pretrained weights are auto-downloaded on
+first use and the annotated images carry the real COCO class names, read
+directly from ``detections.data["class_name"]`` (RF-DETR resolves the sparse
+COCO ids for us).
+
+Usage::
+
+    python demo.py --images <folder> --output <folder> [--variant nano] [--conf 0.3]
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+# UTF-8 console (RF-DETR prints Unicode tables; cp1252 would crash).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
+
+
+def get_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="RF-DETR COCO-pretrained demo on a folder of images.")
+    parser.add_argument("--images", required=True, help="Directory of input images.")
+    parser.add_argument("--output", required=True, help="Directory for annotated results.")
+    parser.add_argument("--variant", default="nano", choices=["nano", "small", "medium", "large"],
+                        help="RF-DETR size (auto-downloaded COCO weights); default nano.")
+    parser.add_argument("--conf", type=float, default=0.3, help="Confidence threshold (0-1).")
+    parser.add_argument("--device", default=None, help="torch device (cuda/cpu); default: auto.")
+    return parser
+
+
+def main() -> int:
+    args = get_parser().parse_args()
+    images_dir = Path(args.images)
+    if not images_dir.is_dir():
+        print(f"[ERRORE] Cartella immagini non trovata: {args.images}")
+        return 1
+
+    images = sorted(
+        p for p in images_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+    )
+    if not images:
+        print(f"[ERRORE] Nessuna immagine in {images_dir}.")
+        return 1
+
+    import cv2
+    import supervision as sv
+    import torch
+    from rfdetr import RFDETRLarge, RFDETRMedium, RFDETRNano, RFDETRSmall
+
+    variants = {"nano": RFDETRNano, "small": RFDETRSmall,
+                "medium": RFDETRMedium, "large": RFDETRLarge}
+    device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"[INFO] Demo RF-DETR COCO-pretrained: {args.variant}")
+    print(f"[INFO] Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
+
+    model = variants[args.variant](device=device)  # auto-downloads COCO weights
+
+    out_dir = Path(args.output)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    box_annotator = sv.BoxAnnotator()
+    label_annotator = sv.LabelAnnotator()
+
+    for img_path in images:
+        image = cv2.imread(str(img_path))
+        if image is None:
+            print(f"[WARN] Immagine illeggibile, saltata: {img_path}")
+            continue
+        detections = model.predict(str(img_path), threshold=args.conf)
+        # RF-DETR attaches the resolved COCO name to data["class_name"].
+        names = detections.data.get("class_name") if detections.class_id is not None else None
+        confidences = detections.confidence if detections.confidence is not None else []
+        labels = [f"{n} {c:.2f}" for n, c in zip(names if names is not None else [], confidences)]
+        annotated = box_annotator.annotate(image.copy(), detections)
+        annotated = label_annotator.annotate(annotated, detections, labels)
+        cv2.imwrite(str(out_dir / img_path.name), annotated)
+        print(f"[INFO] {img_path.name}: {len(labels)} oggetti rilevati.")
+
+    print(f"[INFO] Demo completata. Immagini annotate (nomi classe COCO) in: {out_dir}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

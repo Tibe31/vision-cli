@@ -84,7 +84,13 @@ vision.bat test  1230 st1 --conf-thres 0.4
 vision.bat test  1230 st1 --mode onnx --model-path path\to\model.onnx
 vision.bat evaluate 1230 st1
 vision.bat export-dataset 1230 st1
+vision.bat demo --backend yolo --variant yolo11n --images C:\photos
 ```
+
+`demo` runs a COCO-pretrained detector (Ultralytics YOLO or RF-DETR) on any
+folder of images with **no project or training** — the weights are
+auto-downloaded and the annotated images carry real COCO class names. A quick
+way to see object detection working in seconds.
 
 `evaluate` measures a trained model on a labelled split with real metrics —
 mAP50/mAP50-95 for detection (official Ultralytics val / supervision mAP for

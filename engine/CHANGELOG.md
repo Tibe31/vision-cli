@@ -10,6 +10,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`demo` command — try a COCO-pretrained detector on any images, no project
+  needed**: new menu entry (11) and subcommand `vision demo --backend
+  yolo|rfdetr --variant V --images DIR [--conf X]`. Pick a backend (Ultralytics
+  YOLO or RF-DETR) and a size, point it at a folder, and get annotated images
+  with the real COCO class names (person, car, dog, ...) — the pretrained
+  weights are auto-downloaded on first use, no training or config.yaml
+  required. YOLO uses Ultralytics' own annotation; RF-DETR reads
+  `detections.data["class_name"]` (RF-DETR resolves the sparse COCO ids
+  itself, so no manual mapping). GPU by default, with the device printed.
+  Verified end-to-end through the real CLI on Ultralytics' sample `bus.jpg`:
+  YOLO reports "4 persons, 1 bus", RF-DETR-nano detects bus/person/tie with
+  correct COCO names. Standalone from the project registry (just an
+  env+script per backend).
 - **Automatic post-training evaluation**: after every successful training the
   CLI now runs the task's quantitative evaluation on the validation split
   automatically, so real metrics (and the `metrics.json` report) land in

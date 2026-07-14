@@ -141,6 +141,16 @@ Python↔batch via `set "..."` + file temporanei).
   sia `{0: cane}` sia `[cane, gatto]` (le label `.txt` hanno sempre l'id intero; i nomi
   sono solo display).
 
+### Comando `demo` — modelli COCO pretrained (2026-07-14)
+- Menu 11 / `vision demo --backend yolo|rfdetr --variant V --images DIR [--conf]`:
+  detector COCO pretrained su cartella immagini qualsiasi, senza progetto/config.
+  Standalone (`DEMO_BACKENDS` in cli.py: backend→env+demo.py, non dal registry).
+  YOLO: annotazione Ultralytics nativa (auto-download `yolo11n.pt` ecc.). RF-DETR:
+  legge `detections.data["class_name"]` (RF-DETR risolve gli id COCO SPARSI da sé —
+  NON usare `-1` come nei modelli custom; l'offset custom serve solo per i pesi
+  addestrati via yolo_coco). GPU default. Validato su bus.jpg: YOLO 4 persons+1 bus,
+  RF-DETR nano bus/person/tie coi nomi COCO giusti.
+
 ### Trasparenza device in inferenza (2026-07-14)
 - Ogni `test` stampa GPU/CPU reale. Classification/OD(YOLO)/RF-DETR/seg-PyTorch → GPU
   auto. **Eccezione**: seg in `--mode onnx` gira su **CPU** perché l'env ha `onnxruntime`

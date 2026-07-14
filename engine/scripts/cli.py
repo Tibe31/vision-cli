@@ -17,6 +17,7 @@ shown (missing flags fall back to defaults) — scriptable and CI-friendly::
     python cli.py test  <commessa> [modello] [--conf-thres X] [--model-path P]
                                    [--input-size H W] [--mode pytorch|onnx]
     python cli.py evaluate <commessa> [modello] [--model-path P] [--split val]
+    python cli.py demo  --backend yolo|rfdetr --variant V --images DIR [--conf X]
     python cli.py new   <commessa> <modello> <model_type>
     python cli.py export-onnx <commessa>
     python cli.py export-openvino <commessa>
@@ -420,6 +421,55 @@ def cmd_evaluate(commessa: str | None = None, modello: str | None = None,
     cli_utils.run_in_env(env, script, [commessa, modello, *extra])
 
 
+# Standalone COCO-pretrained playground: backend -> (uv env, demo script).
+# Independent of ml_pipeline.yaml/projects — just a model + a folder of images.
+DEMO_BACKENDS = {
+    "yolo": ("object_detection", "object_detection/demo.py"),
+    "rfdetr": ("object_detection_rfdetr", "object_detection_rfdetr/demo.py"),
+}
+
+
+def cmd_demo(images: str | None = None, backend: str | None = None,
+             variant: str | None = None, output: str | None = None,
+             conf: float | None = None) -> None:
+    """Run a COCO-pretrained detector on any folder of images (no project needed).
+
+    A quick playground for object detection: pick a backend (Ultralytics YOLO
+    or RF-DETR) and a size, point it at a folder, and get annotated images with
+    real COCO class names. Weights are auto-downloaded on first use.
+    """
+    if backend is None:
+        print("\nScegli il modello pre-addestrato (COCO):")
+        print("  1. Ultralytics YOLO\n  2. RF-DETR (Roboflow)")
+        choice = input("Inserisci il numero (1-2): ").strip()
+        backend = {"1": "yolo", "2": "rfdetr"}.get(choice)
+    if backend not in DEMO_BACKENDS:
+        print("[ERRORE] Backend non valido.")
+        return
+
+    if not images:
+        images = input("Cartella con le immagini da analizzare: ").strip().strip('"')
+    if not images or not Path(images).is_dir():
+        print(f"[ERRORE] Cartella immagini non valida: {images}")
+        return
+
+    if not variant:
+        default = "yolo11n" if backend == "yolo" else "nano"
+        hint = ("yolo11n/s/m, yolov8n, ..." if backend == "yolo"
+                else "nano/small/medium/large")
+        variant = input(f"Variante/taglia [{hint}] (Invio = {default}): ").strip() or default
+
+    env, script_rel = DEMO_BACKENDS[backend]
+    if output is None:
+        output = str(ARTIFACTS / "_demo" / f"{backend}_{variant}")
+
+    extra: list = ["--images", images, "--output", output, "--variant", variant]
+    if conf is not None:
+        extra += ["--conf", str(conf)]
+    print(f"\n Backend: {backend}\n Variante: {variant}\n Immagini: {images}\n Output: {output}\n")
+    cli_utils.run_in_env(env, SCRIPTS / script_rel, extra)
+
+
 def cmd_export_dataset(commessa: str | None = None, modello: str | None = None) -> None:
     """Export a project's YOLO-labelled dataset to COCO format."""
     if commessa is None:
@@ -600,6 +650,7 @@ MENU = f"""
  {YELLOW}8. Salva Modifiche Dati (DVC){RESET}
  {YELLOW}9. Esporta Dataset in COCO{RESET}
  {YELLOW}10. Valuta Modello (metriche){RESET}
+ {YELLOW}11. Demo Modello Pre-addestrato (COCO){RESET}
  {YELLOW}0. Esci{RESET}
 ==============================================="""
 
@@ -614,6 +665,7 @@ MENU_ACTIONS = {
     "8": cmd_dvc_save,
     "9": cmd_export_dataset,
     "10": cmd_evaluate,
+    "11": cmd_demo,
 }
 
 
@@ -621,7 +673,7 @@ def menu_loop() -> None:
     while True:
         _print_banner()
         print(MENU)
-        choice = input("Digita il numero dell'opzione (0-10): ").strip()
+        choice = input("Digita il numero dell'opzione (0-11): ").strip()
         if choice == "0":
             print("Script terminato.")
             return
@@ -689,6 +741,15 @@ def main() -> int:
                         help="Checkpoint to evaluate (default: newest).")
     p_eval.add_argument("--split", default=None, help="Labelled split (default: val).")
 
+    p_demo = sub.add_parser("demo", help="Run a COCO-pretrained detector on a folder of images")
+    p_demo.add_argument("--backend", choices=["yolo", "rfdetr"], default=None,
+                        help="Detector family (default: interactive choice).")
+    p_demo.add_argument("--variant", default=None,
+                        help="Model size (yolo11n... / nano|small|medium|large).")
+    p_demo.add_argument("--images", default=None, help="Directory of input images.")
+    p_demo.add_argument("--output", default=None, help="Output directory (default: artifacts/_demo/...).")
+    p_demo.add_argument("--conf", type=float, default=None, help="Confidence threshold (0-1).")
+
     p_ds = sub.add_parser("export-dataset", help="Export a YOLO dataset to COCO")
     p_ds.add_argument("commessa", nargs="?")
     p_ds.add_argument("modello", nargs="?",
@@ -713,6 +774,9 @@ def main() -> int:
         cmd_export_openvino(args.commessa)
     elif args.command == "evaluate":
         cmd_evaluate(args.commessa, args.modello, model_file=args.model_file, split=args.split)
+    elif args.command == "demo":
+        cmd_demo(images=args.images, backend=args.backend, variant=args.variant,
+                 output=args.output, conf=args.conf)
     elif args.command == "export-dataset":
         cmd_export_dataset(args.commessa, args.modello)
     elif args.command == "dvc-save":

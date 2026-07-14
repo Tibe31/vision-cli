@@ -319,6 +319,47 @@ def test_cmd_train_anomaly_has_no_evaluate(tmp_path, monkeypatch):
     assert calls == ["train.py"]  # no evaluate flow for anomaly: skipped silently
 
 
+def test_cmd_demo_forwards_flags(tmp_path, monkeypatch):
+    """`vision demo --backend rfdetr ...` picks the right env/script, no prompt."""
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path)
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("prompt shown"))
+    captured = {}
+    monkeypatch.setattr(
+        cli.cli_utils, "run_in_env",
+        lambda env, script, args, cwd=None: captured.update(
+            env=env, script=script.name, args=list(args)) or 0,
+    )
+
+    cli.cmd_demo(images=str(tmp_path), backend="rfdetr", variant="small", conf=0.4)
+
+    assert captured["env"] == "object_detection_rfdetr"
+    assert captured["script"] == "demo.py"
+    a = captured["args"]
+    assert ["--variant", "small"] == a[a.index("--variant"):a.index("--variant") + 2]
+    assert ["--conf", "0.4"] == a[a.index("--conf"):a.index("--conf") + 2]
+    assert "--output" in a  # default output computed under artifacts/_demo
+
+
+def test_cmd_demo_yolo_default_variant(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path)
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("prompt shown"))
+    captured = {}
+    monkeypatch.setattr(
+        cli.cli_utils, "run_in_env",
+        lambda env, script, args, cwd=None: captured.update(env=env, args=list(args)) or 0,
+    )
+    cli.cmd_demo(images=str(tmp_path), backend="yolo", variant="yolo11n")
+    assert captured["env"] == "object_detection"
+    assert "yolo11n" in captured["args"]
+
+
+def test_cmd_demo_bad_images(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli.cli_utils, "run_in_env",
+                        lambda *a, **k: pytest.fail("should not launch"))
+    cli.cmd_demo(images=str(tmp_path / "nope"), backend="yolo", variant="yolo11n")
+    assert "Cartella immagini non valida" in capsys.readouterr().out
+
+
 def test_cmd_evaluate_forwards_flags(tmp_path, monkeypatch):
     """`vision evaluate <c> <m> --model-path --split` forwards to the script."""
     monkeypatch.setattr(cli, "DATA", tmp_path)
