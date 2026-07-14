@@ -179,6 +179,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   ran on the GPU anyway.
 
 ### Fixed
+- **RF-DETR inference on RGBA / non-RGB images**: passing an image *path* to
+  `RFDETR.predict` let RF-DETR's loader keep an alpha channel, so a 4-channel
+  (RGBA) PNG raised `ValueError: ... must be ... 3 channels ... Received tensor
+  with shape (4, H, W)` and aborted the whole run mid-folder. The demo, test
+  and evaluate scripts now feed `predict` an explicit 3-channel RGB image
+  (converting the already-loaded frame), so RGBA/palette/grayscale inputs work.
 - **Inference reports the real compute device (no more silent CPU fallback)**:
   every inference (`test`) now prints whether it runs on GPU or CPU. The
   segmentation ONNX path requested `CUDAExecutionProvider` but the env ships

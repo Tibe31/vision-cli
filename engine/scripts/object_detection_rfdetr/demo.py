@@ -59,6 +59,7 @@ def main() -> int:
     import cv2
     import supervision as sv
     import torch
+    from PIL import Image
     from rfdetr import (
         RFDETRLarge,
         RFDETRMedium,
@@ -92,7 +93,11 @@ def main() -> int:
         if image is None:
             print(f"[WARN] Immagine illeggibile, saltata: {img_path}")
             continue
-        detections = model.predict(str(img_path), threshold=args.conf)
+        # Feed predict() an explicit 3-channel RGB image: passing the path lets
+        # RF-DETR's loader keep an alpha channel (RGBA -> 4 channels), which
+        # predict() rejects ("Tensor inputs must be ... 3 channels").
+        rgb = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+        detections = model.predict(rgb, threshold=args.conf)
         # RF-DETR attaches the resolved COCO name to data["class_name"].
         names = detections.data.get("class_name") if detections.class_id is not None else None
         confidences = detections.confidence if detections.confidence is not None else []

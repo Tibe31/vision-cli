@@ -112,11 +112,13 @@ def main() -> int:
 
     map_metric = MeanAveragePrecision(metric_target=MetricTarget.BOXES)
     for img_path in images:
+        # 3-channel RGB (a path could load as RGBA/4-channel and predict() rejects it).
         with Image.open(img_path) as im:
             width, height = im.size
+            rgb = im.convert("RGB")
         gt = _gt_detections(split_dir / "labels" / f"{img_path.stem}.txt", width, height)
 
-        pred = model.predict(str(img_path), threshold=PREDICT_THRESHOLD)
+        pred = model.predict(rgb, threshold=PREDICT_THRESHOLD)
         if pred.class_id is not None and len(pred.class_id):
             # Predictions carry the original COCO category id (= yolo class + 1,
             # see yolo_coco.py) — map back to the YOLO class space of the GT.

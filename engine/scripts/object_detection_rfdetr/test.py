@@ -162,6 +162,7 @@ def test(args: argparse.Namespace) -> None:
 
     import cv2
     import supervision as sv
+    from PIL import Image
     from rfdetr import RFDETR
 
     names = _class_names(args.commessa, args.modello)
@@ -192,7 +193,9 @@ def test(args: argparse.Namespace) -> None:
             continue
         height, width = image.shape[:2]
 
-        detections = model.predict(str(img_path), threshold=args.conf_thres)
+        # 3-channel RGB (a path could load as RGBA/4-channel and predict() rejects it).
+        rgb = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+        detections = model.predict(rgb, threshold=args.conf_thres)
 
         labels = [
             f"{_class_name(names, _to_yolo_class(cls))} {conf:.2f}"
