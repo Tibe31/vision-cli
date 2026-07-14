@@ -1,13 +1,15 @@
 """YOLO COCO-pretrained demo (Ultralytics).
 
 Run a stock, COCO-pretrained YOLO model on any folder of images — no project,
-no config, no training. For quickly trying object detection: the pretrained
-weights are auto-downloaded on first use and the annotated images carry the
-real COCO class names (person, car, dog, ...).
+no config, no training. Works for both object **detection** and instance
+**segmentation** (``--task segmentation`` uses a ``-seg`` model, and
+Ultralytics draws the masks). The pretrained weights are auto-downloaded on
+first use and the annotated images carry the real COCO class names.
 
 Usage::
 
-    python demo.py --images <folder> --output <folder> [--variant yolo11n] [--conf 0.25]
+    python demo.py --images <folder> --output <folder> [--task detection]
+                   [--variant yolo11n] [--conf 0.25]
 """
 
 import argparse
@@ -27,6 +29,8 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output", required=True, help="Directory for annotated results.")
     parser.add_argument("--variant", default="yolo11n",
                         help="YOLO model (auto-downloaded): yolo11n/s/m, yolov8n, ... (default yolo11n).")
+    parser.add_argument("--task", choices=["detection", "segmentation"], default="detection",
+                        help="detection (boxes) or segmentation (masks); default detection.")
     parser.add_argument("--conf", type=float, default=0.25, help="Confidence threshold (0-1).")
     parser.add_argument("--device", default=None, help="cuda device (e.g. 0) or cpu; default: auto.")
     return parser
@@ -38,11 +42,15 @@ def main() -> int:
         print(f"[ERRORE] Cartella immagini non trovata: {args.images}")
         return 1
 
-    model_name = args.variant if args.variant.endswith(".pt") else f"{args.variant}.pt"
+    # Segmentation uses a "-seg" model; Ultralytics infers the task and draws masks.
+    variant = args.variant
+    if args.task == "segmentation" and "-seg" not in variant:
+        variant = f"{variant}-seg"
+    model_name = variant if variant.endswith(".pt") else f"{variant}.pt"
 
     import torch
     device = args.device if args.device is not None else (0 if torch.cuda.is_available() else "cpu")
-    print(f"[INFO] Demo YOLO COCO-pretrained: {model_name}")
+    print(f"[INFO] Demo YOLO COCO-pretrained ({args.task}): {model_name}")
     print(f"[INFO] Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
 
     out = Path(args.output)

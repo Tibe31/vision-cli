@@ -330,12 +330,14 @@ def test_cmd_demo_forwards_flags(tmp_path, monkeypatch):
             env=env, script=script.name, args=list(args)) or 0,
     )
 
-    cli.cmd_demo(images=str(tmp_path), backend="rfdetr", variant="small", conf=0.4)
+    cli.cmd_demo(images=str(tmp_path), task="segmentation", backend="rfdetr",
+                 variant="small", conf=0.4)
 
     assert captured["env"] == "object_detection_rfdetr"
     assert captured["script"] == "demo.py"
     a = captured["args"]
     assert ["--variant", "small"] == a[a.index("--variant"):a.index("--variant") + 2]
+    assert ["--task", "segmentation"] == a[a.index("--task"):a.index("--task") + 2]
     assert ["--conf", "0.4"] == a[a.index("--conf"):a.index("--conf") + 2]
     assert "--output" in a  # default output computed under artifacts/_demo
 
@@ -348,15 +350,17 @@ def test_cmd_demo_yolo_default_variant(tmp_path, monkeypatch):
         cli.cli_utils, "run_in_env",
         lambda env, script, args, cwd=None: captured.update(env=env, args=list(args)) or 0,
     )
-    cli.cmd_demo(images=str(tmp_path), backend="yolo", variant="yolo11n")
+    cli.cmd_demo(images=str(tmp_path), task="detection", backend="yolo", variant="yolo11n")
     assert captured["env"] == "object_detection"
     assert "yolo11n" in captured["args"]
+    assert ["--task", "detection"] == captured["args"][captured["args"].index("--task"):][:2]
 
 
 def test_cmd_demo_bad_images(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli.cli_utils, "run_in_env",
                         lambda *a, **k: pytest.fail("should not launch"))
-    cli.cmd_demo(images=str(tmp_path / "nope"), backend="yolo", variant="yolo11n")
+    cli.cmd_demo(images=str(tmp_path / "nope"), task="detection", backend="yolo",
+                 variant="yolo11n")
     assert "Cartella immagini non valida" in capsys.readouterr().out
 
 

@@ -1,14 +1,17 @@
 """RF-DETR COCO-pretrained demo (Roboflow ``rfdetr``).
 
 Run a stock, COCO-pretrained RF-DETR model on any folder of images — no
-project, no config, no training. The pretrained weights are auto-downloaded on
-first use and the annotated images carry the real COCO class names, read
-directly from ``detections.data["class_name"]`` (RF-DETR resolves the sparse
-COCO ids for us).
+project, no config, no training. Works for both object **detection**
+(``RFDETR*`` variants, boxes) and instance **segmentation**
+(``--task segmentation`` → ``RFDETRSeg*`` variants, masks). The pretrained
+weights are auto-downloaded on first use and the annotated images carry the
+real COCO class names, read directly from ``detections.data["class_name"]``
+(RF-DETR resolves the sparse COCO ids for us).
 
 Usage::
 
-    python demo.py --images <folder> --output <folder> [--variant nano] [--conf 0.3]
+    python demo.py --images <folder> --output <folder> [--task detection]
+                   [--variant nano] [--conf 0.3]
 """
 
 import argparse
@@ -31,6 +34,8 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output", required=True, help="Directory for annotated results.")
     parser.add_argument("--variant", default="nano", choices=["nano", "small", "medium", "large"],
                         help="RF-DETR size (auto-downloaded COCO weights); default nano.")
+    parser.add_argument("--task", choices=["detection", "segmentation"], default="detection",
+                        help="detection (boxes) or segmentation (masks); default detection.")
     parser.add_argument("--conf", type=float, default=0.3, help="Confidence threshold (0-1).")
     parser.add_argument("--device", default=None, help="torch device (cuda/cpu); default: auto.")
     return parser
@@ -54,18 +59,31 @@ def main() -> int:
     import cv2
     import supervision as sv
     import torch
-    from rfdetr import RFDETRLarge, RFDETRMedium, RFDETRNano, RFDETRSmall
+    from rfdetr import (
+        RFDETRLarge,
+        RFDETRMedium,
+        RFDETRNano,
+        RFDETRSegLarge,
+        RFDETRSegMedium,
+        RFDETRSegNano,
+        RFDETRSegSmall,
+        RFDETRSmall,
+    )
 
-    variants = {"nano": RFDETRNano, "small": RFDETRSmall,
-                "medium": RFDETRMedium, "large": RFDETRLarge}
+    detection_variants = {"nano": RFDETRNano, "small": RFDETRSmall,
+                          "medium": RFDETRMedium, "large": RFDETRLarge}
+    segmentation_variants = {"nano": RFDETRSegNano, "small": RFDETRSegSmall,
+                             "medium": RFDETRSegMedium, "large": RFDETRSegLarge}
+    variants = segmentation_variants if args.task == "segmentation" else detection_variants
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"[INFO] Demo RF-DETR COCO-pretrained: {args.variant}")
+    print(f"[INFO] Demo RF-DETR COCO-pretrained ({args.task}): {args.variant}")
     print(f"[INFO] Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
 
     model = variants[args.variant](device=device)  # auto-downloads COCO weights
 
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
+    mask_annotator = sv.MaskAnnotator()
     box_annotator = sv.BoxAnnotator()
     label_annotator = sv.LabelAnnotator()
 
@@ -79,7 +97,10 @@ def main() -> int:
         names = detections.data.get("class_name") if detections.class_id is not None else None
         confidences = detections.confidence if detections.confidence is not None else []
         labels = [f"{n} {c:.2f}" for n, c in zip(names if names is not None else [], confidences)]
-        annotated = box_annotator.annotate(image.copy(), detections)
+        annotated = image.copy()
+        if args.task == "segmentation" and detections.mask is not None:
+            annotated = mask_annotator.annotate(annotated, detections)
+        annotated = box_annotator.annotate(annotated, detections)
         annotated = label_annotator.annotate(annotated, detections, labels)
         cv2.imwrite(str(out_dir / img_path.name), annotated)
         print(f"[INFO] {img_path.name}: {len(labels)} oggetti rilevati.")

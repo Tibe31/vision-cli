@@ -142,14 +142,19 @@ Python↔batch via `set "..."` + file temporanei).
   sono solo display).
 
 ### Comando `demo` — modelli COCO pretrained (2026-07-14)
-- Menu 11 / `vision demo --backend yolo|rfdetr --variant V --images DIR [--conf]`:
-  detector COCO pretrained su cartella immagini qualsiasi, senza progetto/config.
-  Standalone (`DEMO_BACKENDS` in cli.py: backend→env+demo.py, non dal registry).
-  YOLO: annotazione Ultralytics nativa (auto-download `yolo11n.pt` ecc.). RF-DETR:
-  legge `detections.data["class_name"]` (RF-DETR risolve gli id COCO SPARSI da sé —
-  NON usare `-1` come nei modelli custom; l'offset custom serve solo per i pesi
-  addestrati via yolo_coco). GPU default. Validato su bus.jpg: YOLO 4 persons+1 bus,
-  RF-DETR nano bus/person/tie coi nomi COCO giusti.
+- Menu 11 / `vision demo --task detection|segmentation --backend yolo|rfdetr
+  --variant V --images DIR [--conf]`: matrice 2×2 (task × backend) su cartella
+  immagini qualsiasi, senza progetto/config. Standalone (`DEMO_BACKENDS` in cli.py:
+  backend→env+demo.py, non dal registry). Segmentation: YOLO usa modelli `-seg`
+  (Ultralytics disegna le maschere), RF-DETR usa `RFDETRSeg*` + `sv.MaskAnnotator`.
+  YOLO: annotazione Ultralytics nativa (auto-download `yolo11n.pt`/`-seg.pt`).
+  RF-DETR: legge `detections.data["class_name"]` (RF-DETR risolve gli id COCO
+  SPARSI da sé — NON usare `-1` come nei modelli custom). GPU default. Validato su
+  bus.jpg tutte 4 le combo (RF-DETR-seg nano → 5 maschere 1080×810, nomi COCO ok).
+  Nota: RFDETRSeg emette un warning innocuo su `_kp_active_mask` (param keypoint).
+- **RF-DETR fa anche instance segmentation** (varianti `RFDETRSeg*`), ma solo la
+  DEMO è wired. Il pipeline train/test/evaluate rfdetr resta detection-only
+  (yolo_coco scrive solo bbox; servirebbe conversione poligoni→COCO segmentation).
 
 ### Trasparenza device in inferenza (2026-07-14)
 - Ogni `test` stampa GPU/CPU reale. Classification/OD(YOLO)/RF-DETR/seg-PyTorch → GPU

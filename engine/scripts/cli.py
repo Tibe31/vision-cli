@@ -17,7 +17,8 @@ shown (missing flags fall back to defaults) — scriptable and CI-friendly::
     python cli.py test  <commessa> [modello] [--conf-thres X] [--model-path P]
                                    [--input-size H W] [--mode pytorch|onnx]
     python cli.py evaluate <commessa> [modello] [--model-path P] [--split val]
-    python cli.py demo  --backend yolo|rfdetr --variant V --images DIR [--conf X]
+    python cli.py demo  --task detection|segmentation --backend yolo|rfdetr
+                        --variant V --images DIR [--conf X]
     python cli.py new   <commessa> <modello> <model_type>
     python cli.py export-onnx <commessa>
     python cli.py export-openvino <commessa>
@@ -431,13 +432,22 @@ DEMO_BACKENDS = {
 
 def cmd_demo(images: str | None = None, backend: str | None = None,
              variant: str | None = None, output: str | None = None,
-             conf: float | None = None) -> None:
-    """Run a COCO-pretrained detector on any folder of images (no project needed).
+             conf: float | None = None, task: str | None = None) -> None:
+    """Run a COCO-pretrained model on any folder of images (no project needed).
 
-    A quick playground for object detection: pick a backend (Ultralytics YOLO
-    or RF-DETR) and a size, point it at a folder, and get annotated images with
-    real COCO class names. Weights are auto-downloaded on first use.
+    A quick playground: pick a task (object detection or instance
+    segmentation) and a backend (Ultralytics YOLO or RF-DETR), point it at a
+    folder, and get annotated images with real COCO class names. Weights are
+    auto-downloaded on first use.
     """
+    if task is None:
+        print("\nScegli il task:")
+        print("  1. Object detection (box)\n  2. Instance segmentation (maschere)")
+        task = {"1": "detection", "2": "segmentation"}.get(input("Inserisci il numero (1-2): ").strip())
+    if task not in ("detection", "segmentation"):
+        print("[ERRORE] Task non valido.")
+        return
+
     if backend is None:
         print("\nScegli il modello pre-addestrato (COCO):")
         print("  1. Ultralytics YOLO\n  2. RF-DETR (Roboflow)")
@@ -461,12 +471,14 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
 
     env, script_rel = DEMO_BACKENDS[backend]
     if output is None:
-        output = str(ARTIFACTS / "_demo" / f"{backend}_{variant}")
+        output = str(ARTIFACTS / "_demo" / f"{backend}_{task}_{variant}")
 
-    extra: list = ["--images", images, "--output", output, "--variant", variant]
+    extra: list = ["--images", images, "--output", output,
+                   "--variant", variant, "--task", task]
     if conf is not None:
         extra += ["--conf", str(conf)]
-    print(f"\n Backend: {backend}\n Variante: {variant}\n Immagini: {images}\n Output: {output}\n")
+    print(f"\n Task: {task}\n Backend: {backend}\n Variante: {variant}\n"
+          f" Immagini: {images}\n Output: {output}\n")
     cli_utils.run_in_env(env, SCRIPTS / script_rel, extra)
 
 
@@ -741,9 +753,11 @@ def main() -> int:
                         help="Checkpoint to evaluate (default: newest).")
     p_eval.add_argument("--split", default=None, help="Labelled split (default: val).")
 
-    p_demo = sub.add_parser("demo", help="Run a COCO-pretrained detector on a folder of images")
+    p_demo = sub.add_parser("demo", help="Run a COCO-pretrained model on a folder of images")
+    p_demo.add_argument("--task", choices=["detection", "segmentation"], default=None,
+                        help="Object detection or instance segmentation (default: interactive).")
     p_demo.add_argument("--backend", choices=["yolo", "rfdetr"], default=None,
-                        help="Detector family (default: interactive choice).")
+                        help="Model family (default: interactive choice).")
     p_demo.add_argument("--variant", default=None,
                         help="Model size (yolo11n... / nano|small|medium|large).")
     p_demo.add_argument("--images", default=None, help="Directory of input images.")
@@ -776,7 +790,7 @@ def main() -> int:
         cmd_evaluate(args.commessa, args.modello, model_file=args.model_file, split=args.split)
     elif args.command == "demo":
         cmd_demo(images=args.images, backend=args.backend, variant=args.variant,
-                 output=args.output, conf=args.conf)
+                 output=args.output, conf=args.conf, task=args.task)
     elif args.command == "export-dataset":
         cmd_export_dataset(args.commessa, args.modello)
     elif args.command == "dvc-save":
