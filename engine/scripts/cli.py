@@ -236,12 +236,17 @@ def cmd_new(commessa: str, modello: str, model_type: str) -> None:
         pass
 
 
-def cmd_train(commessa: str | None = None, modello: str | None = None) -> None:
+def cmd_train(commessa: str | None = None, modello: str | None = None,
+              evaluate_after: bool = True) -> None:
     """Train a model for the selected commessa/modello.
 
     With ``modello`` (``vision train <commessa> <modello>``) the model entry is
     resolved by name from ml_pipeline.yaml without prompting — the
     non-interactive path. Otherwise the interactive picker is shown.
+
+    After a successful training the quantitative evaluation runs automatically
+    on the validation split (``evaluate_after=False`` / ``--no-evaluate`` to
+    skip; task types without an evaluate flow are skipped silently).
     """
     if commessa is None:
         commessa = _select_commessa()
@@ -266,7 +271,19 @@ def cmd_train(commessa: str | None = None, modello: str | None = None) -> None:
     if not _check_model_config(commessa, model):
         return
 
-    cli_utils.run_in_env(env, script, [commessa, modello])
+    rc = cli_utils.run_in_env(env, script, [commessa, modello])
+    if rc != 0:
+        print(f"[AVVISO] Training terminato con codice {rc}; salto la valutazione.")
+        return
+
+    # Automatic post-training evaluation: the freshly saved checkpoint is the
+    # newest one and the validation split just produced by auto_split is the
+    # natural benchmark — metrics land in artifacts/<c>/<m>/metrics/metrics.json
+    # after every run without extra steps (skippable with --no-evaluate).
+    eval_script = backend.evaluate_path
+    if evaluate_after and eval_script is not None and eval_script.exists():
+        print("\n--- Valutazione automatica sul validation split ---")
+        cli_utils.run_in_env(env, eval_script, [commessa, modello])
 
 
 def cmd_test(commessa: str | None = None, modello: str | None = None,
@@ -637,6 +654,8 @@ def main() -> int:
     p_train.add_argument("commessa", nargs="?")
     p_train.add_argument("modello", nargs="?",
                          help="Model name from ml_pipeline.yaml; skips the interactive picker.")
+    p_train.add_argument("--no-evaluate", action="store_true",
+                         help="Skip the automatic post-training evaluation.")
 
     p_test = sub.add_parser("test", help="Run inference/testing")
     p_test.add_argument("commessa", nargs="?")
@@ -680,7 +699,7 @@ def main() -> int:
     if args.command == "new":
         cmd_new(args.commessa, args.modello, args.model_type)
     elif args.command == "train":
-        cmd_train(args.commessa, args.modello)
+        cmd_train(args.commessa, args.modello, evaluate_after=not args.no_evaluate)
     elif args.command == "test":
         cmd_test(args.commessa, args.modello, conf_thres=args.conf_thres,
                  model_file=args.model_file, input_size=args.input_size, mode=args.mode)

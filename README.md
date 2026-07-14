@@ -90,6 +90,8 @@ vision.bat export-dataset 1230 st1
 mAP50/mAP50-95 for detection (official Ultralytics val / supervision mAP for
 RF-DETR), IoU/Dice for segmentation, accuracy/F1/ROC-AUC for classification —
 printed and saved to `artifacts/<commessa>/<modello>/metrics/metrics.json`.
+It also **runs automatically after every successful training** (skip with
+`--no-evaluate`), so each run ends with its metrics report.
 
 The CI runs a weekly end-to-end smoke this way: it scaffolds a synthetic
 project and drives a real train → ONNX export → inference cycle through the

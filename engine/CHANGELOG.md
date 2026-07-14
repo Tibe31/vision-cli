@@ -10,6 +10,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **Automatic post-training evaluation**: after every successful training the
+  CLI now runs the task's quantitative evaluation on the validation split
+  automatically, so real metrics (and the `metrics.json` report) land in
+  `artifacts/<c>/<m>/metrics/` at the end of each run with no extra step —
+  the freshly saved checkpoint is the newest one and the auto_split val split
+  is the natural benchmark. Skippable with `--no-evaluate`; a failed training
+  (non-zero exit) skips it; task types without an evaluate flow (anomaly) are
+  skipped silently. Inference (`test`) intentionally stays metrics-free: it
+  runs on arbitrary, possibly unlabelled folders — use `evaluate` for
+  measurements on labelled splits.
 - **`evaluate` command — real quantitative metrics per task**: new menu entry
   (10) and subcommand `vision evaluate <commessa> [modello] [--model-path P]
   [--split val]` that measures a trained model on a **labelled** split and

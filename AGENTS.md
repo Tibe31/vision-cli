@@ -206,6 +206,10 @@ Python↔batch via `set "..."` + file temporanei).
   anomaly esclusa (AUROC/F1 dallo stage test di anomalib). Helper condivisi in
   `eval_utils.py`. Validato e2e via CLI reale sui 4 flussi; controprova rfdetr:
   ckpt 1 epoca → mAP 0.0, 6 epoche → mAP 1.0 (pipeline metrica corretta).
+  **Auto-evaluate post-training** (2026-07-14): dopo ogni training riuscito la
+  CLI lancia l'evaluate sul val split (skip: `--no-evaluate`; train fallito o
+  task senza evaluate → salta). L'inferenza (`test`) resta senza metriche di
+  proposito (gira su cartelle anche non etichettate).
 - Restano aperti (proposti, non richiesti): supporto Linux/macOS, GIF nel README,
   LICENSE.
 

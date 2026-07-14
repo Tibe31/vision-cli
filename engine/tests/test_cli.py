@@ -279,6 +279,46 @@ def test_cmd_test_non_interactive_defaults_skip_prompts(tmp_path, monkeypatch):
     assert "--model-path" not in captured["args"]
 
 
+def _train_env(monkeypatch, tmp_path, rc=0, model_type="classification"):
+    """Common monkeypatching for cmd_train tests; returns the calls list."""
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    monkeypatch.setattr(
+        cli.model_selector, "choose_model",
+        lambda commessa, modello=None: {"model": modello or "st1", "type": model_type},
+    )
+    monkeypatch.setattr(cli, "_check_model_config", lambda *a: True)
+    calls = []
+    monkeypatch.setattr(
+        cli.cli_utils, "run_in_env",
+        lambda env, script, args, cwd=None: calls.append(script.name) or rc,
+    )
+    return calls
+
+
+def test_cmd_train_runs_evaluate_after_success(tmp_path, monkeypatch):
+    calls = _train_env(monkeypatch, tmp_path, rc=0)
+    cli.cmd_train("C9", "st1")
+    assert calls == ["train.py", "evaluate.py"]
+
+
+def test_cmd_train_skips_evaluate_on_failure(tmp_path, monkeypatch):
+    calls = _train_env(monkeypatch, tmp_path, rc=1)
+    cli.cmd_train("C9", "st1")
+    assert calls == ["train.py"]  # failed training: no evaluation
+
+
+def test_cmd_train_no_evaluate_flag(tmp_path, monkeypatch):
+    calls = _train_env(monkeypatch, tmp_path, rc=0)
+    cli.cmd_train("C9", "st1", evaluate_after=False)
+    assert calls == ["train.py"]
+
+
+def test_cmd_train_anomaly_has_no_evaluate(tmp_path, monkeypatch):
+    calls = _train_env(monkeypatch, tmp_path, rc=0, model_type="anomaly_detection")
+    cli.cmd_train("C9", "st1")
+    assert calls == ["train.py"]  # no evaluate flow for anomaly: skipped silently
+
+
 def test_cmd_evaluate_forwards_flags(tmp_path, monkeypatch):
     """`vision evaluate <c> <m> --model-path --split` forwards to the script."""
     monkeypatch.setattr(cli, "DATA", tmp_path)
