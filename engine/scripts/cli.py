@@ -225,11 +225,15 @@ def cmd_new(commessa: str, modello: str, model_type: str) -> None:
     dataset_dir = DATA / commessa / modello / "dataset"
     print(f"\nLe immagini per il training vanno posizionate in:\n  {dataset_dir}")
     if model_type in ("object_detection", "object_detection_rfdetr", "yolo_segmentation"):
-        print("  -> immagini in 'images', label YOLO (.txt) in 'labels'.")
+        print("  -> TUTTE le immagini in 'images', label YOLO (.txt) in 'labels'.")
     elif model_type == "segmentation":
-        print("  -> immagini in 'images', maschere binarie in 'masks'.")
+        print("  -> TUTTE le immagini in 'images', maschere binarie in 'masks' (stesso nome file).")
     elif model_type == "anomaly_detection":
         print("  -> immagini NORMALI in 'train', difetti in 'abnormal', normali in 'test'.")
+    if model_type != "anomaly_detection":
+        print("  NOTA: niente cartelle train/val/test manuali — lo split avviene in automatico")
+        print("  al training (auto_split nel config.yaml, rapporti configurabili). Per split")
+        print("  manuali: disabilita auto_split e crea tu dataset/train e dataset/val.")
     try:
         os.startfile(str(dataset_dir))  # type: ignore[attr-defined]
     except Exception:  # noqa: BLE001
