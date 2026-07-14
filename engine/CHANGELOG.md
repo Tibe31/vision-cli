@@ -162,6 +162,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   ran on the GPU anyway.
 
 ### Fixed
+- **Inference reports the real compute device (no more silent CPU fallback)**:
+  every inference (`test`) now prints whether it runs on GPU or CPU. The
+  segmentation ONNX path requested `CUDAExecutionProvider` but the env ships
+  CPU-only `onnxruntime`, so onnxruntime silently fell back to CPU — the run
+  looked GPU-accelerated but was not. It now requests the CUDA provider only
+  when actually available and prints an explicit warning on CPU fallback
+  (suggesting `onnxruntime-gpu`); the PyTorch/YOLO/RF-DETR paths print the
+  resolved device too. Behaviour unchanged, visibility fixed. (To actually
+  accelerate ONNX segmentation inference, add `onnxruntime-gpu` to that env.)
 - **Segmentation auto-split now feeds the training** (found in a full-repo
   audit): with the default template the split was written to
   `dataset/tmp_split/` but the datamodule always loaded `dataset/{train,val,test}`

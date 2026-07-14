@@ -141,6 +141,13 @@ Python↔batch via `set "..."` + file temporanei).
   sia `{0: cane}` sia `[cane, gatto]` (le label `.txt` hanno sempre l'id intero; i nomi
   sono solo display).
 
+### Trasparenza device in inferenza (2026-07-14)
+- Ogni `test` stampa GPU/CPU reale. Classification/OD(YOLO)/RF-DETR/seg-PyTorch → GPU
+  auto. **Eccezione**: seg in `--mode onnx` gira su **CPU** perché l'env ha `onnxruntime`
+  (non `-gpu`): prima ripiegava in silenzio, ora chiede CUDAExecutionProvider solo se
+  disponibile e **avvisa** del fallback. Per GPU vera su ONNX seg: aggiungere
+  `onnxruntime-gpu` all'env segmentation (non fatto: tradeoff peso/compatibilità).
+
 ### GPU per task (stato)
 - classification ✅ cu128 · segmentation ✅ cu128 · object_detection ✅ cu128 ·
   object_detection_rfdetr ✅ cu128 · anomaly_detection ⬜ (CPU: torch legato ad

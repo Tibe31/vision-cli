@@ -230,7 +230,19 @@ if __name__ == "__main__":
             if not onnx_path:
                 sys.exit(0)
             import onnxruntime
-            ort_session = onnxruntime.InferenceSession(onnx_path, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+            # Request the CUDA provider only if it is actually available: asking
+            # for a missing provider makes onnxruntime fall back to CPU SILENTLY.
+            # We surface the real device instead (and warn on CPU fallback).
+            available = onnxruntime.get_available_providers()
+            providers = (["CUDAExecutionProvider", "CPUExecutionProvider"]
+                         if "CUDAExecutionProvider" in available else ["CPUExecutionProvider"])
+            ort_session = onnxruntime.InferenceSession(onnx_path, providers=providers)
+            active = ort_session.get_providers()[0]
+            if active == "CUDAExecutionProvider":
+                print("[INFO] Inferenza ONNX su GPU (CUDAExecutionProvider).")
+            else:
+                print("[AVVISO] Inferenza ONNX su CPU: 'CUDAExecutionProvider' non disponibile "
+                      "in questo ambiente (installato 'onnxruntime', non 'onnxruntime-gpu').")
             resize_size = get_onnx_input_size(ort_session)
             print(f"[INFO] Dimensione inferenza letta dal modello ONNX: {resize_size[1]}x{resize_size[0]} (WxH)")
         except Exception as e:
@@ -252,6 +264,9 @@ if __name__ == "__main__":
                 out_classes=model_cfg.get("out_classes", 1),
             )
             pytorch_model.eval()
+            import torch
+            print(f"[INFO] Inferenza PyTorch su {'GPU' if torch.cuda.is_available() else 'CPU'} "
+                  f"({'cuda' if torch.cuda.is_available() else 'cpu'}).")
             print(f"[INFO] Dimensione inferenza da {resize_source}: {resize_size[1]}x{resize_size[0]} (WxH)")
         except Exception as e:
             print(f"[ERRORE] Impossibile caricare il modello: {e}")

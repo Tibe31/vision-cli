@@ -89,7 +89,8 @@ def main() -> None:
     device = torch.device(args.device) if args.device else torch.device(
         "cuda" if torch.cuda.is_available() else "cpu"
     )
-    print(f"\n[INFO] Loading model: {model_path} (device: {device})...")
+    print(f"[INFO] Inferenza su {'GPU' if device.type == 'cuda' else 'CPU'} (device={device}).")
+    print(f"[INFO] Loading model: {model_path}...")
     model, input_shape, num_classes = load_model(model_path, device)
     print(f"[INFO] Number of classes: {num_classes}")
 

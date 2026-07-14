@@ -91,8 +91,13 @@ def test(args: argparse.Namespace) -> None:
     imgsz = _imgsz_from_config(args.commessa, args.modello)
     if imgsz is not None:
         predict_kwargs["imgsz"] = imgsz
-    if args.device is not None:
-        predict_kwargs["device"] = args.device
+    # Resolve the device explicitly (Ultralytics would auto-select) so the
+    # actual compute device is visible instead of silently chosen.
+    import torch
+    device = args.device if args.device is not None else (0 if torch.cuda.is_available() else "cpu")
+    predict_kwargs["device"] = device
+    on_gpu = device != "cpu"
+    print(f"[INFO] Inferenza su {'GPU' if on_gpu else 'CPU'} (device={device}).")
 
     os.makedirs(args.outputs_path, exist_ok=True)
     model = YOLO(weights)

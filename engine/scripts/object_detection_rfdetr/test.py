@@ -166,6 +166,7 @@ def test(args: argparse.Namespace) -> None:
 
     names = _class_names(args.commessa, args.modello)
     device = args.device or ("cuda" if _cuda_available() else "cpu")
+    print(f"[INFO] Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
     model = RFDETR.from_checkpoint(weights, device=device)
 
     out_dir = Path(args.outputs_path)
