@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Tibe31/vision-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Tibe31/vision-cli/actions/workflows/ci.yml)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![License: Proprietary](https://img.shields.io/badge/license-proprietary-lightgrey.svg)]()
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](../LICENSE)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
 The **Vision CLI engine** is a modular ML platform for Computer Vision built for **reproducibility**, **scalability**, and **ease of use**. It cleanly separates engine code from project data and provides a single entry-point (`vision.bat`, a thin shell over the Python CLI `scripts/cli.py`) that manages per-task uv environments, resolves paths, and orchestrates the full ML lifecycle.

@@ -116,3 +116,7 @@ pointer files; the actual image blobs live in the DVC remote
 (`data/dvc_storage/` by default). Use the **Salva Modifiche Dati (DVC)** menu
 entry in `vision.bat` (or `engine/scripts/dvc_manager.py`) to version dataset
 changes.
+
+## License
+
+Released under the [MIT License](LICENSE).
