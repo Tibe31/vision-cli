@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 
@@ -24,12 +25,16 @@ def safe_dvc_add(target_dir):
             sys.exit(1)
 
     # 2. Run the dvc add command
+    if shutil.which('dvc') is None:
+        print("[ERRORE] 'dvc' non trovato sul PATH. Installa DVC o lancia tramite la CLI "
+              "(vision.bat), che imposta il PATH automaticamente.", file=sys.stderr)
+        sys.exit(1)
     try:
         print(f"Esecuzione di 'dvc add {target_dir}'...")
         subprocess.run(['dvc', 'add', target_dir], check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as e:
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
         print("[ERRORE] Il comando 'dvc add' e' fallito.", file=sys.stderr)
-        print(e.stderr, file=sys.stderr)
+        print(getattr(e, 'stderr', str(e)), file=sys.stderr)
         sys.exit(1)
 
     # 3. Write back the original content and append the new entry if it's not there

@@ -116,9 +116,16 @@ def test_dvc_add_flow(created_project):
     dvc_script = SCRIPTS_PATH / "dvc_add_safe.py"
     data_folder_to_add = tmp_ai_data / "data" / commessa
 
+    # dvc_add_safe.py shells out to `dvc`, a console script that lives next to
+    # this interpreter (venv Scripts/). run_pytest.bat / CI invoke the venv
+    # python directly (venv not activated), so its Scripts dir is not on PATH
+    # and bare `dvc` isn't found. Run the script with this interpreter and put
+    # its dir on PATH, mirroring what cli.py does in production.
+    env = os.environ.copy()
+    env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
     process = subprocess.run(
-        ["python", str(dvc_script), str(data_folder_to_add)],
-        cwd=tmp_ai_data, capture_output=True, text=True,
+        [sys.executable, str(dvc_script), str(data_folder_to_add)],
+        cwd=tmp_ai_data, capture_output=True, text=True, env=env,
     )
     assert process.returncode == 0, f"dvc_add_safe.py fallito: {process.stderr}"
     assert "[INFO] .gitignore gestito in modo sicuro." in process.stdout
