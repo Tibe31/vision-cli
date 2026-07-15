@@ -12,7 +12,7 @@ version = "0.1.0"
 description = "Modular ML platform for Computer Vision: classification, object detection, segmentation, anomaly detection."
 readme = "README.md"
 requires-python = "==3.9.*"
-license = { text = "Proprietary" }
+license = { text = "MIT" }
 
 dependencies = [
     "pyyaml>=6.0",

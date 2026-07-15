@@ -188,8 +188,9 @@ Python↔batch via `set "..."` + file temporanei).
   `torch.load(weights_only=True)`; suite verde (test_quantization riscritto su IR
   reale, 33 pass/0 fail); ruff 126→0 + job lint in CI; regex pre-commit corrette
   (prima non matchavano nulla); rimosso shim `parse_yaml.py`.
-- **LICENSE**: decisione rimandata dall'utente (il badge dice "Proprietary", file
-  assente — da risolvere prima della pubblicazione).
+- **LICENSE**: **MIT** (2026-07-15). File `LICENSE` alla root, copyright "Andrea
+  Tiberti"; aggiornati `engine/pyproject.toml` (`license = "MIT"`), badge
+  `engine/README.md` e sezione License nel README root.
 - **Splitter unificato** (2026-07-10): `data_splitter.py` ora contiene il motore
   unico (`_partition` + `split_paired_folders`/`split_class_folders`) e i tre
   entry point per task (`perform_auto_split`, `perform_classification_auto_split`,
