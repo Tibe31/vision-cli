@@ -43,19 +43,21 @@ augmentation:
     p: 0.2
     alpha_coef: 0.03
 
-# Data paths and configuration
+# Automatic dataset split. Source images/masks are read from
+# dataset/[source_dir/]{images,masks} (empty source_dir = the dataset folder
+# itself, as created by the project scaffold); splits are written to
+# dataset/<output_dir>/{train,val,test}. Ratios come from split_ratios below.
 auto_split:
   enabled: true
-  source_dir: __modello__
+  source_dir: ""
   output_dir: "tmp_split"
-  val_split: 0.1
-  test_split: 0.00
 
-# Dataset split configuration
+# Dataset split configuration (used by auto_split). test may be 0: the test
+# split is optional for training.
 split_ratios:
-  train: 0.7   # 70% for training
+  train: 0.85  # 85% for training
   val: 0.15    # 15% for validation
-  test: 0.15   # 15% for testing
+  test: 0.0
 
 output:
   checkpoint_dir: ../../artifacts/__commessa__/__modello__/models

@@ -5,7 +5,7 @@
 [![License: Proprietary](https://img.shields.io/badge/license-proprietary-lightgrey.svg)]()
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
-The **Vision CLI engine** is a modular ML platform for Computer Vision built for **reproducibility**, **scalability**, and **ease of use**. It cleanly separates engine code from project data and provides a single entry-point (`vision.bat`) that manages per-task uv environments, resolves paths, and orchestrates the full ML lifecycle.
+The **Vision CLI engine** is a modular ML platform for Computer Vision built for **reproducibility**, **scalability**, and **ease of use**. It cleanly separates engine code from project data and provides a single entry-point (`vision.bat`, a thin shell over the Python CLI `scripts/cli.py`) that manages per-task uv environments, resolves paths, and orchestrates the full ML lifecycle.
 
 ---
 
@@ -15,8 +15,11 @@ The **Vision CLI engine** is a modular ML platform for Computer Vision built for
 flowchart TD
     subgraph engine ["engine/ (this monorepo)"]
         direction TB
-        BAT["vision.bat\nEntry point"] --> SEL["model_selector.py\nInteractive model picker"]
+        BAT["vision.bat\nthin shell"] --> CLI["cli.py\nPython launcher + menu"]
+        CLI --> SEL["model_selector.py\nInteractive model picker"]
+        CLI --> ENV["cli_utils.py\nuv env resolution\n+ task launching"]
         SEL --> CFG["config_paths.py\nCentral path registry"]
+        ENV --> CFG
         CFG --> TRAIN["Task train scripts\nanomaly / classification\nsegmentation / object_detection"]
         CFG --> TEST["Task test scripts"]
         CFG --> DVC["dvc_manager.py\nDVC + Git workflow"]
@@ -40,8 +43,8 @@ flowchart TD
 | Decision | Rationale |
 |---|---|
 | **Monorepo, two directories** (`engine/` + `data/`) | Code and data share one repo for discoverability, but stay in separate top-level directories with distinct lifecycles: git versions the engine, DVC versions the datasets in `data/`. |
-| **`config_paths.py` as single source of truth** | All filesystem paths are resolved once at import time. BAT scripts fetch paths via `python config_paths.py <key>`, eliminating hardcoded strings. |
-| **Per-task uv environments** | TensorFlow (classification), PyTorch Lightning (segmentation/anomaly), and YOLOv5 (object detection) have incompatible dependency trees and Python versions. Each task is a separate uv project under `envs/<task>/` with its own lockfile and `.venv`. |
+| **`config_paths.py` as single source of truth** | All filesystem paths are resolved once at import time. The Python CLI imports it directly (and the path keys remain CLI-queryable via `python config_paths.py <key>`), eliminating hardcoded strings. |
+| **Per-task uv environments** | TensorFlow (classification), PyTorch Lightning (segmentation/anomaly), and Ultralytics YOLO (object detection) have incompatible dependency trees and Python versions. Each task is a separate uv project under `envs/<task>/` with its own lockfile and `.venv`. |
 | **`ml_pipeline.yaml` + `config.yaml`** | Two-layer config: project-level registry (`ml_pipeline.yaml`) + model-level hyperparameters (`config.yaml`). The split keeps high-level orchestration separate from low-level tuning. |
 
 ---
@@ -50,8 +53,8 @@ flowchart TD
 
 | Task | Framework | Export |
 |---|---|---|
-| **Image Classification** | TensorFlow / Keras (MobileNet) | ONNX via tf2onnx |
-| **Object Detection** | YOLOv5 (PyTorch) | ONNX / OpenVINO |
+| **Image Classification** | PyTorch + torchvision (MobileNetV2) | ONNX (native torch) |
+| **Object Detection** | Ultralytics YOLO (v5/v8/v11/…, PyTorch) | ONNX / OpenVINO |
 | **Semantic Segmentation** | PyTorch Lightning + SMP (U-Net / FPN) | ONNX |
 | **Anomaly Detection** | Anomalib (PaDiM, STFPM, …) | ONNX |
 
@@ -136,10 +139,12 @@ engine/
 ├── .github/workflows/ci.yml       # GitHub Actions CI
 ├── envs/                           # Per-task uv environments (one project each)
 ├── scripts/
-│   ├── config_paths.py             # ← Central path registry (single source of truth)
-│   ├── model_selector.py           # Interactive YAML model picker (stdout: SET commands)
-│   ├── dvc_manager.py              # Interactive DVC + Git save workflow
-│   ├── create_project.py           # Project scaffolding
+│   ├── cli.py                      # ← Python launcher + interactive menu (entry point)
+│   ├── cli_utils.py                # uv env resolution + task launching
+│   ├── config_paths.py            # Central path registry (single source of truth)
+│   ├── model_selector.py          # Interactive YAML model picker (choose_model())
+│   ├── dvc_manager.py             # Interactive DVC + Git save workflow
+│   ├── create_project.py          # Project scaffolding
 │   ├── anomaly_detection/
 │   │   ├── train.py
 │   │   └── test.py
@@ -151,8 +156,8 @@ engine/
 │   │   ├── train.py
 │   │   ├── test.py
 │   │   └── src/                    # PyTorch Lightning modules
-│   ├── object_detection/           # YOLOv5 wrappers
-│   └── bat/                        # Windows batch entry points
+│   ├── object_detection/           # Ultralytics YOLO wrappers (train.py / test.py)
+│   └── bat/                        # vision.bat (thin shell) + _resolve_py / run_pytest
 ├── tests/
 │   ├── test_artifact_flow.py       # Integration tests (mock scripts)
 │   ├── test_dvc_manager_unit.py    # Unit tests (no side effects)

@@ -9,7 +9,373 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- **`demo` command — try a COCO-pretrained model on any images, no project
+  needed**: new menu entry (11) and subcommand `vision demo --task
+  detection|segmentation --backend yolo|rfdetr --variant V --images DIR
+  [--conf X]`. A 2×2 playground: pick a **task** (object detection or instance
+  segmentation) and a **backend** (Ultralytics YOLO or RF-DETR), point it at a
+  folder, and get annotated images with real COCO class names (person, car,
+  dog, ...) — the pretrained weights are auto-downloaded on first use, no
+  training or config.yaml required. Segmentation uses `-seg` YOLO models /
+  `RFDETRSeg*` variants and draws masks. YOLO uses Ultralytics' own
+  annotation; RF-DETR reads `detections.data["class_name"]` (RF-DETR resolves
+  the sparse COCO ids itself, no manual mapping) and adds a supervision
+  `MaskAnnotator` for segmentation. GPU by default, device printed. Verified
+  end-to-end through the real CLI on Ultralytics' sample `bus.jpg` for all four
+  combinations: YOLO-det "4 persons, 1 bus"; YOLO-seg "4 persons, 1 bus, 1 stop
+  sign" with masks; RF-DETR-det bus/person/tie; RF-DETR-seg 5 masks
+  (1080×810) with correct COCO names. Standalone from the project registry
+  (just an env+script per backend). The RF-DETR demo prints the per-image
+  inference time (CUDA-synchronised for an honest number) plus a final average;
+  the YOLO demo already shows Ultralytics' native per-image timing.
+- **Automatic post-training evaluation**: after every successful training the
+  CLI now runs the task's quantitative evaluation on the validation split
+  automatically, so real metrics (and the `metrics.json` report) land in
+  `artifacts/<c>/<m>/metrics/` at the end of each run with no extra step —
+  the freshly saved checkpoint is the newest one and the auto_split val split
+  is the natural benchmark. Skippable with `--no-evaluate`; a failed training
+  (non-zero exit) skips it; task types without an evaluate flow (anomaly) are
+  skipped silently. Inference (`test`) intentionally stays metrics-free: it
+  runs on arbitrary, possibly unlabelled folders — use `evaluate` for
+  measurements on labelled splits.
+- **`evaluate` command — real quantitative metrics per task**: new menu entry
+  (10) and subcommand `vision evaluate <commessa> [modello] [--model-path P]
+  [--split val]` that measures a trained model on a **labelled** split and
+  saves a `metrics.json` report under `artifacts/<c>/<m>/metrics/` (plus a
+  printed table). Per task: object_detection / yolo_segmentation run the
+  official Ultralytics validation (`YOLO.val` → mAP50, mAP50-95, precision,
+  recall; mask metrics too for `-seg` models); object_detection_rfdetr
+  computes mAP50/75/50-95 with supervision's `MeanAveragePrecision` (GT from
+  the YOLO labels, predictions at near-zero threshold, COCO→YOLO class
+  remapping); segmentation reports dataset-wise and mean per-image IoU/Dice
+  (empty-vs-empty counted as perfect, threshold configurable); classification
+  reports accuracy, per-class precision/recall/F1, confusion matrix and — for
+  binary — ROC AUC with the F1-optimal threshold. The evaluate scripts are
+  non-interactive by design (newest checkpoint unless `--model-path`), so the
+  flow is scriptable/CI-ready. `anomaly_detection` is excluded: anomalib's own
+  test stage already reports AUROC/F1 (the CLI explains this). Registry gains
+  the `evaluate` field; a test enforces that every task except anomaly
+  declares an evaluate script. Validated end-to-end through the real CLI for
+  all four flows, including a counter-test proving the RF-DETR metric
+  pipeline: a poor 1-epoch checkpoint scores mAP 0.0, retraining with 6 epochs
+  scores mAP 1.0 on the synthetic set.
+- **Config schema validation (pydantic)**: every project `config.yaml` is now
+  validated against a per-task schema (`scripts/config_schemas.py`) by the CLI
+  *before* provisioning/launching the task environment, killing the worst
+  config failure mode — a typo'd key (`epoch` vs `epochs`) or wrong type being
+  silently ignored while the run proceeds with defaults. Unknown keys are
+  rejected with a "did you mean" suggestion; errors are path-qualified
+  (`model.input_shape: ...`) and value-checked (segmentation `input_size`
+  multiple of 32, RF-DETR variant/resolution, `nc` vs `names` count, positive
+  epochs/batch/lr...). Every task template is pinned to its schema by a test,
+  so templates and schemas cannot drift apart. `anomaly_detection` is
+  intentionally not covered (its config is anomalib's own OmegaConf schema,
+  validated by the library). Degrades gracefully (skip + warning) if pydantic
+  is missing. Verified live through the real CLI: a corrupted config is
+  refused in ~a second with pointed messages, a valid one trains end-to-end;
+  the existing commessa 111 config validates unchanged.
+- **Non-interactive mode (scriptable CLI) + e2e smoke in CI**: every command
+  can now run without a human at the keyboard, while the interactive menu
+  stays the default and unchanged. The rule: passing ``modello`` on the
+  command line (``vision train 1230 st1``, ``vision test 1230 st1 [flags]``)
+  selects the model **by name** from ml_pipeline.yaml and suppresses every
+  prompt — missing flags fall back to defaults. New ``test`` flags:
+  ``--conf-thres/--threshold``, ``--model-path`` (skips the interactive
+  checkpoint selection; supported by all five task test scripts),
+  ``--input-size`` and ``--mode pytorch|onnx`` (segmentation). In interactive
+  use nothing changes: prompts appear exactly as before when a value is
+  missing. On top of this, a new ``e2e-smoke`` CI job (manual + weekly — the
+  task env downloads the ~2.7 GB pinned torch wheel, cached between runs)
+  generates a synthetic classification project and drives a real
+  train → ONNX export → inference cycle through the actual CLI, proving the
+  platform works end to end, not just that unit tests pass.
+- **`export-dataset` CLI command (YOLO → COCO)**: new menu entry (9) and
+  subcommand `vision export-dataset <commessa>` that converts a project's
+  YOLO-labelled dataset (`dataset/{images,labels}`) into a flat COCO folder
+  (images + `_annotations.coco.json`) under `artifacts/<commessa>/<modello>/
+  coco_export`, ready to share or import into Roboflow / RF-DETR / other COCO
+  tooling. Reuses the same `supervision`-based converter as the RF-DETR training
+  path (`yolo_coco.export_coco`), so YOLO labels remain the single source of
+  truth. Runs in the `object_detection_rfdetr` env (which provides
+  `supervision`).
+- **RF-DETR object-detection backend**: a second, pluggable object-detection
+  backend alongside Ultralytics YOLO. When creating a new project the CLI now
+  asks, after "Object detection", to pick the backend — `1. Ultralytics (YOLO)`
+  or `2. RF-DETR (Roboflow, transformer)` — mirroring the existing segmentation
+  sub-menu. RF-DETR maps to the new model type `object_detection_rfdetr` with its
+  own uv env (`engine/envs/object_detection_rfdetr`, `rfdetr[train]` on the
+  cu128 torch build for Blackwell GPU) and its own train/test wrappers under
+  `engine/scripts/object_detection_rfdetr/`. Labels are still authored in YOLO
+  format: `yolo_coco.py` converts the auto-split YOLO dataset to the RF-DETR
+  (roboflow) COCO layout before training via Roboflow's `supervision`
+  (`DetectionDataset.from_yolo(...).as_coco(...)`, already a dependency of
+  `rfdetr`); the model variant is chosen in `config.yaml`
+  (`model: rfdetr_nano|small|medium|large`). Inference converts the
+  predicted 1-based COCO category ids back to YOLO classes and writes annotated
+  images + YOLO `.txt` labels, matching the Ultralytics wrapper's output contract
+  so the two backends are interchangeable downstream. The wrappers force UTF-8 on
+  the console streams so RF-DETR's Unicode metric tables do not crash on the
+  Windows cp1252 codepage. Validated end-to-end on `CUDA:0 (RTX 5060)`: synthetic
+  train → `checkpoint_best_total.pth` → ONNX export, then inference producing
+  correctly-classed YOLO labels. The existing ONNX→OpenVINO→INT8 path already
+  handles RF-DETR unchanged (verified end-to-end): `mo` converts the RF-DETR
+  ONNX — deformable-attention graph included — to IR, and the quantization
+  calibration's ImageNet normalization exactly matches RF-DETR's input
+  (`means=[0.485,0.456,0.406]`, `stds=[0.229,0.224,0.225]`), so INT8 calibration
+  is accurate.
+
 ### Changed
+- **Unified dataset splitter**: object detection, classification and
+  segmentation each shipped their own auto-split implementation (plus a
+  fourth, broken standalone CLI in `segmentation/split_dataset.py` that
+  imported a non-existent module) with diverging semantics — the root cause of
+  the "auto-split trains on the wrong folder" bug class. `scripts/data_splitter.py`
+  now hosts a single partitioning engine with two layout adapters (paired
+  ``images``+companion folders; stratified class folders) and one thin entry
+  point per task with the existing call signatures. Unified guarantees, now
+  shared by every task: **deterministic splits** (seeded, `auto_split.seed`,
+  default 42 — OD and classification were previously unseeded, so every run
+  produced a different split), **never-empty validation split** when the val
+  ratio is > 0 (segmentation could previously produce an empty val on small
+  datasets and crash the datamodule), and **fresh output directory** on every
+  run (segmentation previously copied over a stale split, mixing runs).
+  Covered by 13 new unit tests and re-validated end-to-end on GPU for all
+  three task families (segmentation, classification, RF-DETR).
+- **Lint-clean codebase + lint gate in CI**: fixed all 126 outstanding ruff
+  violations across the legacy scripts (import order, dead variables, legacy
+  `typing.List`, whitespace) and added a `lint` job to the CI workflow. Fixed
+  the pre-commit `files` patterns, which were resolved against the monorepo
+  git root and never matched `engine/scripts` (the hooks were effectively
+  disabled). Removed the dead `parse_yaml.py` shim and its PATHS alias;
+  `dvc_add_safe.py` derives the `.gitignore` path from the target instead of
+  the CWD.
+- **`yolov5_segmentation` → `yolo_segmentation` (renamed + made functional)**: the
+  old model type was misleadingly named (any Ultralytics generation works, not just
+  v5) and was actually non-functional — no `data/templates/yolov5_segmentation/`
+  config and no `ml_pipeline.yaml` blueprint, so scaffolding failed. Renamed to the
+  version-neutral `yolo_segmentation` across the registry, CLI menu, project
+  scaffolding, and ONNX export, and made it work: added a proper template
+  (`model: yolo11s-seg`, YOLO-polygon labels) and an `ml_pipeline.yaml` blueprint.
+  It reuses the `object_detection` wrappers/env and stays clearly distinct from the
+  PyTorch `segmentation` task (masks + ImageNet norm vs YOLO polygons + `zero_one`).
+  Verified: scaffolding a `yolo_segmentation` project now succeeds end-to-end. Also
+  documented the interchangeable YOLO versions/sizes (v5/v8/v9/v10/v11, n→x) in the
+  `object_detection` config template — switching is config-only, no code changes.
+- **Model-aware OpenVINO INT8 calibration**: `quant_openvino.py` always
+  normalised the calibration set with ImageNet mean/std. That is correct for
+  segmentation and RF-DETR (which feed `[0,1]` + ImageNet mean/std) but wrong for
+  classification and Ultralytics YOLO (which feed `[0,1]` only), so their INT8
+  statistics were collected on unrealistic inputs. The normalization is now a
+  per-model-type property (`Backend.calib_normalization` in the registry:
+  `zero_one` for classification / object_detection / yolo_segmentation,
+  `imagenet` for segmentation / object_detection_rfdetr); `cmd_export_openvino`
+  resolves the model type from `ml_pipeline.yaml` and passes `--normalization`
+  to the quantizer. Both profiles validated end-to-end (ONNX→IR→INT8).
+- **openvino_quant env uses CPU torch**: the quantization env pinned torch from
+  the cu118 index (~2.7 GB) but `quant_openvino.py` uses torch/torchvision only
+  for CPU data loading of the calibration set — the quantization itself runs on
+  CPU via nncf/OpenVINO. Switched to the CPU torch build from PyPI
+  (`torch==2.7.1` / `torchvision==0.22.1`), dropping the cu118 index: same
+  behaviour, ~10× smaller download, and no dependency on a CUDA build that never
+  ran on the GPU anyway.
+
+### Fixed
+- **RF-DETR inference on RGBA / non-RGB images**: passing an image *path* to
+  `RFDETR.predict` let RF-DETR's loader keep an alpha channel, so a 4-channel
+  (RGBA) PNG raised `ValueError: ... must be ... 3 channels ... Received tensor
+  with shape (4, H, W)` and aborted the whole run mid-folder. The demo, test
+  and evaluate scripts now feed `predict` an explicit 3-channel RGB image
+  (converting the already-loaded frame), so RGBA/palette/grayscale inputs work.
+- **Inference reports the real compute device (no more silent CPU fallback)**:
+  every inference (`test`) now prints whether it runs on GPU or CPU. The
+  segmentation ONNX path requested `CUDAExecutionProvider` but the env ships
+  CPU-only `onnxruntime`, so onnxruntime silently fell back to CPU — the run
+  looked GPU-accelerated but was not. It now requests the CUDA provider only
+  when actually available and prints an explicit warning on CPU fallback
+  (suggesting `onnxruntime-gpu`); the PyTorch/YOLO/RF-DETR paths print the
+  resolved device too. Behaviour unchanged, visibility fixed. (To actually
+  accelerate ONNX segmentation inference, add `onnxruntime-gpu` to that env.)
+- **Segmentation auto-split now feeds the training** (found in a full-repo
+  audit): with the default template the split was written to
+  `dataset/tmp_split/` but the datamodule always loaded `dataset/{train,val,test}`
+  — so auto-split trained on missing/stale folders. `split_dataset` now returns
+  the split dir and the trainer uses it as `splits_dir`; `source_dir` semantics
+  fixed (empty = the dataset folder the scaffold creates; the template pointed
+  to a non-existent `dataset/<modello>/images`). Dead `train_dir`/`val_dir`
+  variables removed. Validated end-to-end on GPU (auto-split → train → ONNX).
+- **Segmentation trains without a test split and with `num_workers: 0`**: the
+  datamodule required a populated `dataset/test` even though `fit` never uses
+  it (now optional), and passed `persistent_workers=True` unconditionally,
+  which raises `ValueError` with `num_workers: 0`.
+- **Segmentation config `lr` was silently ignored**: `configure_optimizers`
+  hardcoded `lr=2e-4`; the value from `training.lr` is now used (and stored in
+  the checkpoint hparams). DiceLoss is instantiated once instead of per step.
+- **Segmentation training no longer blocks on augmentation preview windows**:
+  `show_augmentation_samples` opened 5 `plt.show()` windows to close by hand
+  (hanging headless runs); it now saves a single preview PNG under the model's
+  `logs/` dir, matching the classification behaviour.
+- **Segmentation ONNX filename reflects the trained model**: the export
+  hardcoded `unet_resnet34_...` regardless of the configured
+  architecture/backbone (default is `fpn`!). The name is now built from config,
+  the trainer locates the produced file by glob instead of duplicating the
+  naming logic, and the checkpoint path is passed absolute (the old
+  `relpath` + `[3:]` sanitizer broke with a custom `VISION_DATA_ROOT`).
+- **Export menus are visible again**: `run_capture` captured stderr too, hiding
+  the interactive model-selection menus (printed on stderr) of the ONNX/OpenVINO
+  export flows while the process silently waited for input — a regression from
+  the BAT→Python port (`FOR /F` captured stdout only). stderr now stays on the
+  console.
+- **Classification test works with named class folders**: ground-truth labels
+  were derived with `int(folder_name)`, crashing on non-numeric class names
+  (`cane`/`gatto`); folders are now mapped alphabetically to indices, mirroring
+  ImageFolder's training-time assignment. ONNX metadata now reports the metrics
+  of the epoch actually saved (accuracy/loss baselines were tracked
+  independently and could mix epochs), and `torch.load` uses
+  `weights_only=True`.
+- **Test suite green**: `test_quantization` was stale (asserted a filename the
+  quantizer never wrote and mocked a pre-rewrite OpenVINO API) — rewritten to
+  run the real pipeline on a minimal real IR model, parametrized over both
+  calibration profiles; the artifact-flow tests injected registry-era-removed
+  PATHS keys and now reference the mocks directly. 33 passed, 0 failed.
+- **Ultralytics ONNX export no longer hangs on `onnxruntime-gpu` AutoUpdate**:
+  when CUDA is present, Ultralytics' ONNX export requires `onnxruntime-gpu` and,
+  if missing, tries to pip-install it at runtime — which hangs offline / on a
+  flaky network (seen exporting a YOLO-seg model). The env already pins CPU
+  `onnxruntime` + `onnxslim`, which are enough. Set `YOLO_AUTOINSTALL=false`
+  before importing ultralytics in the object_detection train/test wrappers so no
+  runtime install is ever attempted; the export still simplifies via onnxslim on
+  CPU onnxruntime. Validated: `yolo_segmentation` trains on `CUDA:0 (RTX 5060)`,
+  exports ONNX, and inference writes YOLO-segmentation polygon labels.
+- **RF-DETR class names accept dict or list form**: the YOLO→COCO converter and
+  the inference class-name lookup assumed `names` was a `{id: name}` dict and
+  broke on the list form (`names: [cane, gatto]`) or numeric string keys. Both
+  forms are now handled. (Class ids in the YOLO `.txt` labels are always
+  integers; `names` only maps them to human-readable labels for display.)
+- **labelImg env on Windows**: `labelImg` pulled `PyQt5-Qt5` unpinned, which
+  resolved to 5.15.19 — a version with no Windows wheel — so `uv sync` for the
+  `labelimg` env failed. Pin `pyqt5==5.15.2` + `pyqt5-qt5==5.15.2` (the last
+  release with a `win_amd64` wheel). Verified PyQt5 and labelImg import and
+  `labelImg.exe` is present.
+
+### Changed
+- **Faster classification training**: the PyTorch classifier loaded data with
+  `num_workers=0`, so image decoding + augmentation ran single-threaded on the
+  main process and starved the GPU (slow training despite CUDA being used). Add
+  parallel data loading (`num_workers`, default 4, configurable in
+  `config.yaml`) with `pin_memory` + `persistent_workers`, non-blocking host→
+  device transfers, and `cudnn.benchmark` for the fixed input size.
+- **Object detection env on CUDA 12.8 (Blackwell GPU)**: the `object_detection`
+  env let Ultralytics pull the CPU torch build from PyPI, so YOLO training ran
+  on CPU. Pin `torch==2.8.0` / `torchvision==0.23.0` from the cu128 index and
+  align to Python 3.11 (same as the classification & segmentation envs, sharing
+  the cached cu128 wheels) so Ultralytics uses the Blackwell GPU. Validated: a
+  synthetic YOLO training runs on `CUDA:0 (RTX 5060)` and exports ONNX.
+- **Segmentation env on CUDA 12.8 (Blackwell GPU)**: switched the
+  `segmentation` env from the cu118 PyTorch index to cu128 so it uses modern
+  Blackwell GPUs (e.g. RTX 5060) natively instead of falling back to CPU.
+  Aligned to `torch==2.8.0` / `torchvision==0.23.0` / Python 3.11 (same as the
+  classification env, so they share the cached cu128 wheels); dropped the unused
+  `torchaudio`. Segmentation code is unchanged. Validated: env syncs, the stack
+  imports, and an `smp` FPN/ResNet34 model runs a forward+backward pass on the
+  GPU.
+- **Classification ported from TensorFlow to PyTorch**: rewrote
+  `classification/{train,test}.py`, `model/image_classification_model.py` and
+  the `utils/` helpers on PyTorch + torchvision (MobileNetV2 transfer learning).
+  TensorFlow 2.10 is the last release with native Windows GPU support and only
+  covers CUDA 11.2 / Ampere-era GPUs, so it cannot use modern Blackwell hardware
+  (e.g. RTX 5060); the PyTorch `object_detection`-style cu128 wheels give native
+  Windows GPU. Public behaviour preserved: class-folder datasets, optional
+  auto-split, balanced class weights, dual-metric best checkpoint, ONNX export
+  with best val loss/accuracy metadata, and unchanged CLI signatures. ONNX
+  export is now native `torch.onnx` (in-process), so classification no longer
+  depends on the `onnx_converter` env / `tf2onnx`. The `classification` env is
+  now `torch==2.8.0` + `torchvision==0.23.0` (cu128) + numpy/opencv/pillow/
+  scikit-learn/matplotlib/onnx, Python 3.11. Checkpoints are single `.pt` files
+  (were TF SavedModel dirs); `config.yaml` template cleaned accordingly.
+- **Standalone ONNX export** (`onnx_export/export_onnx_model.py`, menu 6):
+  `convert_classification` now exports a `.pt` checkpoint via `torch.onnx`
+  (was tf2onnx on a SavedModel), and `convert_object_detection` uses Ultralytics
+  `YOLO.export` (the vendored `object_detection/export.py` it called was removed
+  in the YOLOv5→Ultralytics migration).
+
+### Added
+- **Clear model/config validation in the CLI**: before launching a task,
+  `cmd_train`/`cmd_test` now check that the selected model's `config.yaml`
+  exists and, if not, print an actionable message instead of letting the task
+  die with a cryptic `FileNotFoundError`. It specifically detects the common
+  case where a model folder was renamed but the `model` field in
+  `ml_pipeline.yaml` was not updated (the pipeline builds all paths from
+  `model`, so it must match the folder name), and lists the available model
+  folders. Covered by `tests/test_cli.py`.
+- **Backend registry** (`scripts/backends.py`): a single declarative table
+  mapping each model type to its orchestration metadata — the uv environment,
+  the train/test scripts, and per-type UI quirks (confidence flag, whether the
+  test flow needs a test folder, whether it accepts `--input-size`). The CLI
+  now drives train/test/export from this registry instead of the per-type
+  `PATHS["<type>_train"]` lookups + scattered `if model_type == …` branches;
+  the `*_train`/`*_test` keys were removed from `config_paths.py` and
+  `resolve_env_for_model_type` moved to `backends.env_for`. Adding a task is now
+  a single registry entry. Covered by `tests/test_cli.py`.
+- **Unified Python CLI** (`scripts/cli.py` + `scripts/cli_utils.py`): a single,
+  testable launcher that replaces the per-task `scripts/bat/*.bat` orchestration.
+  It renders the same interactive menu, resolves the per-task uv environments
+  (provisioning them on demand, as `_resolve_py.bat` did), and launches each
+  task with the right interpreter. Also exposes direct subcommands
+  (`vision train <commessa>`, `vision test`, `vision new`, `vision export-onnx`,
+  `vision export-openvino`, `vision dvc-save`, `vision preprocessing`,
+  `vision labeling`). `model_selector.choose_model()` returns the selected model
+  in-process, removing the old "Python prints `set` commands captured by a BAT
+  `FOR /F` via a temp file" handshake. New `tests/test_cli.py` covers the
+  environment-mapping logic that was previously untestable batch script.
+
+### Removed
+- **`onnx_converter` env**: deleted (it existed only to run `tf2onnx` for the
+  TensorFlow classifier, which now exports ONNX natively via `torch.onnx`).
+- **Obsolete BAT launchers**: `run_training.bat`, `run_testing.bat`,
+  `run_exporting.bat`, `run_openvino_export.bat`, `run_labeling.bat` and
+  `tools/preprocessing-tool.bat` — their logic now lives in the Python CLI.
+  `vision.bat` is a thin shell that runs `uv run --project engine python
+  scripts/cli.py %*`; `_resolve_py.bat` and `run_pytest.bat` are kept.
+- **De-vendored YOLOv5**: deleted the vendored YOLOv5 source tree under
+  `scripts/object_detection/` (`models/`, `utils/`, `segment/`, `classify/`,
+  `data/`, `export.py`, `val.py`, `hubconf.py`, `benchmarks.py`,
+  `requirements.txt` — 55 files, ~18k LOC). The task now uses the
+  **Ultralytics** package directly.
+- **De-vendored Anomalib**: deleted the full vendored copy of the Anomalib
+  library (`scripts/anomaly_detection/anomalib/`, plus the vendored `tests/`
+  and `tools/` — 310 files, ~26k LOC) that shadowed the PyPI package on
+  `sys.path`. The `anomaly_detection` env now consumes Anomalib as a pinned
+  dependency (`anomalib==0.7.0`, the last release exposing the legacy
+  `get_configurable_parameters` / `get_model` / `get_datamodule` API used by
+  the `train.py` / `test.py` wrappers). The wrappers are unchanged.
+
+### Changed
+- **Object detection on Ultralytics**: rewrote `object_detection/train.py` and
+  `object_detection/test.py` as thin wrappers around the Ultralytics `YOLO`
+  API (~150 LOC each, replacing the customised vendored YOLOv5 entrypoints).
+  The model generation is now selected per project in `config.yaml` via a
+  single `model:` field (`yolov5su` / `yolov8s` / `yolo11s` / ... and `-seg`
+  variants for instance segmentation) instead of being tied to the vendored
+  YOLOv5 weights. Project plumbing is preserved: config-driven dataset
+  resolution, shared `data_splitter` auto-split, artifact layout under
+  `artifacts/<commessa>/<modello>/`, and ONNX export with embedded performance
+  metadata (mAP50 / mAP50-95 / precision / recall). The `object_detection` env
+  drops the vendored stack for a minimal `ultralytics==8.3.166` + ONNX-export
+  deps (`onnx>=1.12,<1.18` to avoid Ultralytics' runtime AutoUpdate), scoped to
+  `sys_platform == 'win32'`. `config.yaml` template `weights:` → `model:`.
+  YOLO segmentation (`yolov5_segmentation_*`) now reuses these unified wrappers.
+- **Anomaly env pins** (`envs/anomaly_detection/pyproject.toml`): hard pins
+  required by Anomalib 0.7.0 — `numpy==1.26.4` (its imgaug dep uses the
+  NumPy-2-removed `np.sctypes`), `setuptools<81` (pytorch-lightning 1.9.x
+  imports the setuptools-81-removed `pkg_resources`), plus `scikit-learn` and
+  `requests` (imported by Anomalib models but not declared upstream).
+- **Renamed colliding script dirs** to stop them shadowing real PyPI packages
+  when `scripts/` is on `PYTHONPATH`: `scripts/onnx/` → `scripts/onnx_export/`
+  and `scripts/openvino/` → `scripts/openvino_export/`. (`find_spec("openvino")`
+  was resolving to the local `scripts/openvino/` namespace dir, making Anomalib
+  attempt `from openvino.runtime import ...` and crash.) BAT launchers and
+  `test_openvino_flow.py` updated accordingly.
 - **Package manager**: migrated from Conda + pip to [uv](https://docs.astral.sh/uv/).
   Each task is now an independent uv project under `envs/<task>/`
   (`pyproject.toml` + pinned `.python-version`); the `envs/*.yml` Conda files

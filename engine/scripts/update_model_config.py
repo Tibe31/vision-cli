@@ -1,9 +1,11 @@
-import sys
-import yaml
 import os
+import sys
+
+import yaml
 
 # Import the centralized paths
 from config_paths import PATHS
+
 
 def update_config_paths(commessa, modello, model_type):
     """
@@ -23,7 +25,7 @@ def update_config_paths(commessa, modello, model_type):
         sys.exit(1)
 
     try:
-        with open(config_path, 'r') as f:
+        with open(config_path) as f:
             config = yaml.safe_load(f)
         if config is None:
             config = {}
@@ -59,10 +61,10 @@ def update_config_paths(commessa, modello, model_type):
 
         with open(config_path, 'w') as f:
             yaml.dump(config, f, default_flow_style=False, sort_keys=False)
-        
+
         print(f"Percorsi aggiornati con successo in {config_path}.", file=sys.stderr)
 
-    except (IOError, yaml.YAMLError) as e:
+    except (OSError, yaml.YAMLError) as e:
         sys.stderr.write(f"ERRORE: Impossibile leggere o scrivere il file config.yaml: {e}\n")
         sys.exit(1)
 
@@ -70,9 +72,9 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         sys.stderr.write("Usage: python update_model_config.py <commessa> <modello> <model_type>\n")
         sys.exit(1)
-    
+
     commessa_arg = sys.argv[1]
     modello_arg = sys.argv[2]
     model_type_arg = sys.argv[3]
-    
+
     update_config_paths(commessa_arg, modello_arg, model_type_arg)

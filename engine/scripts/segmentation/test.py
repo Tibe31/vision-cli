@@ -1,11 +1,12 @@
+import argparse
+import glob
 import os
 import sys
-import glob
-import yaml
-import argparse
+
 import numpy as np
-from PIL import Image
 import torch
+import yaml
+from PIL import Image
 from torchvision import transforms
 
 # Ensure project root is in sys.path
@@ -15,7 +16,6 @@ if project_root not in sys.path:
 
 from config_paths import PATHS
 from segmentation.src.models.unet import SegmentationModels
-
 
 # ---------------------------------------------------------------------------
 # PyTorch inference
@@ -170,12 +170,16 @@ if __name__ == "__main__":
         metavar=('HEIGHT', 'WIDTH'),
         help='Override inference input size, e.g. --input-size 1024 1024. Only used for PyTorch inference.',
     )
+    parser.add_argument('--mode', choices=['pytorch', 'onnx'], default=None,
+                        help='Inference engine; skips the interactive prompt.')
+    parser.add_argument('--model-path', default=None,
+                        help='Checkpoint (.ckpt) or model (.onnx) to use; skips the interactive selection.')
     args = parser.parse_args()
 
     # --- Load Config ---
     config_path = os.path.join(PATHS["data"], args.commessa, args.modello, 'config.yaml')
     try:
-        with open(config_path, 'r') as f:
+        with open(config_path) as f:
             config = yaml.safe_load(f)
     except FileNotFoundError:
         print(f"[ERRORE] File di configurazione non trovato: {config_path}")
@@ -188,20 +192,30 @@ if __name__ == "__main__":
         resize_size = tuple(args.input_size)
         resize_source = "CLI override"
 
-    # --- Scelta modalità di inferenza ---
-    print("=" * 47)
-    print("Scegli la modalità di inferenza:")
-    print("  [1] PyTorch (.ckpt)")
-    print("  [2] ONNX    (.onnx)")
-    print("=" * 47)
-    while True:
-        mode_str = input("Inserisci il numero (1-2): ").strip()
-        if mode_str in ("1", "2"):
-            break
-        print("Scelta non valida.")
-    use_onnx = (mode_str == "2")
+    # --- Scelta modalità di inferenza (flag CLI o prompt interattivo) ---
+    if args.mode is not None:
+        use_onnx = args.mode == 'onnx'
+    elif args.model_path is not None:
+        # The engine is implied by the provided model file's extension.
+        use_onnx = args.model_path.lower().endswith('.onnx')
+    else:
+        print("=" * 47)
+        print("Scegli la modalità di inferenza:")
+        print("  [1] PyTorch (.ckpt)")
+        print("  [2] ONNX    (.onnx)")
+        print("=" * 47)
+        while True:
+            mode_str = input("Inserisci il numero (1-2): ").strip()
+            if mode_str in ("1", "2"):
+                break
+            print("Scelta non valida.")
+        use_onnx = (mode_str == "2")
 
     from shared_utils import select_model_interactively
+
+    if args.model_path is not None and not os.path.exists(args.model_path):
+        print(f"[ERRORE] Modello non trovato: {args.model_path}")
+        sys.exit(1)
 
     pytorch_model = None
     ort_session   = None
@@ -212,11 +226,23 @@ if __name__ == "__main__":
         print(f"[INFO] Modelli ONNX disponibili in: {onnx_dir}")
         print("-" * 60)
         try:
-            onnx_path = select_model_interactively(onnx_dir, '.onnx')
+            onnx_path = args.model_path or select_model_interactively(onnx_dir, '.onnx')
             if not onnx_path:
                 sys.exit(0)
             import onnxruntime
-            ort_session = onnxruntime.InferenceSession(onnx_path, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+            # Request the CUDA provider only if it is actually available: asking
+            # for a missing provider makes onnxruntime fall back to CPU SILENTLY.
+            # We surface the real device instead (and warn on CPU fallback).
+            available = onnxruntime.get_available_providers()
+            providers = (["CUDAExecutionProvider", "CPUExecutionProvider"]
+                         if "CUDAExecutionProvider" in available else ["CPUExecutionProvider"])
+            ort_session = onnxruntime.InferenceSession(onnx_path, providers=providers)
+            active = ort_session.get_providers()[0]
+            if active == "CUDAExecutionProvider":
+                print("[INFO] Inferenza ONNX su GPU (CUDAExecutionProvider).")
+            else:
+                print("[AVVISO] Inferenza ONNX su CPU: 'CUDAExecutionProvider' non disponibile "
+                      "in questo ambiente (installato 'onnxruntime', non 'onnxruntime-gpu').")
             resize_size = get_onnx_input_size(ort_session)
             print(f"[INFO] Dimensione inferenza letta dal modello ONNX: {resize_size[1]}x{resize_size[0]} (WxH)")
         except Exception as e:
@@ -227,7 +253,7 @@ if __name__ == "__main__":
         print(f"[INFO] Checkpoint disponibili in: {args.model_dir}")
         print("-" * 60)
         try:
-            ckpt_path = select_model_interactively(args.model_dir, '.ckpt')
+            ckpt_path = args.model_path or select_model_interactively(args.model_dir, '.ckpt')
             if not ckpt_path:
                 sys.exit(0)
             pytorch_model = SegmentationModels.load_from_checkpoint(
@@ -238,6 +264,9 @@ if __name__ == "__main__":
                 out_classes=model_cfg.get("out_classes", 1),
             )
             pytorch_model.eval()
+            import torch
+            print(f"[INFO] Inferenza PyTorch su {'GPU' if torch.cuda.is_available() else 'CPU'} "
+                  f"({'cuda' if torch.cuda.is_available() else 'cpu'}).")
             print(f"[INFO] Dimensione inferenza da {resize_source}: {resize_size[1]}x{resize_size[0]} (WxH)")
         except Exception as e:
             print(f"[ERRORE] Impossibile caricare il modello: {e}")
@@ -254,7 +283,7 @@ if __name__ == "__main__":
         ort_session=ort_session,
     )
     print("[INFO] Predizione completata.")
-    print(f"[INFO] Output salvato in:")
+    print("[INFO] Output salvato in:")
     print(f"       images/ -> {os.path.join(args.outputs_path, 'images')}")
     print(f"       mask/   -> {os.path.join(args.outputs_path, 'mask')}")
     print(f"       debug/  -> {os.path.join(args.outputs_path, 'debug')}")

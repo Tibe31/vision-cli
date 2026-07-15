@@ -13,6 +13,8 @@ dependencies = [
     "openvino-dev",
     "torch",
     "torchvision",
+    # unit tests for scripts/config_schemas.py
+    "pydantic>=2.5",
 ]
 
 [tool.uv]

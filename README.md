@@ -36,6 +36,17 @@ vision-cli/
 | **Path coupling** | `engine/scripts/config_paths.py` resolves the data root as the sibling `../data` directory. In this layout `engine/` and `data/` are siblings under `vision-cli/`, so resolution works with **zero configuration**. |
 | **Override** | Set `VISION_DATA_ROOT` (env var or `engine/.env`) to point the engine at a different data location when needed. |
 
+## Requirements
+
+- **Windows 10/11** — the platform currently targets Windows (the launcher is a
+  `.bat` shell, uv environments resolve `Scripts/python.exe`, and the GPU
+  builds are pinned for native Windows CUDA). Linux/macOS support is on the
+  roadmap.
+- **[uv](https://docs.astral.sh/uv/)** — manages every Python version and
+  dependency tree; nothing is installed into the system Python.
+- An NVIDIA GPU is recommended for training (CUDA 12.8 wheels are pinned for
+  the training tasks); everything also runs on CPU.
+
 ## Quickstart
 
 ```bash
@@ -51,11 +62,48 @@ uv sync --project engine/envs/segmentation
 uv sync --project engine/envs/anomaly_detection
 uv sync --project engine/envs/object_detection
 # … plus tests, labelimg, mask_painter, openvino_env, openvino_quant,
-#     preprocessing, onnx_converter — and the orchestration env: engine/
+#     preprocessing — and the orchestration env: engine/
 
 # 3 — Launch the platform (auto-syncs any missing environment via uv)
 vision.bat
 ```
+
+## Interactive menu or scriptable commands
+
+Both modes ship with the same CLI — the choice is implicit in how you invoke it:
+
+```bat
+REM Interactive: guided menu, prompts for every choice
+vision.bat
+
+REM Non-interactive: subcommand = what to do, arguments = on what.
+REM With <modello> on the command line no prompt is ever shown
+REM (missing flags fall back to defaults) — scriptable and CI-friendly.
+vision.bat train 1230 st1
+vision.bat test  1230 st1 --conf-thres 0.4
+vision.bat test  1230 st1 --mode onnx --model-path path\to\model.onnx
+vision.bat evaluate 1230 st1
+vision.bat export-dataset 1230 st1
+vision.bat demo --task detection --backend yolo --variant yolo11n --images C:\photos
+vision.bat demo --task segmentation --backend rfdetr --variant nano --images C:\photos
+```
+
+`demo` runs a COCO-pretrained model on any folder of images with **no project
+or training** — choose the task (object **detection** or instance
+**segmentation**) and the backend (Ultralytics YOLO or RF-DETR); the weights
+are auto-downloaded and the annotated images (boxes or masks) carry real COCO
+class names. A quick way to see detection/segmentation working in seconds.
+
+`evaluate` measures a trained model on a labelled split with real metrics —
+mAP50/mAP50-95 for detection (official Ultralytics val / supervision mAP for
+RF-DETR), IoU/Dice for segmentation, accuracy/F1/ROC-AUC for classification —
+printed and saved to `artifacts/<commessa>/<modello>/metrics/metrics.json`.
+It also **runs automatically after every successful training** (skip with
+`--no-evaluate`), so each run ends with its metrics report.
+
+The CI runs a weekly end-to-end smoke this way: it scaffolds a synthetic
+project and drives a real train → ONNX export → inference cycle through the
+CLI with no human at the keyboard.
 
 For the full task matrix, configuration format, and development workflow, see
 **[engine/README.md](engine/README.md)**.

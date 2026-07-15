@@ -1,0 +1,36 @@
+# uv project — "object_detection_rfdetr" task environment (RF-DETR / Roboflow).
+# Provision with:  uv sync --project engine/envs/object_detection_rfdetr
+#
+# Alternative object-detection backend to Ultralytics YOLO. RF-DETR is a
+# transformer (DETR) detector; it expects COCO-format datasets (the wrappers
+# convert the project's YOLO labels to COCO before training).
+#
+# GPU: torch/torchvision from the PyTorch cu128 index (CUDA 12.8) for native
+# Blackwell GPU on Windows (RTX 5060), aligned to the other task envs.
+[project]
+name = "vision-cli-object-detection-rfdetr"
+version = "0"
+requires-python = "==3.11.*"
+dependencies = [
+    # [train] pulls the training stack (pytorch_lightning, pycocotools, albumentations,
+    # torchmetrics, faster-coco-eval, ...). The base package alone only supports inference.
+    "rfdetr[train]",
+    "torch==2.8.0",
+    "torchvision==0.23.0",
+    "onnx>=1.12.0,<1.18.0",
+    "onnxruntime",
+]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'win32'"]
+
+# PyTorch CUDA 12.8 wheels (Blackwell-capable) come from the dedicated index.
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }

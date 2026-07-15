@@ -1,8 +1,8 @@
 
 import os
 import subprocess
-from pathlib import Path
 import sys
+from pathlib import Path
 
 
 def _resolve_labelimg() -> str:
@@ -32,10 +32,10 @@ def generate_classes_txt_recursive(base_dir):
     for txt_file in base_dir.rglob("*.txt"):
         if txt_file.name == "classes.txt":
             continue
-        
+
         subdirs_with_txt.add(txt_file.parent)
-        
-        with open(txt_file, "r") as f:
+
+        with open(txt_file) as f:
             for line in f:
                 try:
                     class_id = int(line.split()[0])
@@ -48,7 +48,7 @@ def generate_classes_txt_recursive(base_dir):
         return
 
     sorted_classes = sorted(list(all_classes))
-    
+
     print(f"Found unique classes: {sorted_classes}")
 
     # Second pass: create classes.txt in each relevant subdirectory
@@ -88,7 +88,7 @@ def main():
         except ValueError:
             print("Invalid input.")
             return
-        
+
         if choice == 0:
             # Launch labelimg without changing directory
             print("\nLaunching labelImg for generic folder...")
@@ -111,16 +111,16 @@ def main():
             print(f"Artifacts folder for project '{selected_project}' not found at: {target_dir}")
             print(f"Creating directory: {target_dir}")
             target_dir.mkdir(parents=True)
-        
+
         print(f"\nTarget directory: {target_dir}")
-        
+
         print("\nScanning for label files and generating classes.txt files recursively...")
         generate_classes_txt_recursive(target_dir)
 
         # Change directory to the target directory
         os.chdir(target_dir)
         print(f"Changed current working directory to: {os.getcwd()}")
-        
+
         print("\nLaunching labelImg...")
         try:
             subprocess.run([_resolve_labelimg()], check=True)

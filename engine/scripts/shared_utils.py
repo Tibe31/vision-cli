@@ -1,6 +1,5 @@
-import os
 import glob
-import sys
+import os
 from typing import Optional
 
 
@@ -12,7 +11,7 @@ def select_model_interactively(
 
     Args:
         model_dir (str): The path to the directory containing the model files.
-        file_extension (str, optional): The file extension of the models to look for (e.g., '.pt', '.ckpt'). 
+        file_extension (str, optional): The file extension of the models to look for (e.g., '.pt', '.ckpt').
                                         If None, all files/dirs not starting with '.' will be listed. Defaults to None.
 
     Raises:
@@ -48,7 +47,7 @@ def select_model_interactively(
         else:
             error_msg = f"No '{file_extension}' model file found in directory: {model_dir}" if file_extension else f"No models found in {model_dir}"
             raise FileNotFoundError(error_msg)
-    
+
     # Prefer best.pt if present
     if file_extension and file_extension.lower() == ".pt":
         for f_path in model_files:
@@ -68,7 +67,7 @@ def select_model_interactively(
         for i, f_path in enumerate(model_files):
             print(f"  [{i+1}] {os.path.basename(f_path)}")
         print(separator)
-        
+
         while True:
             try:
                 print(f"Inserisci il numero (1-{len(model_files)}) o premi Invio per annullare: ", end="")

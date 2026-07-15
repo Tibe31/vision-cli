@@ -1,6 +1,6 @@
 # Mock script per il training
-import sys
 import os
+import sys
 from pathlib import Path
 
 print("--- MOCK TRAIN SCRIPT RUNNING ---")

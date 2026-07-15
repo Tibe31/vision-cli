@@ -1,0 +1,36 @@
+# RF-DETR (Roboflow) object-detection config.
+#
+# Alternative backend to Ultralytics YOLO. RF-DETR is a transformer (DETR)
+# detector: labels are authored in YOLO format (dataset/images + dataset/labels,
+# same as the YOLO backend) and converted to COCO automatically before training.
+
+train_dir: train
+val_dir: val
+
+# Classes: YOLO-style {id: name} mapping (same convention as the YOLO backend).
+names:
+  0: oggetto
+nc: 1
+
+# Model variant: rfdetr_nano | rfdetr_small | rfdetr_medium | rfdetr_large
+# (nano = fastest, large = most accurate). Pretrained COCO weights are
+# auto-downloaded to ~/.roboflow/models on first use.
+model: rfdetr_small
+
+# resolution: square input size. Leave commented to use the variant default
+# (nano 384, small 512, medium 576, large 704). If set, it must be a multiple
+# of 32 for every variant.
+# resolution: 512
+
+epochs: 50
+batch_size: 4
+grad_accum_steps: 4       # effective batch = batch_size * grad_accum_steps
+lr: 0.0001
+early_stopping: false
+
+auto_split:
+  enabled: true
+  source_dir: __modello__
+  output_dir: "tmp_split"
+  val_split: 0.1
+  test_split: 0.00

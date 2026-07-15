@@ -1,359 +1,303 @@
-"""Classification training entry point.
+"""Classification training entry point (PyTorch).
 
-Trains a MobileNet-based image classifier using the configuration defined in a
-project's ``config.yaml`` file.  All paths are resolved through the central
-``config_paths`` module so the script works independently of the working directory.
+Trains a MobileNet-based image classifier defined by a project's ``config.yaml``.
+Ported from TensorFlow/Keras to PyTorch so the task can use modern (Blackwell)
+GPUs on native Windows. All paths are resolved through ``config_paths`` and the
+public behaviour is preserved: class-folder datasets, optional auto-split,
+balanced class weights, a dual-metric best checkpoint, and ONNX export with the
+best validation loss/accuracy embedded as metadata.
 
 Usage::
 
-    uv run --project ../../envs/classification python train.py <project_number> <station_number> [--config config.yaml]
+    python train.py <project_number> <station_number> [--config config.yaml] [--device cpu]
 """
+
+from __future__ import annotations
 
 import argparse
 import datetime
 import os
-import random
-import shutil
-import subprocess
 import sys
 from argparse import Namespace
-from pathlib import Path
 
-import matplotlib.pyplot as plt
+import matplotlib
 import numpy as np
-import tensorflow as tf
+import torch
+from torch import nn
+from torch.utils.data import DataLoader
+from torchvision.datasets import ImageFolder
 
-from config_paths import PATHS
-from model.image_classification_model import ImageClassificationModel
-from onnx_utils import add_onnx_metadata
-from utils.callbacks import ModelCheckpointCallback
-from utils.config_loader import Config
-from utils.utils import calculate_auto_class_weights, show_augmentations
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+from config_paths import PATHS  # noqa: E402
+from data_splitter import perform_classification_auto_split  # noqa: E402
+from model.image_classification_model import ImageClassificationModel  # noqa: E402
+from onnx_utils import add_onnx_metadata  # noqa: E402
+from utils.callbacks import BestCheckpoint  # noqa: E402
+from utils.config_loader import Config  # noqa: E402
+from utils.utils import (  # noqa: E402
+    build_transforms,
+    calculate_auto_class_weights,
+    save_augmentation_preview,
+)
 
 
 def parse_args() -> Namespace:
     """Parse and return command-line arguments."""
-    parser = argparse.ArgumentParser(description="Train a MobileNet image classifier.")
-    parser.add_argument('project_number', help='Project number (e.g. 1230)')
-    parser.add_argument('station_number', help='Station identifier (e.g. st1)')
-    parser.add_argument(
-        '--config',
-        help='Config filename inside the station data folder (default: config.yaml)',
-        default='config.yaml',
-    )
+    parser = argparse.ArgumentParser(description="Train a MobileNet image classifier (PyTorch).")
+    parser.add_argument("project_number", help="Project number (e.g. 1230)")
+    parser.add_argument("station_number", help="Station identifier (e.g. st1)")
+    parser.add_argument("--config", default="config.yaml", help="Config filename in the station folder")
+    parser.add_argument("--device", default=None, help="Force device: cuda or cpu (default: auto)")
     return parser.parse_args()
 
 
-def perform_classification_auto_split(
-    cfg: dict,
-    project_number: str,
-    station_number: str,
-) -> tuple[str, str, str]:
-    """Split a class-folder dataset into train / val / test sub-directories.
-
-    Expects the dataset to be organised as::
-
-        dataset/
-            <class_0>/
-            <class_1>/
-            ...
-
-    Creates a ``tmp_split/`` directory at the same level with ``train/``,
-    ``val/`` and ``test/`` sub-directories preserving the class structure.
-
-    Args:
-        cfg: Raw config dict (``Config.cfg``).
-        project_number: Project identifier string.
-        station_number: Station identifier string.
-
-    Returns:
-        Tuple of ``(train_dir, val_dir, test_dir)`` absolute path strings.
-
-    Raises:
-        FileNotFoundError: If the dataset or class directories are missing.
-    """
-    auto_cfg = cfg.get('auto_split', {}) or {}
-    val_split: float = auto_cfg.get('val_split', 0.2)
-    test_split: float = auto_cfg.get('test_split', 0.0)
-
-    project_root = Path(PATHS["data"]) / project_number / station_number
-    source_root = project_root / "dataset"
-
-    if not source_root.exists():
-        raise FileNotFoundError(f"Dataset folder not found: {source_root}")
-
-    class_dirs = [d for d in source_root.iterdir() if d.is_dir()]
-    if not class_dirs:
-        raise FileNotFoundError(f"No class sub-folders found in {source_root}")
-
-    output_dir_name: str = auto_cfg.get('output_dir', 'tmp_split')
-    output_dir = (
-        project_root / 'tmp_split'
-        if Path(output_dir_name).is_absolute()
-        else project_root / output_dir_name
-    )
-    if output_dir.exists():
-        shutil.rmtree(output_dir)
-
-    splits = {
-        "train": output_dir / "train",
-        "val": output_dir / "val",
-        "test": output_dir / "test",
-    }
-    for split_path in splits.values():
-        split_path.mkdir(parents=True, exist_ok=True)
-
-    image_extensions = {'.jpg', '.jpeg', '.png', '.bmp', '.gif'}
-
-    for class_dir in class_dirs:
-        images = [
-            f for f in class_dir.iterdir()
-            if f.is_file() and f.suffix.lower() in image_extensions
-        ]
-        random.shuffle(images)
-
-        num_images = len(images)
-        num_val = max(int(num_images * val_split), 1) if val_split > 0 and num_images > 0 else 0
-        num_test = int(num_images * test_split)
-        num_train = max(num_images - num_val - num_test, 0)
-
-        plan = ["train"] * num_train + ["val"] * num_val + ["test"] * num_test
-        random.shuffle(plan)
-
-        split_assignments: dict[str, list] = {"train": [], "val": [], "test": []}
-        for img_path, dest in zip(images, plan):
-            split_assignments[dest].append(img_path)
-
-        for split_name, file_list in split_assignments.items():
-            dest_class_dir = splits[split_name] / class_dir.name
-            dest_class_dir.mkdir(parents=True, exist_ok=True)
-            for img_path in file_list:
-                shutil.copy(img_path, dest_class_dir)
-
-    return str(splits["train"]), str(splits["val"]), str(splits["test"])
+def _evaluate(model, loader, criterion, device, binary: bool) -> tuple[float, float]:
+    """Return (val_loss, val_accuracy) over the loader."""
+    model.eval()
+    total_loss, correct, total = 0.0, 0, 0
+    with torch.no_grad():
+        for images, targets in loader:
+            images = images.to(device, non_blocking=True)
+            targets = targets.to(device, non_blocking=True)
+            logits = model(images)
+            if binary:
+                t = targets.float().unsqueeze(1)
+                total_loss += criterion(logits, t).item() * images.size(0)
+                preds = (torch.sigmoid(logits) >= 0.5).long().squeeze(1)
+            else:
+                total_loss += criterion(logits, targets).item() * images.size(0)
+                preds = logits.argmax(dim=1)
+            correct += (preds == targets).sum().item()
+            total += images.size(0)
+    return total_loss / max(total, 1), correct / max(total, 1)
 
 
 def main(args: Namespace) -> None:
-    """Run the full classification training pipeline.
-
-    Args:
-        args: Parsed CLI arguments (project_number, station_number, config).
-    """
-    os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'
-
+    """Run the full classification training pipeline."""
     artifact_root = os.path.join(PATHS["artifacts"], args.project_number, args.station_number)
     os.makedirs(artifact_root, exist_ok=True)
 
-    config_path = os.path.join(
-        PATHS["data"], args.project_number, args.station_number, args.config
-    )
+    config_path = os.path.join(PATHS["data"], args.project_number, args.station_number, args.config)
     config = Config(config_path)
 
-    print(f"[RIEPILOGO] Dimensione Immagine in Input: {config['model']['input_shape']}")
-    print(f"[RIEPILOGO] Numero Epoche: {config['epochs']}")
+    input_shape = config["model"]["input_shape"]  # [H, W, C]
+    num_classes = int(config["model"]["num_classes"])
+    binary = num_classes == 2
+    batch = int(config["batch_size"])
+    epochs = int(config["epochs"])
 
-    train_augmentation_parameters = config['augmentation']['train']
-    val_augmentation_parameters = config['augmentation']['val']
-    batch: int = config['batch_size']
+    print(f"[RIEPILOGO] Dimensione Immagine in Input: {input_shape}")
+    print(f"[RIEPILOGO] Numero Epoche: {epochs}")
 
-    if config['use_pretrained_model']:
-        print(f"Carico modello preaddestrato da: {config['pretrained_model_path']}")
-        model = tf.keras.models.load_model(config['pretrained_model_path'])
-        for layer in model.layers:
-            layer.trainable = True
+    if args.device:
+        device = torch.device(args.device)
     else:
-        print("Creo un nuovo modello da zero")
-        model = ImageClassificationModel(config.cfg).build_model()
-        print(model.summary())
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    gpu = torch.cuda.get_device_name(0) if device.type == "cuda" else "CPU"
+    print(f"[RIEPILOGO] Device: {device} ({gpu})")
+    if device.type == "cuda":
+        # Input size is fixed, so let cuDNN autotune the best convolution kernels.
+        torch.backends.cudnn.benchmark = True
+
+    # --- Model ---
+    if config.get("use_pretrained_model"):
+        model = ImageClassificationModel(config.cfg, pretrained=False)
+        ckpt_path = config["pretrained_model_path"]
+        if not os.path.isabs(ckpt_path):
+            ckpt_path = os.path.join(artifact_root, ckpt_path)
+        if not ckpt_path.endswith(".pt"):
+            ckpt_path += ".pt"
+        print(f"Carico modello preaddestrato da: {ckpt_path}")
+        state = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+        model.load_state_dict(state["state_dict"] if "state_dict" in state else state)
+    else:
+        print("Creo un nuovo modello da zero (MobileNetV2 preaddestrato su ImageNet)")
+        model = ImageClassificationModel(config.cfg, pretrained=True)
+    model.to(device)
 
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    model_name = (
-        f"{batch}_{config['model']['input_shape'][0]}_"
-        f"{config['model']['input_shape'][1]}_"
-        f"{config['model']['input_shape'][2]}_{timestamp}"
-    )
+    model_name = f"{batch}_{input_shape[0]}_{input_shape[1]}_{input_shape[2]}_{timestamp}"
+    checkpoint_path = os.path.join(artifact_root, "models", f"{model_name}.pt")
+    logs_dir = os.path.join(artifact_root, "logs")
 
-    checkpoint_dir = os.path.join(artifact_root, "models", model_name)
-    os.makedirs(checkpoint_dir, exist_ok=True)
-
-    callback_instance = ModelCheckpointCallback(
-        checkpoint_filepath=checkpoint_dir,
-        monitor=config['monitor_metric'],
-        mode=config['mode'],
-        save_best_only=True,
-        log_dir=os.path.join(artifact_root, "logs"),
-    )
-    model_checkpoint_callback = callback_instance.get_callback()
-
+    # --- Data ---
     data_root = os.path.join(PATHS["data"], args.project_number, args.station_number)
-
-    if config['auto_split']['enabled']:
+    if config["auto_split"]["enabled"]:
         print("Eseguo auto split del dataset (classificazione)...")
-        train_dir, val_dir, test_dir = perform_classification_auto_split(
+        train_dir, val_dir, _ = perform_classification_auto_split(
             config.cfg, args.project_number, args.station_number
         )
     else:
         print("Uso directory già divise nel dataset...")
         train_dir = os.path.join(data_root, config[PATHS["training_conf_key"]])
         val_dir = os.path.join(data_root, config[PATHS["validation_conf_key"]])
-        test_dir = None
+    print(f"Train dir: {train_dir}\nValidation dir: {val_dir}")
 
-    print(f"Train dir: {train_dir}")
-    print(f"Validation dir: {val_dir}")
-    if test_dir:
-        print(f"Test dir: {test_dir}")
+    aug = config.get("augmentation", {}) or {}
+    train_tf = build_transforms(input_shape, aug.get("train"))
+    val_tf = build_transforms(input_shape, None)  # val: resize + ToTensor only
 
-    if config['model']['num_classes'] == 2:
-        class_mode = 'binary'
-    else:
-        class_mode = 'categorical'
+    train_ds = ImageFolder(train_dir, transform=train_tf)
+    val_ds = ImageFolder(val_dir, transform=val_tf)
+    # Parallel data loading keeps the GPU fed: with num_workers=0 image decoding
+    # and augmentation run single-threaded on the main process and starve the GPU.
+    num_workers = int(config.get("num_workers", 4))
+    loader_kwargs: dict = {"num_workers": num_workers, "pin_memory": device.type == "cuda"}
+    if num_workers > 0:
+        loader_kwargs["persistent_workers"] = True
+    train_loader = DataLoader(train_ds, batch_size=batch, shuffle=True, **loader_kwargs)
+    val_loader = DataLoader(val_ds, batch_size=batch, shuffle=False, **loader_kwargs)
+    class_names = train_ds.classes
+    print(f"[RIEPILOGO] DataLoader workers: {num_workers} | pin_memory: {device.type == 'cuda'}")
 
-    train_datagen = tf.keras.preprocessing.image.ImageDataGenerator(**train_augmentation_parameters)
-    val_datagen = tf.keras.preprocessing.image.ImageDataGenerator(**val_augmentation_parameters)
+    if config.get("show_augmentations"):
+        save_augmentation_preview(
+            train_loader, os.path.join(logs_dir, f"augmentations_{model_name}.png")
+        )
 
-    train_generator = train_datagen.flow_from_directory(
-        train_dir,
-        target_size=tuple(config['model']['input_shape'][:2]),
-        batch_size=batch,
-        class_mode=class_mode,
-        shuffle=True,
-    )
-    validation_generator = val_datagen.flow_from_directory(
-        val_dir,
-        target_size=tuple(config['model']['input_shape'][:2]),
-        batch_size=batch,
-        class_mode=class_mode,
-        shuffle=False,
-    )
-
-    if config['show_augmentations']:
-        show_augmentations(batch, train_generator)
-
-    lr_schedule = tf.keras.optimizers.schedules.ExponentialDecay(
-        config['lr'],
-        decay_rate=0.99,
-        decay_steps=2000,
-        staircase=False,
-    )
-
-    if config['model']['num_classes'] == 2:
-        loss = tf.keras.losses.BinaryCrossentropy(name='loss')
-        metrics = [
-            tf.keras.metrics.BinaryAccuracy(threshold=0.5),
-            tf.keras.metrics.FalsePositives(),
-            tf.keras.metrics.FalseNegatives(),
-        ]
-    else:
-        loss = tf.keras.losses.CategoricalCrossentropy(name='loss')
-        metrics = [tf.keras.metrics.CategoricalAccuracy()]
-
-    model.compile(
-        optimizer=tf.keras.optimizers.Adam(learning_rate=lr_schedule),
-        loss=loss,
-        metrics=metrics,
-    )
-
-    class_weights_cfg = config.cfg.get('class_weights', None)
-    if class_weights_cfg and class_weights_cfg.get('enabled', False):
+    # --- Loss (optionally class-weighted) ---
+    out_dim = 1 if binary else num_classes
+    weights_cfg = config.cfg.get("class_weights") or {}
+    class_weights = None
+    if weights_cfg.get("enabled", False):
         print("[INFO] Calcolo automatico dei pesi delle classi abilitato.")
-        class_weight_dict = calculate_auto_class_weights(train_generator)
+        class_weights = calculate_auto_class_weights(train_ds.targets, out_dim)
+        if class_weights is not None:
+            class_weights = class_weights.to(device)
     else:
         print("[INFO] Calcolo dei pesi delle classi disabilitato.")
-        class_weight_dict = None
 
-    history = model.fit(
-        train_generator,
-        epochs=config['epochs'],
-        validation_data=validation_generator,
-        class_weight=class_weight_dict,
-        callbacks=[model_checkpoint_callback],
+    if binary:
+        criterion = nn.BCEWithLogitsLoss(pos_weight=class_weights)
+    else:
+        criterion = nn.CrossEntropyLoss(weight=class_weights)
+
+    # --- Optimizer + exponential LR decay (rate 0.99 every 2000 steps) ---
+    optimizer = torch.optim.Adam(model.parameters(), lr=float(config["lr"]))
+    scheduler = torch.optim.lr_scheduler.LambdaLR(
+        optimizer, lr_lambda=lambda step: 0.99 ** (step / 2000.0)
     )
 
-    print("Addestramento completato.")
-    print(f"Il miglior modello è stato salvato in: {checkpoint_dir}")
-    print("Salvataggio del grafico di addestramento...")
+    checkpoint = BestCheckpoint(checkpoint_path, logs_dir)
 
-    acc_key = 'binary_accuracy' if config['model']['num_classes'] == 2 else 'categorical_accuracy'
+    def save_fn(path: str) -> None:
+        torch.save(
+            {
+                "state_dict": model.state_dict(),
+                "num_classes": num_classes,
+                "input_shape": list(input_shape),
+                "class_names": class_names,
+            },
+            path,
+        )
+
+    history = {"acc": [], "val_acc": [], "loss": [], "val_loss": []}
+    for epoch in range(epochs):
+        model.train()
+        running_loss, correct, total = 0.0, 0, 0
+        for images, targets in train_loader:
+            images = images.to(device, non_blocking=True)
+            targets = targets.to(device, non_blocking=True)
+            optimizer.zero_grad()
+            logits = model(images)
+            if binary:
+                loss = criterion(logits, targets.float().unsqueeze(1))
+                preds = (torch.sigmoid(logits) >= 0.5).long().squeeze(1)
+            else:
+                loss = criterion(logits, targets)
+                preds = logits.argmax(dim=1)
+            loss.backward()
+            optimizer.step()
+            scheduler.step()
+            running_loss += loss.item() * images.size(0)
+            correct += (preds == targets).sum().item()
+            total += images.size(0)
+
+        train_loss = running_loss / max(total, 1)
+        train_acc = correct / max(total, 1)
+        val_loss, val_acc = _evaluate(model, val_loader, criterion, device, binary)
+        print(
+            f"Epoch {epoch + 1}/{epochs} - loss: {train_loss:.4f} acc: {train_acc:.4f} "
+            f"- val_loss: {val_loss:.4f} val_acc: {val_acc:.4f}"
+        )
+        history["acc"].append(train_acc)
+        history["val_acc"].append(val_acc)
+        history["loss"].append(train_loss)
+        history["val_loss"].append(val_loss)
+        checkpoint.update(epoch, val_acc, val_loss, save_fn)
+
+    if not os.path.exists(checkpoint_path):  # ensure at least one checkpoint exists
+        save_fn(checkpoint_path)
+
+    print("Addestramento completato.")
+    print(f"Il miglior modello è stato salvato in: {checkpoint_path}")
+
+    # --- Training history plot ---
+    os.makedirs(logs_dir, exist_ok=True)
     plt.figure(figsize=(12, 6))
     plt.subplot(1, 2, 1)
-    plt.plot(history.history[acc_key], label='Training Accuracy')
-    plt.plot(history.history[f'val_{acc_key}'], label='Validation Accuracy')
-    plt.title('Training and Validation Accuracy')
+    plt.plot(history["acc"], label="Training Accuracy")
+    plt.plot(history["val_acc"], label="Validation Accuracy")
+    plt.title("Training and Validation Accuracy")
     plt.legend()
     plt.subplot(1, 2, 2)
-    plt.plot(history.history['loss'], label='Training Loss')
-    plt.plot(history.history['val_loss'], label='Validation Loss')
-    plt.title('Training and Validation Loss')
+    plt.plot(history["loss"], label="Training Loss")
+    plt.plot(history["val_loss"], label="Validation Loss")
+    plt.title("Training and Validation Loss")
     plt.legend()
-
-    plot_path = os.path.join(artifact_root, "logs", f"training_history_{model_name}.png")
+    plot_path = os.path.join(logs_dir, f"training_history_{model_name}.png")
     plt.savefig(plot_path)
+    plt.close()
     print(f"Grafico salvato in: {plot_path}")
 
-    # ONNX conversion
-    if os.path.isdir(checkpoint_dir):
-        print("\n--- Inizio Conversione in ONNX ---")
-        onnx_dir = os.path.join(artifact_root, "onnx_models")
-        os.makedirs(onnx_dir, exist_ok=True)
+    _export_onnx(checkpoint_path, model_name, input_shape, artifact_root, checkpoint, device)
+    print(f"BEST_MODEL_PATH:{checkpoint_path}")
 
-        saved_model_name = os.path.basename(checkpoint_dir)
-        output_onnx_path = os.path.join(onnx_dir, f"{saved_model_name}.onnx")
 
-        try:
-            # tf2onnx runs in the dedicated "onnx_converter" uv environment,
-            # provisioned with: uv sync --project engine/envs/onnx_converter
-            target_python_exe = os.path.join(
-                PATHS["ai_engine_root"],
-                "envs", "onnx_converter", ".venv", "Scripts", "python.exe",
-            )
-            if not os.path.exists(target_python_exe):
-                raise FileNotFoundError(
-                    f"Interpreter for the 'onnx_converter' uv environment not found at "
-                    f"{target_python_exe}. Create it with "
-                    f"'uv sync --project engine/envs/onnx_converter'."
-                )
+def _export_onnx(checkpoint_path, model_name, input_shape, artifact_root, checkpoint, device) -> None:
+    """Export the best checkpoint to ONNX with performance metadata (native torch)."""
+    print("\n--- Inizio Conversione in ONNX ---")
+    onnx_dir = os.path.join(artifact_root, "onnx_models")
+    os.makedirs(onnx_dir, exist_ok=True)
+    output_onnx_path = os.path.join(onnx_dir, f"{model_name}.onnx")
 
-            command = [
-                target_python_exe, "-m", "tf2onnx.convert",
-                "--saved-model", checkpoint_dir,
-                "--output", output_onnx_path,
-            ]
-            print(f"Eseguo comando: {' '.join(command)}")
-            result = subprocess.run(command, capture_output=True, text=True, check=True)
-            print(result.stdout)
-            if result.stderr:
-                print(result.stderr)
-            print(f"Conversione ONNX completata. Modello salvato in: {output_onnx_path}")
+    try:
+        state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+        cfg = {"model": {
+            "input_shape": state["input_shape"],
+            "num_classes": state["num_classes"],
+            "dropout": 0.0,
+            "gaussian_noise": 0.0,
+        }}
+        model = ImageClassificationModel(cfg, pretrained=False)
+        model.load_state_dict(state["state_dict"])
+        model.eval()
 
-            best_loss = callback_instance.best_loss
-            best_accuracy = callback_instance.best_accuracy
-            if best_loss != np.Inf and best_accuracy != -np.Inf:
-                metadata = {
-                    "best_val_loss": f"{best_loss:.4f}",
-                    "best_val_accuracy": f"{best_accuracy:.4f}",
-                }
-                if add_onnx_metadata(output_onnx_path, metadata, logger=print):
-                    print(
-                        f"Metadati aggiunti: best_val_loss={best_loss:.4f}, "
-                        f"best_val_accuracy={best_accuracy:.4f}"
-                    )
-            else:
-                print("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
+        h, w, c = int(input_shape[0]), int(input_shape[1]), int(input_shape[2])
+        dummy = torch.randn(1, c, h, w)
+        torch.onnx.export(
+            model, dummy, output_onnx_path,
+            input_names=["input"], output_names=["output"], opset_version=12,
+            dynamic_axes={"input": {0: "batch"}, "output": {0: "batch"}},
+        )
+        print(f"Conversione ONNX completata. Modello salvato in: {output_onnx_path}")
 
-        except (subprocess.CalledProcessError, FileNotFoundError) as exc:
-            print("\n--- ERRORE durante la conversione ONNX ---")
-            if isinstance(exc, subprocess.CalledProcessError):
-                print(f"Return code: {exc.returncode}")
-                print(exc.stdout)
-                print(exc.stderr)
-            else:
-                print(f"Errore: {exc}")
-            print("Verifica che l'ambiente 'onnx_converter' esista con 'tf2onnx' installato.")
-    else:
-        print("\nATTENZIONE: Modello non trovato. Salto la conversione in ONNX.")
-
-    print(f"BEST_MODEL_PATH:{checkpoint_dir}")
+        # Use the metrics of the epoch actually saved to disk (best_* are
+        # independent baselines and may mix metrics from different epochs).
+        best_loss, best_acc = checkpoint.saved_loss, checkpoint.saved_accuracy
+        if np.isfinite(best_loss) and np.isfinite(best_acc):
+            metadata = {
+                "best_val_loss": f"{best_loss:.4f}",
+                "best_val_accuracy": f"{best_acc:.4f}",
+            }
+            if add_onnx_metadata(output_onnx_path, metadata, logger=print):
+                print(f"Metadati aggiunti: best_val_loss={best_loss:.4f}, best_val_accuracy={best_acc:.4f}")
+        else:
+            print("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
+    except Exception as exc:  # noqa: BLE001
+        print(f"\n--- ERRORE durante la conversione ONNX: {exc} ---")
 
 
 if __name__ == "__main__":
-    main(parse_args())
+    sys.exit(main(parse_args()))

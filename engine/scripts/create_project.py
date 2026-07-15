@@ -1,9 +1,9 @@
 import os
 import sys
-import yaml
-import shutil
-from pathlib import Path
 from datetime import date
+from pathlib import Path
+
+import yaml
 
 # Ensure scripts directory is in sys.path to allow central config import
 scripts_dir = os.path.abspath(os.path.dirname(__file__))
@@ -12,7 +12,7 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 
-ALGORITHMS = ["classification", "object_detection", "segmentation", "yolov5_segmentation", "anomaly_detection"]
+ALGORITHMS = ["classification", "object_detection", "object_detection_rfdetr", "segmentation", "yolo_segmentation", "anomaly_detection"]
 
 def substitute_placeholders(data, substitutions):
     """
@@ -56,8 +56,8 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
         os.makedirs(modello_artifacts_path / "onnx_models", exist_ok=True)
         os.makedirs(modello_artifacts_path / "logs", exist_ok=True)
         os.makedirs(modello_artifacts_path / "test_folder", exist_ok=True)
-        
-        if model_type.lower() == 'object_detection' or model_type.lower() == 'yolov5_segmentation':
+
+        if model_type.lower() in ('object_detection', 'object_detection_rfdetr', 'yolo_segmentation'):
             os.makedirs(dataset_path / "images", exist_ok=True)
             os.makedirs(dataset_path / "labels", exist_ok=True)
             logs.append(f"[OK]   Cartelle 'images' e 'labels' create per {model_type}.")
@@ -76,20 +76,20 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
     template_config_path = templates_path / model_type / "config.yaml"
     new_config_path = modello_data_path / "config.yaml"
     if template_config_path.exists():
-        with open(template_config_path, 'r') as f:
+        with open(template_config_path) as f:
             config_content = f.read()
         for placeholder, value in substitutions.items():
             config_content = config_content.replace(placeholder, value)
         with open(new_config_path, 'w') as f:
             f.write(config_content)
-        logs.append(f"[OK]   config.yaml creato e personalizzato dal template.")
+        logs.append("[OK]   config.yaml creato e personalizzato dal template.")
 
         # Se il tipo di modello è 'classification' e sono stati forniti i dettagli delle classi
         if model_type.lower() == 'classification' and num_classes is not None and class_names is not None:
             try:
-                with open(new_config_path, 'r') as f:
+                with open(new_config_path) as f:
                     config_data = yaml.safe_load(f)
-                
+
                 if 'model' not in config_data or not isinstance(config_data.get('model'), dict):
                     config_data['model'] = {}
 
@@ -98,7 +98,7 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
 
                 with open(new_config_path, 'w') as f:
                     yaml.dump(config_data, f, default_flow_style=False, sort_keys=False)
-                
+
                 for i in range(0, num_classes):
                     os.makedirs(modello_data_path / "dataset" / class_names[i], exist_ok=True)
                     logs.append(f"[OK] Creata cartella per la classe {class_names[i]}.")
@@ -110,7 +110,7 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
     else:
         with open(new_config_path, 'w') as f:
             f.write(f"# ATTENZIONE: Nessun template trovato in templates/{model_type}/, compilare manualmente!\n")
-        logs.append(f"[WARN] Nessun template trovato. Creato un config.yaml vuoto.")
+        logs.append("[WARN] Nessun template trovato. Creato un config.yaml vuoto.")
 
     # Handle ml_pipeline.yaml
     logs.append("[INFO] Gestione di ml_pipeline.yaml...")
@@ -120,7 +120,7 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
         logs.append(f"[ERRORE] Template master non trovato: {template_ml_path}.")
         return logs
 
-    with open(template_ml_path, 'r') as f:
+    with open(template_ml_path) as f:
         template_data = yaml.safe_load(f)
 
     model_blueprint = next((bp.copy() for bp in template_data.get('models', []) if bp.get('type') == model_type), None)
@@ -131,16 +131,16 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
     new_model_entry = substitute_placeholders(model_blueprint, substitutions)
 
     if not dest_ml_pipeline_path.exists():
-        logs.append(f"[INFO] Commessa nuova. Creo ml_pipeline.yaml dal template.")
+        logs.append("[INFO] Commessa nuova. Creo ml_pipeline.yaml dal template.")
         processed_template = substitute_placeholders(template_data, substitutions)
         new_pipeline_data = {k: v for k, v in processed_template.items() if k != 'models'}
         new_pipeline_data['models'] = [new_model_entry]
         with open(dest_ml_pipeline_path, 'w') as f:
             yaml.dump(new_pipeline_data, f, default_flow_style=False, sort_keys=False)
-        logs.append(f"[OK] Nuovo file ml_pipeline.yaml creato.")
+        logs.append("[OK] Nuovo file ml_pipeline.yaml creato.")
     else:
         logs.append("[INFO] Commessa esistente. Aggiorno ml_pipeline.yaml...")
-        with open(dest_ml_pipeline_path, 'r') as f:
+        with open(dest_ml_pipeline_path) as f:
             try:
                 pipeline_data = yaml.safe_load(f)
                 if 'models' not in pipeline_data or not isinstance(pipeline_data['models'], list):
@@ -172,7 +172,7 @@ def handle_new_classification_project(model_type):
                     print("[ERRORE] Inserisci un numero maggiore di 1.")
             except ValueError:
                 print("[ERRORE] Inserisci un numero intero valido.")
-        
+
         class_names = []
         for i in range(num_classes):
             while True:

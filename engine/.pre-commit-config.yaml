@@ -15,14 +15,17 @@ repos:
   # ---------------------------------------------------------------------------
   # Ruff — linter + formatter (replaces flake8, isort, pyupgrade, bandit-lite)
   # ---------------------------------------------------------------------------
+  # NOTE: pre-commit resolves `files` regexes against the GIT ROOT (the
+  # monorepo root, vision-cli/), not against this file's directory — hence the
+  # engine/ prefix. The old ^(scripts|tests)/ patterns never matched anything.
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.4.4
     hooks:
       - id: ruff
         args: [--fix, --exit-non-zero-on-fix]
-        files: ^(scripts|tests)/
+        files: ^engine/(scripts|tests)/
       - id: ruff-format
-        files: ^(scripts|tests)/
+        files: ^engine/(scripts|tests)/
 
   # ---------------------------------------------------------------------------
   # Mypy — optional static type checking (non-blocking on missing stubs)
@@ -31,7 +34,7 @@ repos:
     rev: v1.10.0
     hooks:
       - id: mypy
-        files: ^scripts/
+        files: ^engine/scripts/
         args: [--ignore-missing-imports, --no-error-summary]
         additional_dependencies:
           - types-PyYAML

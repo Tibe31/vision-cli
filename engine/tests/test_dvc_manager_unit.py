@@ -1,12 +1,11 @@
 """Unit tests for the dvc_manager module."""
 
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-import sys
-import os
 
 # ---------------------------------------------------------------------------
 # Path setup — scripts/ is two levels above this test file (tests/ → root → scripts/)

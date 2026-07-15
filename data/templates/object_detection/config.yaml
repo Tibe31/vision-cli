@@ -4,7 +4,15 @@ val_dir: val
 names:
   0: oggetto
 nc: 1
-weights: yolov5s.pt
+# Model / version selection (Ultralytics YOLO). Change this string to pick the
+# generation and size — no code changes needed, Ultralytics infers both from the
+# name and auto-downloads the pretrained COCO weights on first use:
+#   YOLOv5:  yolov5su         YOLOv8:  yolov8s         YOLOv11: yolo11s
+#   YOLOv9:  yolov9s          YOLOv10: yolov10s        (note: v11 is "yolo11", no "v")
+# Sizes (speed -> accuracy): n < s < m < l < x  (e.g. yolo11n ... yolo11x).
+# For instance segmentation use a "-seg" model instead (see the yolo_segmentation
+# task, e.g. yolo11s-seg).
+model: yolo11s
 img: 640
 batch: 4
 epochs: 2

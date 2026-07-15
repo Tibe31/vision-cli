@@ -1,0 +1,48 @@
+train_dir: train
+val_dir: val
+# Classes
+names:
+  0: oggetto
+nc: 1
+# Model / version selection (Ultralytics YOLO segmentation). Use a "-seg" model;
+# change this string to pick the generation/size:
+#   yolov8n-seg / yolov8s-seg / yolov8m-seg / ...
+#   yolo11n-seg / yolo11s-seg / yolo11m-seg / ...
+# (sizes: n < s < m < l < x, faster -> more accurate). Pretrained COCO-seg
+# weights are auto-downloaded on first use. Labels are YOLO-segmentation polygons
+# (class + normalized polygon points) in the 'labels' folder.
+model: yolo11s-seg
+img: 640
+batch: 4
+epochs: 2
+patience: 10
+hyperparameters:
+    lr0: 0.01 # initial learning rate (SGD=1E-2, Adam=1E-3)
+    lrf: 0.01 # final OneCycleLR learning rate (lr0 * lrf)
+    momentum: 0.937 # SGD momentum/Adam beta1
+    weight_decay: 0.0005 # optimizer weight decay 5e-4
+    warmup_epochs: 3.0 # warmup epochs (fractions ok)
+    warmup_momentum: 0.8 # warmup initial momentum
+    warmup_bias_lr: 0.1 # warmup initial bias lr
+    box: 0.05 # box loss gain
+    cls: 0.5 # cls loss gain
+    hsv_h: 0.015 # image HSV-Hue augmentation (fraction)
+    hsv_s: 0.2 # image HSV-Saturation augmentation (fraction)
+    hsv_v: 0.2 # image HSV-Value augmentation (fraction)
+    degrees: 3 # image rotation (+/- deg)
+    translate: 0.4 # image translation (+/- fraction)
+    scale: 0.7 # image scale (+/- gain)
+    shear: 0.0 # image shear (+/- deg)
+    perspective: 0.0 # image perspective (+/- fraction), range 0-0.001
+    flipud: 0.5 # image flip up-down (probability)
+    fliplr: 0.5 # image flip left-right (probability)
+    mosaic: 1.0 # image mosaic (probability)
+    mixup: 0.0 # image mixup (probability)
+    copy_paste: 0.0 # segment copy-paste (probability)
+
+auto_split:
+  enabled: true
+  source_dir: __modello__
+  output_dir: "tmp_split"
+  val_split: 0.1
+  test_split: 0.00

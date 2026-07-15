@@ -1,0 +1,808 @@
+"""Vision CLI — unified Python launcher.
+
+Replaces the former Windows-only ``scripts/bat/*.bat`` orchestration with a
+single, testable Python entry point. It renders the interactive menu, resolves
+paths and the per-task uv environments, and launches each task with the right
+interpreter (see ``cli_utils``).
+
+Run the interactive menu::
+
+    python cli.py
+
+Or invoke a command directly. With ``modello`` on the command line the run is
+**non-interactive**: the model entry is resolved by name and no prompt is
+shown (missing flags fall back to defaults) — scriptable and CI-friendly::
+
+    python cli.py train <commessa> [modello]
+    python cli.py test  <commessa> [modello] [--conf-thres X] [--model-path P]
+                                   [--input-size H W] [--mode pytorch|onnx]
+    python cli.py evaluate <commessa> [modello] [--model-path P] [--split val]
+    python cli.py demo  --task detection|segmentation --backend yolo|rfdetr
+                        --variant V --images DIR [--conf X]
+    python cli.py new   <commessa> <modello> <model_type>
+    python cli.py export-onnx <commessa>
+    python cli.py export-openvino <commessa>
+    python cli.py export-dataset <commessa>
+    python cli.py dvc-save
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import sys
+from pathlib import Path
+
+import yaml
+
+# Ensure the shared scripts/ directory is importable.
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
+import backends
+import cli_utils
+import create_project
+import model_selector
+from config_paths import PATHS
+
+SCRIPTS = Path(PATHS["scripts"])
+DATA = Path(PATHS["data"])
+ARTIFACTS = Path(PATHS["artifacts"])
+
+ALGO_CHOICES = {
+    "1": "classification",
+    "2": "object_detection",
+    "3": "segmentation",        # may be remapped to yolo_segmentation
+    "4": "anomaly_detection",
+}
+
+# ANSI colours
+BLUE, RED, YELLOW, RESET = "\033[94m", "\033[91m", "\033[93m", "\033[0m"
+
+
+def _pause() -> None:
+    input("\nPremi Invio per tornare al menu principale...")
+
+
+def _print_banner() -> None:
+    try:
+        import pyfiglet
+        print(BLUE + pyfiglet.figlet_format("VISION").rstrip() + RESET)
+    except Exception:  # noqa: BLE001 — banner is cosmetic
+        print(BLUE + "VISION" + RESET)
+    print(RED + "        Vision CLI - Computer Vision Platform" + RESET)
+
+
+# ---------------------------------------------------------------------------
+# Interactive helpers
+# ---------------------------------------------------------------------------
+
+def _list_commesse() -> list:
+    if not DATA.is_dir():
+        return []
+    return sorted([d.name for d in DATA.iterdir() if d.is_dir()])
+
+
+def _select_commessa() -> str | None:
+    """Prompt for a commessa, accepting either a list index or a raw name."""
+    commesse = _list_commesse()
+    print("\n" + "=" * 47)
+    print(" Commesse disponibili. Scegli quale usare:")
+    print("=" * 47)
+    if commesse:
+        for i, c in enumerate(commesse, 1):
+            print(f"  [{i}] {c}")
+    else:
+        print("  [ATTENZIONE] Nessuna commessa trovata.")
+    print("=" * 47)
+
+    raw = input("Digita il numero (indice) o il nome della commessa: ").strip()
+    if not raw:
+        return None
+    if raw.isdigit() and 1 <= int(raw) <= len(commesse):
+        return commesse[int(raw) - 1]
+    return raw
+
+
+def _config_file_folder(config_file) -> str | None:
+    """Return the model-folder component of a ml_pipeline ``config_file`` entry.
+
+    ``config_file`` looks like ``<commessa>/<modello>/config.yaml``; this returns
+    the ``<modello>`` part, or None if it can't be determined.
+    """
+    if not config_file:
+        return None
+    parts = Path(str(config_file)).parts
+    return parts[1] if len(parts) >= 2 else None
+
+
+def _model_type_for(commessa: str, modello: str) -> str | None:
+    """Look up a model's ``type`` from the commessa's ml_pipeline.yaml."""
+    ml_path = DATA / commessa / "ml_pipeline.yaml"
+    if not ml_path.exists():
+        return None
+    try:
+        with open(ml_path) as f:
+            data = yaml.safe_load(f) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+    for entry in data.get("models", []):
+        if entry.get("model") == modello:
+            return entry.get("type")
+    return None
+
+
+def _validate_config_schema(cfg_path: Path, model_type: str) -> bool:
+    """Validate config.yaml against the task's schema; print errors if any.
+
+    Runs in the orchestration env *before* provisioning/launching the heavy
+    task environment, so a typo'd config fails in a second with a pointed
+    message instead of being silently ignored mid-training. Degrades
+    gracefully (skip + warning) if pydantic is unavailable.
+    """
+    try:
+        from config_schemas import validate_config
+    except ImportError:
+        print("[AVVISO] pydantic non disponibile: salto la validazione del config "
+              "(esegui 'uv sync --project engine').")
+        return True
+
+    try:
+        with open(cfg_path, encoding="utf-8") as f:
+            config = yaml.safe_load(f) or {}
+    except yaml.YAMLError as exc:
+        print(f"\n[ERRORE] config.yaml non e' YAML valido: {exc}")
+        return False
+
+    errors = validate_config(model_type, config)
+    if not errors:
+        return True
+
+    print(f"\n[ERRORE] config.yaml non valido per il tipo '{model_type}' ({cfg_path}):")
+    for err in errors:
+        print(f"  - {err}")
+    print("  Correggi il file e rilancia.")
+    return False
+
+
+def _check_model_config(commessa: str, model: dict) -> bool:
+    """Verify the selected model's config.yaml exists and is valid.
+
+    Paths are built from the ``model`` field (the folder name), so a common
+    mistake is renaming the folder without updating ``model`` in ml_pipeline.yaml
+    (or vice-versa). When the file exists, its content is validated against the
+    task's schema (see ``config_schemas``). Returns True only if both checks
+    pass; otherwise prints an actionable message and returns False.
+    """
+    modello = model.get("model")
+    cfg = DATA / commessa / modello / "config.yaml"
+    if cfg.exists():
+        return _validate_config_schema(cfg, model.get("type"))
+
+    print(f"\n[ERRORE] config.yaml non trovato per il modello '{modello}'.")
+    print(f"  Atteso in: {cfg}")
+
+    folder = _config_file_folder(model.get("config_file"))
+    if folder and folder != modello:
+        print(f"  ATTENZIONE: in ml_pipeline.yaml il campo 'model' e' '{modello}', ma 'config_file'")
+        print(f"  punta alla cartella '{folder}'. Il campo 'model' DEVE coincidere con il nome")
+        print("  della cartella del modello (i path della pipeline si costruiscono da 'model').")
+        print(f"  -> imposta 'model: {folder}' oppure rinomina la cartella in '{modello}'.")
+
+    commessa_dir = DATA / commessa
+    if commessa_dir.is_dir():
+        folders = sorted(d.name for d in commessa_dir.iterdir() if d.is_dir())
+        if folders:
+            print(f"  Cartelle modello presenti in data/data/{commessa}: {', '.join(folders)}")
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
+
+def cmd_new(commessa: str, modello: str, model_type: str) -> None:
+    """Scaffold a new project and register it with DVC."""
+    num_classes = class_names = None
+    if model_type == "classification":
+        num_classes, class_names = create_project.handle_new_classification_project(model_type)
+
+    print("\nCreazione della struttura del progetto...")
+    logs = create_project.scaffold_project(
+        commessa, modello, model_type, num_classes=num_classes, class_names=class_names
+    )
+    for line in logs:
+        print(line)
+
+    # Register the new commessa with DVC (cwd = data root, as the BAT did).
+    print("\nAggiunta della nuova commessa a DVC...")
+    data_root = Path(PATHS["ai_data_root"])
+    cli_utils.run_in_env(
+        "engine", SCRIPTS / "dvc_add_safe.py", [f"data/{commessa}"], cwd=data_root
+    )
+    print(f"Commessa {commessa} aggiunta a DVC.")
+
+    dataset_dir = DATA / commessa / modello / "dataset"
+    print(f"\nLe immagini per il training vanno posizionate in:\n  {dataset_dir}")
+    if model_type in ("object_detection", "object_detection_rfdetr", "yolo_segmentation"):
+        print("  -> TUTTE le immagini in 'images', label YOLO (.txt) in 'labels'.")
+    elif model_type == "segmentation":
+        print("  -> TUTTE le immagini in 'images', maschere binarie in 'masks' (stesso nome file).")
+    elif model_type == "anomaly_detection":
+        print("  -> immagini NORMALI in 'train', difetti in 'abnormal', normali in 'test'.")
+    if model_type != "anomaly_detection":
+        print("  NOTA: niente cartelle train/val/test manuali — lo split avviene in automatico")
+        print("  al training (auto_split nel config.yaml, rapporti configurabili). Per split")
+        print("  manuali: disabilita auto_split e crea tu dataset/train e dataset/val.")
+    try:
+        os.startfile(str(dataset_dir))  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def cmd_train(commessa: str | None = None, modello: str | None = None,
+              evaluate_after: bool = True) -> None:
+    """Train a model for the selected commessa/modello.
+
+    With ``modello`` (``vision train <commessa> <modello>``) the model entry is
+    resolved by name from ml_pipeline.yaml without prompting — the
+    non-interactive path. Otherwise the interactive picker is shown.
+
+    After a successful training the quantitative evaluation runs automatically
+    on the validation split (``evaluate_after=False`` / ``--no-evaluate`` to
+    skip; task types without an evaluate flow are skipped silently).
+    """
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+    model_type = model.get("type")
+    backend = backends.get_backend(model_type)
+    env = backends.env_for(model_type, model.get("env"))
+
+    script = backend.train_path if backend else None
+    print(f"\n--- RIEPILOGO ---\n Commessa: {commessa}\n Modello: {modello}\n"
+          f" Tipo: {model_type}\n Env: {env}\n Script: {script}\n")
+    if script is None or not script.exists():
+        print(f"ERRORE: script di training non trovato per '{model_type}'.")
+        return
+    if not _check_model_config(commessa, model):
+        return
+
+    rc = cli_utils.run_in_env(env, script, [commessa, modello])
+    if rc != 0:
+        print(f"[AVVISO] Training terminato con codice {rc}; salto la valutazione.")
+        return
+
+    # Automatic post-training evaluation: the freshly saved checkpoint is the
+    # newest one and the validation split just produced by auto_split is the
+    # natural benchmark — metrics land in artifacts/<c>/<m>/metrics/metrics.json
+    # after every run without extra steps (skippable with --no-evaluate).
+    eval_script = backend.evaluate_path
+    if evaluate_after and eval_script is not None and eval_script.exists():
+        print("\n--- Valutazione automatica sul validation split ---")
+        cli_utils.run_in_env(env, eval_script, [commessa, modello])
+
+
+def cmd_test(commessa: str | None = None, modello: str | None = None,
+             conf_thres: float | None = None, model_file: str | None = None,
+             input_size: list | None = None, mode: str | None = None) -> None:
+    """Run inference/testing for the selected commessa/modello.
+
+    Passing ``modello`` (``vision test <commessa> <modello> [flags]``) selects
+    the non-interactive path: the model entry is resolved by name and **no
+    prompt is shown** — missing parameters fall back to their defaults. In the
+    interactive path (menu / no modello) the behaviour is unchanged.
+
+    Args:
+        conf_thres: Confidence/threshold value (forwarded with the backend's
+            flag, ``--conf-thres`` or ``--threshold``).
+        model_file: Explicit checkpoint/model path, skips the task script's
+            interactive selection (forwarded as ``--model-path``).
+        input_size: ``[H, W]`` inference size override (segmentation only).
+        mode: ``pytorch``/``onnx`` inference engine (segmentation only).
+    """
+    non_interactive = modello is not None
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+    model_type = model.get("type")
+    backend = backends.get_backend(model_type)
+    if backend is None:
+        print(f"ERRORE: tipo di modello sconosciuto '{model_type}'.")
+        return
+    env = backends.env_for(model_type, model.get("env"))
+
+    if not _check_model_config(commessa, model):
+        return
+
+    test_folder = ARTIFACTS / commessa / modello / "test_folder"
+    output_path = ARTIFACTS / commessa / modello / "output"
+    model_path = ARTIFACTS / commessa / modello / "models"
+
+    # Auto-populate the test folder from a previous validation split if missing.
+    if backend.needs_test_folder and not test_folder.is_dir():
+        val_split = DATA / commessa / modello / "tmp_split" / "val"
+        if val_split.is_dir():
+            print(f"Copio i dati di validazione in {test_folder}...")
+            shutil.copytree(val_split, test_folder)
+        else:
+            print(f"ATTENZIONE: cartella di test non trovata e nessun '{val_split}'.")
+
+    extra: list = []
+    if conf_thres is not None:
+        extra += [backend.test_conf_flag, str(conf_thres)]
+    elif not non_interactive:
+        conf = input("\nInserisci la confidence/threshold (0-1) o premi Invio per i default: ").strip()
+        if conf:
+            extra += [backend.test_conf_flag, conf]
+    if backend.supports_input_size:
+        if input_size:
+            extra += ["--input-size", *[str(v) for v in input_size]]
+        elif not non_interactive:
+            size = input("Input size per l'inferenza 'H W' (es. 1024 1024) o Invio per il default: ").strip()
+            if size:
+                extra += ["--input-size", *size.split()]
+    if model_file:
+        extra += ["--model-path", model_file]
+    if mode:
+        if model_type == "segmentation":
+            extra += ["--mode", mode]
+        else:
+            print(f"ATTENZIONE: --mode e' supportato solo dalla segmentation; ignorato per '{model_type}'.")
+
+    script = backend.test_path
+    if not script.exists():
+        print(f"ERRORE: script di test non trovato per '{model_type}'.")
+        return
+
+    cli_utils.run_in_env(
+        env, script, [commessa, modello, str(test_folder), str(output_path), str(model_path), *extra]
+    )
+
+
+def cmd_evaluate(commessa: str | None = None, modello: str | None = None,
+                 model_file: str | None = None, split: str | None = None) -> None:
+    """Quantitative evaluation of a trained model on a labelled split.
+
+    Produces real metrics per task (mAP for detection, IoU/Dice for
+    segmentation, accuracy/F1/AUC for classification), printed and saved to
+    ``artifacts/<commessa>/<modello>/metrics/metrics.json``. The evaluate
+    scripts are non-interactive: without ``--model-path`` the newest
+    checkpoint is used.
+    """
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+    model_type = model.get("type")
+    backend = backends.get_backend(model_type)
+    if backend is None:
+        print(f"ERRORE: tipo di modello sconosciuto '{model_type}'.")
+        return
+    script = backend.evaluate_path
+    if script is None:
+        print(f"Il tipo '{model_type}' non ha una valutazione quantitativa dedicata.")
+        if model_type == "anomaly_detection":
+            print("Le metriche (AUROC/F1) sono riportate dallo stage di test di anomalib.")
+        return
+    if not script.exists():
+        print(f"ERRORE: script di valutazione non trovato per '{model_type}'.")
+        return
+    if not _check_model_config(commessa, model):
+        return
+
+    env = backends.env_for(model_type, model.get("env"))
+    extra: list = []
+    if model_file:
+        extra += ["--model-path", model_file]
+    if split:
+        extra += ["--split", split]
+    cli_utils.run_in_env(env, script, [commessa, modello, *extra])
+
+
+# Standalone COCO-pretrained playground: backend -> (uv env, demo script).
+# Independent of ml_pipeline.yaml/projects — just a model + a folder of images.
+DEMO_BACKENDS = {
+    "yolo": ("object_detection", "object_detection/demo.py"),
+    "rfdetr": ("object_detection_rfdetr", "object_detection_rfdetr/demo.py"),
+}
+
+
+def cmd_demo(images: str | None = None, backend: str | None = None,
+             variant: str | None = None, output: str | None = None,
+             conf: float | None = None, task: str | None = None) -> None:
+    """Run a COCO-pretrained model on any folder of images (no project needed).
+
+    A quick playground: pick a task (object detection or instance
+    segmentation) and a backend (Ultralytics YOLO or RF-DETR), point it at a
+    folder, and get annotated images with real COCO class names. Weights are
+    auto-downloaded on first use.
+    """
+    if task is None:
+        print("\nScegli il task:")
+        print("  1. Object detection (box)\n  2. Instance segmentation (maschere)")
+        task = {"1": "detection", "2": "segmentation"}.get(input("Inserisci il numero (1-2): ").strip())
+    if task not in ("detection", "segmentation"):
+        print("[ERRORE] Task non valido.")
+        return
+
+    if backend is None:
+        print("\nScegli il modello pre-addestrato (COCO):")
+        print("  1. Ultralytics YOLO\n  2. RF-DETR (Roboflow)")
+        choice = input("Inserisci il numero (1-2): ").strip()
+        backend = {"1": "yolo", "2": "rfdetr"}.get(choice)
+    if backend not in DEMO_BACKENDS:
+        print("[ERRORE] Backend non valido.")
+        return
+
+    if not images:
+        images = input("Cartella con le immagini da analizzare: ").strip().strip('"')
+    if not images or not Path(images).is_dir():
+        print(f"[ERRORE] Cartella immagini non valida: {images}")
+        return
+
+    if not variant:
+        default = "yolo11n" if backend == "yolo" else "nano"
+        hint = ("yolo11n/s/m, yolov8n, ..." if backend == "yolo"
+                else "nano/small/medium/large")
+        variant = input(f"Variante/taglia [{hint}] (Invio = {default}): ").strip() or default
+
+    env, script_rel = DEMO_BACKENDS[backend]
+    if output is None:
+        output = str(ARTIFACTS / "_demo" / f"{backend}_{task}_{variant}")
+
+    extra: list = ["--images", images, "--output", output,
+                   "--variant", variant, "--task", task]
+    if conf is not None:
+        extra += ["--conf", str(conf)]
+    print(f"\n Task: {task}\n Backend: {backend}\n Variante: {variant}\n"
+          f" Immagini: {images}\n Output: {output}\n")
+    cli_utils.run_in_env(env, SCRIPTS / script_rel, extra)
+
+
+def cmd_export_dataset(commessa: str | None = None, modello: str | None = None) -> None:
+    """Export a project's YOLO-labelled dataset to COCO format."""
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+
+    out_dir = ARTIFACTS / commessa / modello / "coco_export"
+    script = SCRIPTS / "object_detection_rfdetr" / "export_dataset.py"
+    # Runs in the rfdetr env (it provides `supervision`, which does the conversion).
+    cli_utils.run_in_env(
+        "object_detection_rfdetr", script,
+        [commessa, modello, "--format", "coco", "--out", str(out_dir)],
+    )
+
+
+def cmd_export_onnx(commessa: str | None = None) -> None:
+    """Export a trained model to ONNX (two-stage handshake, as in the BAT)."""
+    if commessa is None:
+        commessa = input("Inserisci il nome della commessa (es. 1230): ").strip()
+    if not commessa:
+        return
+
+    script = SCRIPTS / "onnx_export" / "export_onnx_model.py"
+    selection = cli_utils.run_capture("engine", script, [commessa, "--stage", "select_modello"])
+    if not selection:
+        print("Selezione annullata o errore.")
+        return
+    tokens = selection.split()
+    modello, model_type = tokens[0], (tokens[1] if len(tokens) > 1 else "")
+    env = backends.env_for(model_type)
+    print(f"\n Commessa: {commessa}\n Modello: {modello}\n Tipo: {model_type}\n")
+    cli_utils.run_in_env(env, script, [commessa, modello, "--stage", "select_and_export"])
+
+
+def cmd_export_openvino(commessa: str | None = None) -> None:
+    """Export to OpenVINO and quantize (three-stage flow, as in the BAT)."""
+    if commessa is None:
+        commessa = input("Inserisci il nome della commessa (es. 1230): ").strip()
+    if not commessa:
+        return
+
+    script = SCRIPTS / "openvino_export" / "export_openvino_model.py"
+    modello = cli_utils.run_capture("engine", script, [commessa, "--stage", "select_modello"])
+    if not modello:
+        print("Selezione annullata o errore.")
+        return
+    modello = modello.split()[0]
+    print(f"\n Commessa: {commessa}\n Modello: {modello}\n")
+
+    result = cli_utils.run_capture(
+        "openvino_env", script, [commessa, modello, "--stage", "select_and_export_openvino"]
+    )
+    if not result or ";" not in result:
+        print("ATTENZIONE: export OpenVINO non ha restituito un percorso valido.")
+        return
+    ov_path, onnx_name = result.split(";", 1)
+    print(f"--- Export OpenVINO completato: {ov_path}")
+
+    # Locate a non-empty validation dataset for quantization calibration.
+    val_dataset = ""
+    for cand in (DATA / commessa / modello / "dataset" / "val",
+                 DATA / commessa / modello / "tmp_split" / "val"):
+        if cand.is_dir() and any(cand.iterdir()):
+            val_dataset = str(cand)
+            break
+
+    quant_out = ARTIFACTS / commessa / modello / "quantized_models" / onnx_name
+    quant_script = SCRIPTS / "openvino_export" / "quant_openvino.py"
+
+    # Calibrate on data preprocessed the way the model is actually fed: the
+    # normalization profile is model-type metadata (see backends.Backend).
+    model_type = _model_type_for(commessa, modello)
+    backend = backends.get_backend(model_type) if model_type else None
+    normalization = backend.calib_normalization if backend else "imagenet"
+
+    print("\n--- Inizio Quantizzazione Modello ---")
+    cli_utils.run_in_env(
+        "openvino_quant", quant_script,
+        ["--model", ov_path, "--val_dataset", val_dataset,
+         "--output_dir", str(quant_out), "--model_name", onnx_name,
+         "--normalization", normalization],
+    )
+
+
+def cmd_dvc_save() -> None:
+    """Version dataset changes via dvc_manager.py."""
+    print("Salvataggio modifiche dati con DVC...")
+    cli_utils.run_in_env("engine", SCRIPTS / "dvc_manager.py", [], cwd=Path(PATHS["ai_engine_root"]))
+
+
+def cmd_preprocessing() -> None:
+    cli_utils.run_in_env(
+        "preprocessing", SCRIPTS / "tools" / "preprocessing-tool" / "src" / "app.py", []
+    )
+
+
+def cmd_labeling() -> None:
+    print("\n" + "=" * 47)
+    print(" Scegli il tipo di labeling:")
+    print("=" * 47)
+    print("  1. Object Detection (labelImg)")
+    print("  2. Segmentation (Mask Painter)")
+    choice = input("Numero (1-2) o Invio per annullare: ").strip()
+    if choice == "1":
+        cli_utils.run_in_env("labelimg", SCRIPTS / "launch_labelimg.py", [])
+    elif choice == "2":
+        mp_dir = SCRIPTS / "tools" / "mask-painter"
+        cli_utils.run_in_env("mask_painter", mp_dir / "main.py", [], cwd=mp_dir)
+
+
+# ---------------------------------------------------------------------------
+# New-project interactive flow (algorithm selection lives in the menu)
+# ---------------------------------------------------------------------------
+
+def _new_project_interactive() -> None:
+    print("\n--- Creazione Nuovo Progetto ---")
+    commessa = input("Numero della nuova commessa: ").strip()
+    if not commessa:
+        print("[ERRORE] Il numero della commessa non puo' essere vuoto.")
+        return
+    modello = input("Nome del nuovo modello: ").strip()
+    if not modello:
+        print("[ERRORE] Il nome del modello non puo' essere vuoto.")
+        return
+
+    print("\nScegli il tipo di algoritmo:")
+    print("  1. Classification\n  2. Object_detection\n  3. Segmentation\n  4. Anomaly_detection")
+    algo = input("Inserisci il numero (1-4): ").strip()
+    model_type = ALGO_CHOICES.get(algo)
+    if model_type == "object_detection":
+        print("\nScegli il backend di Object Detection:")
+        print("  1. Ultralytics (YOLO v5/v8/v11...)\n  2. RF-DETR (Roboflow, transformer)")
+        od = input("Inserisci il numero (1-2): ").strip()
+        if od == "2":
+            model_type = "object_detection_rfdetr"
+        elif od != "1":
+            print("[ERRORE] Scelta object detection non valida.")
+            return
+    if model_type == "segmentation":
+        print("\nScegli il tipo di Segmentation:")
+        print("  1. Instance Segmentation PyTorch (maschere)\n"
+              "  2. YOLO Segmentation Ultralytics (v8/v11-seg, label poligoni)")
+        seg = input("Inserisci il numero (1-2): ").strip()
+        if seg == "2":
+            model_type = "yolo_segmentation"
+        elif seg != "1":
+            print("[ERRORE] Scelta segmentation non valida.")
+            return
+    if not model_type:
+        print("[ERRORE] Scelta non valida.")
+        return
+
+    cmd_new(commessa, modello, model_type)
+
+
+# ---------------------------------------------------------------------------
+# Menu loop
+# ---------------------------------------------------------------------------
+
+MENU = f"""
+===============================================
+ Scegli un task da eseguire:
+===============================================
+ {YELLOW}1. Crea Nuovo Progetto{RESET}
+ {YELLOW}2. Preprocessing immagini{RESET}
+ {YELLOW}3. Train{RESET}
+ {YELLOW}4. Test{RESET}
+ {YELLOW}5. Labeling dei dati{RESET}
+ {YELLOW}6. Esporta Modello in ONNX{RESET}
+ {YELLOW}7. Esporta Modello in Formato Openvino{RESET}
+ {YELLOW}8. Salva Modifiche Dati (DVC){RESET}
+ {YELLOW}9. Esporta Dataset in COCO{RESET}
+ {YELLOW}10. Valuta Modello (metriche){RESET}
+ {YELLOW}11. Demo Modello Pre-addestrato (COCO){RESET}
+ {YELLOW}0. Esci{RESET}
+==============================================="""
+
+MENU_ACTIONS = {
+    "1": _new_project_interactive,
+    "2": cmd_preprocessing,
+    "3": cmd_train,
+    "4": cmd_test,
+    "5": cmd_labeling,
+    "6": cmd_export_onnx,
+    "7": cmd_export_openvino,
+    "8": cmd_dvc_save,
+    "9": cmd_export_dataset,
+    "10": cmd_evaluate,
+    "11": cmd_demo,
+}
+
+
+def menu_loop() -> None:
+    while True:
+        _print_banner()
+        print(MENU)
+        choice = input("Digita il numero dell'opzione (0-11): ").strip()
+        if choice == "0":
+            print("Script terminato.")
+            return
+        action = MENU_ACTIONS.get(choice)
+        if action is None:
+            print("Scelta non valida. Riprova.")
+            _pause()
+            continue
+        try:
+            action()
+        except KeyboardInterrupt:
+            print("\nOperazione annullata.")
+        _pause()
+
+
+def main() -> int:
+    if not cli_utils.check_uv():
+        print("ERRORE: 'uv' non e' installato o non e' nel PATH.\n"
+              "Installa uv da https://docs.astral.sh/uv/ e riprova.", file=sys.stderr)
+        return 1
+
+    # Expose the orchestration env's Scripts dir (dvc, ...) on PATH for subprocesses.
+    os.environ["PATH"] = os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")
+
+    parser = argparse.ArgumentParser(prog="vision", description="Vision CLI launcher.")
+    sub = parser.add_subparsers(dest="command")
+
+    p_new = sub.add_parser("new", help="Scaffold a new project")
+    p_new.add_argument("commessa")
+    p_new.add_argument("modello")
+    p_new.add_argument("model_type", choices=create_project.ALGORITHMS)
+
+    p_train = sub.add_parser("train", help="Train a model")
+    p_train.add_argument("commessa", nargs="?")
+    p_train.add_argument("modello", nargs="?",
+                         help="Model name from ml_pipeline.yaml; skips the interactive picker.")
+    p_train.add_argument("--no-evaluate", action="store_true",
+                         help="Skip the automatic post-training evaluation.")
+
+    p_test = sub.add_parser("test", help="Run inference/testing")
+    p_test.add_argument("commessa", nargs="?")
+    p_test.add_argument("modello", nargs="?",
+                        help="Model name from ml_pipeline.yaml; with it, no prompt is shown "
+                             "(missing flags use defaults).")
+    p_test.add_argument("--conf-thres", "--threshold", dest="conf_thres", type=float,
+                        default=None, help="Confidence/threshold (0-1).")
+    p_test.add_argument("--model-path", dest="model_file", default=None,
+                        help="Checkpoint/model file; skips the interactive model selection.")
+    p_test.add_argument("--input-size", nargs=2, type=int, metavar=("H", "W"),
+                        default=None, help="Inference input size (segmentation only).")
+    p_test.add_argument("--mode", choices=["pytorch", "onnx"], default=None,
+                        help="Inference engine (segmentation only).")
+
+    p_onnx = sub.add_parser("export-onnx", help="Export a model to ONNX")
+    p_onnx.add_argument("commessa", nargs="?")
+
+    p_ov = sub.add_parser("export-openvino", help="Export a model to OpenVINO + quantize")
+    p_ov.add_argument("commessa", nargs="?")
+
+    p_eval = sub.add_parser("evaluate", help="Quantitative metrics on a labelled split")
+    p_eval.add_argument("commessa", nargs="?")
+    p_eval.add_argument("modello", nargs="?",
+                        help="Model name from ml_pipeline.yaml; skips the interactive picker.")
+    p_eval.add_argument("--model-path", dest="model_file", default=None,
+                        help="Checkpoint to evaluate (default: newest).")
+    p_eval.add_argument("--split", default=None, help="Labelled split (default: val).")
+
+    p_demo = sub.add_parser("demo", help="Run a COCO-pretrained model on a folder of images")
+    p_demo.add_argument("--task", choices=["detection", "segmentation"], default=None,
+                        help="Object detection or instance segmentation (default: interactive).")
+    p_demo.add_argument("--backend", choices=["yolo", "rfdetr"], default=None,
+                        help="Model family (default: interactive choice).")
+    p_demo.add_argument("--variant", default=None,
+                        help="Model size (yolo11n... / nano|small|medium|large).")
+    p_demo.add_argument("--images", default=None, help="Directory of input images.")
+    p_demo.add_argument("--output", default=None, help="Output directory (default: artifacts/_demo/...).")
+    p_demo.add_argument("--conf", type=float, default=None, help="Confidence threshold (0-1).")
+
+    p_ds = sub.add_parser("export-dataset", help="Export a YOLO dataset to COCO")
+    p_ds.add_argument("commessa", nargs="?")
+    p_ds.add_argument("modello", nargs="?",
+                      help="Model name from ml_pipeline.yaml; skips the interactive picker.")
+
+    sub.add_parser("dvc-save", help="Version dataset changes with DVC")
+    sub.add_parser("preprocessing", help="Launch the preprocessing tool")
+    sub.add_parser("labeling", help="Launch a labeling tool")
+
+    args = parser.parse_args()
+
+    if args.command == "new":
+        cmd_new(args.commessa, args.modello, args.model_type)
+    elif args.command == "train":
+        cmd_train(args.commessa, args.modello, evaluate_after=not args.no_evaluate)
+    elif args.command == "test":
+        cmd_test(args.commessa, args.modello, conf_thres=args.conf_thres,
+                 model_file=args.model_file, input_size=args.input_size, mode=args.mode)
+    elif args.command == "export-onnx":
+        cmd_export_onnx(args.commessa)
+    elif args.command == "export-openvino":
+        cmd_export_openvino(args.commessa)
+    elif args.command == "evaluate":
+        cmd_evaluate(args.commessa, args.modello, model_file=args.model_file, split=args.split)
+    elif args.command == "demo":
+        cmd_demo(images=args.images, backend=args.backend, variant=args.variant,
+                 output=args.output, conf=args.conf, task=args.task)
+    elif args.command == "export-dataset":
+        cmd_export_dataset(args.commessa, args.modello)
+    elif args.command == "dvc-save":
+        cmd_dvc_save()
+    elif args.command == "preprocessing":
+        cmd_preprocessing()
+    elif args.command == "labeling":
+        cmd_labeling()
+    else:
+        menu_loop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

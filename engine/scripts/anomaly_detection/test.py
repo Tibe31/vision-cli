@@ -23,14 +23,13 @@ scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from omegaconf import OmegaConf
-from pytorch_lightning import Trainer, seed_everything
-
 from anomalib.config import get_configurable_parameters
 from anomalib.data import get_datamodule
 from anomalib.models import get_model
 from anomalib.utils.callbacks import get_callbacks
 from config_paths import PATHS
+from omegaconf import OmegaConf
+from pytorch_lightning import Trainer, seed_everything
 from shared_utils import select_model_interactively
 
 logger = logging.getLogger(__name__)
@@ -51,6 +50,11 @@ def get_parser() -> ArgumentParser:
         type=float,
         default=None,
         help="Override anomaly threshold (0–1).",
+    )
+    parser.add_argument(
+        "--model-path",
+        default=None,
+        help="Checkpoint to use; skips the interactive selection.",
     )
     return parser
 
@@ -106,7 +110,13 @@ def test(args: Namespace) -> None:
     Args:
         args: Parsed CLI arguments.
     """
-    model_path = select_model_interactively(args.model_dir)
+    if args.model_path:  # non-interactive: explicit checkpoint from the CLI
+        if not os.path.exists(args.model_path):
+            print(f"[ERRORE] Checkpoint non trovato: {args.model_path}")
+            return
+        model_path = args.model_path
+    else:
+        model_path = select_model_interactively(args.model_dir)
     if not model_path:
         return
     print(f"[INFO] Caricamento modello da: {model_path}")

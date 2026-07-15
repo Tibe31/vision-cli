@@ -25,3 +25,6 @@ Thumbs.db
 
 # Environment overrides
 .env
+
+# YOLO base weights auto-downloaded to the working dir by Ultralytics
+/*.pt

@@ -1,14 +1,18 @@
 # uv project — "segmentation" task environment (PyTorch Lightning + SMP).
-# Converted from the former Conda env envs/segmentation.yml (CUDA 11.8 torch).
 # Provision with:  uv sync --project engine/envs/segmentation
+#
+# GPU: torch/torchvision come from the PyTorch cu128 index (CUDA 12.8), which
+# provides Blackwell-capable Windows wheels (e.g. RTX 5060). The previous cu118
+# build only covered up to Ada, so it fell back to CPU on Blackwell. Aligned to
+# torch 2.8.0 / Python 3.11 (same as the classification env) so the two share
+# the cached cu128 wheels. torchaudio was unused and has been dropped.
 [project]
 name = "vision-cli-segmentation"
 version = "0"
-requires-python = "==3.10.*"
+requires-python = "==3.11.*"
 dependencies = [
-    "torch==2.7.1",
-    "torchvision==0.22.1",
-    "torchaudio==2.7.1",
+    "torch==2.8.0",
+    "torchvision==0.23.0",
     "pytorch-lightning==2.5.3",
     "torchmetrics==1.8.1",
     "segmentation-models-pytorch==0.5.0",
@@ -26,13 +30,12 @@ dependencies = [
 [tool.uv]
 package = false
 
-# PyTorch CUDA 11.8 wheels come from the dedicated PyTorch index.
+# PyTorch CUDA 12.8 wheels (Blackwell-capable) come from the dedicated index.
 [[tool.uv.index]]
-name = "pytorch-cu118"
-url = "https://download.pytorch.org/whl/cu118"
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
 explicit = true
 
 [tool.uv.sources]
-torch = { index = "pytorch-cu118" }
-torchvision = { index = "pytorch-cu118" }
-torchaudio = { index = "pytorch-cu118" }
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }

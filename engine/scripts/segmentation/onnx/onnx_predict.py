@@ -1,13 +1,15 @@
-import os
+import argparse
 import glob
-from PIL import Image
+import os
+
 import numpy as np
 import onnxruntime
 import torch
 import torch.nn.functional as F
-from torchvision import transforms
 import yaml
-import argparse
+from PIL import Image
+from torchvision import transforms
+
 
 def preprocess_image(image_path, resize_size):
     """
@@ -90,7 +92,7 @@ if __name__ == "__main__":
     parser.add_argument('--outputs_dir', type=str, default='./onnx_outputs', help='Output dir')
     args = parser.parse_args()
 
-    with open(args.config, 'r') as f:
+    with open(args.config) as f:
         config = yaml.safe_load(f)
     resize_size = tuple(config['model']['input_size'])
     images_dir = args.images_dir or config['inference']['input_images_dir']

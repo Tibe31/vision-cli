@@ -5,8 +5,26 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  # The e2e smoke job (real train + inference through the CLI) is heavy — the
+  # classification env pulls the pinned CUDA torch wheel (~2.7 GB, cached by
+  # setup-uv after the first run) — so it runs on demand and weekly, not per PR.
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"  # Mondays 05:00 UTC
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest  # Lint is platform-independent; ubuntu is fastest.
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Ruff (lint)
+        run: uvx ruff@0.4.4 check engine/scripts engine/tests
+
   build:
     runs-on: windows-latest  # Project uses .bat scripts requiring a Windows runner.
 
@@ -26,3 +44,43 @@ jobs:
         shell: cmd
         run: |
           call engine\scripts\bat\run_pytest.bat
+
+  # Real end-to-end smoke: generates a synthetic classification project, then
+  # drives the actual CLI non-interactively through a full train (1 CPU epoch,
+  # MobileNetV2 64x64 + ONNX export) and inference cycle. Proves the platform
+  # trains, exports and infers — not just that the unit tests pass.
+  e2e-smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Provision environments
+        run: |
+          uv sync --project engine
+          uv sync --project engine/envs/classification
+
+      - name: Generate synthetic project
+        run: uv run --project engine/envs/classification python engine/tests/e2e/make_classification_project.py e2esmoke st1
+
+      - name: Train (non-interactive, CPU)
+        run: uv run --project engine python engine/scripts/cli.py train e2esmoke st1
+
+      - name: Inference (non-interactive)
+        run: uv run --project engine python engine/scripts/cli.py test e2esmoke st1 --conf-thres 0.5
+
+      - name: Verify artifacts
+        shell: bash
+        run: |
+          set -e
+          ls data/artifacts/e2esmoke/st1/models/*.pt
+          ls data/artifacts/e2esmoke/st1/onnx_models/*.onnx
+          ls data/artifacts/e2esmoke/st1/output
+          echo "E2E OK: checkpoint + ONNX + inference output present"

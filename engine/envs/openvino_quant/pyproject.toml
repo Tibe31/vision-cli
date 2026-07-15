@@ -1,6 +1,11 @@
 # uv project — "openvino_quant" quantization environment.
-# Converted from the former Conda env envs/openvino_quant.yml (CUDA 11.8 torch).
 # Provision with:  uv sync --project engine/envs/openvino_quant
+#
+# torch/torchvision are used here ONLY for CPU data loading of the calibration
+# set (DataLoader + torchvision transforms); the actual quantization runs on
+# CPU via nncf/OpenVINO. So the CPU torch build from PyPI is used — the former
+# CUDA (cu118) build was a pointless ~2.7 GB download that never touched the GPU
+# (and would not work on Blackwell anyway).
 [project]
 name = "vision-cli-openvino-quant"
 version = "0"
@@ -8,20 +13,11 @@ requires-python = "==3.10.*"
 dependencies = [
     "openvino==2024.0.0",
     "onnx",
-    "torch",
-    "torchvision",
+    "torch==2.7.1",
+    "torchvision==0.22.1",
     "pillow",
     "nncf==2.10.0",
 ]
 
 [tool.uv]
 package = false
-
-[[tool.uv.index]]
-name = "pytorch-cu118"
-url = "https://download.pytorch.org/whl/cu118"
-explicit = true
-
-[tool.uv.sources]
-torch = { index = "pytorch-cu118" }
-torchvision = { index = "pytorch-cu118" }

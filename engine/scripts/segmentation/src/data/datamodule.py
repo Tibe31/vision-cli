@@ -1,13 +1,12 @@
-import os
 import glob
+import os
 import warnings
-
-import pytorch_lightning as pl
-import albumentations as albu
-from torch.utils.data import DataLoader
 from pathlib import Path
 
+import albumentations as albu
+import pytorch_lightning as pl
 from src.data.dataset import SegmentationDataset
+from torch.utils.data import DataLoader
 
 
 class SegmentationDataModule(pl.LightningDataModule):
@@ -116,29 +115,28 @@ class SegmentationDataModule(pl.LightningDataModule):
                 stacklevel=2,
             )
 
-        if not image_files:
-            raise FileNotFoundError(
-                f"ERRORE: Nessuna immagine trovata nello split '{split_folder}'. "
-                f"Controlla la cartella {images_path}."
-            )
-
         return image_files, mask_files
 
     def setup(self, stage=None):
         """
-        Setup method to split dataset into train, val, and test.
-        Initializes SegmentationDataset objects for each split.
+        Setup method to load the train, val, and (optional) test splits.
+        Initializes SegmentationDataset objects for each split. The test split
+        is optional: training only needs train+val (e.g. auto_split with
+        ``test: 0``), so a missing/empty test folder must not block the fit.
         Args:
             stage (str or None): Stage to set up (unused, for Lightning compatibility).
         """
         train_paths, train_labels = self.load_split_filenames("train")
         val_paths, val_labels = self.load_split_filenames("val")
-        test_paths, test_labels = self.load_split_filenames("test")
         self.train_dataset = SegmentationDataset(
             train_paths, train_labels, self.get_training_augmentation(), self.resize_size
         )
         self.val_dataset = SegmentationDataset(val_paths, val_labels, None, self.resize_size)
-        self.test_dataset = SegmentationDataset(test_paths, test_labels, None, self.resize_size)
+        try:
+            test_paths, test_labels = self.load_split_filenames("test")
+            self.test_dataset = SegmentationDataset(test_paths, test_labels, None, self.resize_size)
+        except FileNotFoundError:
+            self.test_dataset = None
 
     def train_dataloader(self):
         """
@@ -151,7 +149,8 @@ class SegmentationDataModule(pl.LightningDataModule):
             batch_size=self.batch_size,
             shuffle=True,
             num_workers=self.num_workers,
-            persistent_workers=True,
+            # persistent_workers requires num_workers > 0 (ValueError otherwise)
+            persistent_workers=self.num_workers > 0,
         )
 
     def val_dataloader(self):
@@ -165,7 +164,7 @@ class SegmentationDataModule(pl.LightningDataModule):
             batch_size=self.batch_size,
             shuffle=False,
             num_workers=self.num_workers,
-            persistent_workers=True,
+            persistent_workers=self.num_workers > 0,
         )
 
     def test_dataloader(self):
@@ -173,7 +172,14 @@ class SegmentationDataModule(pl.LightningDataModule):
         Return the test dataloader.
         Returns:
             torch.utils.data.DataLoader: Dataloader for the test set.
+        Raises:
+            RuntimeError: If no test split with images was found at setup time.
         """
+        if self.test_dataset is None:
+            raise RuntimeError(
+                "Nessuno split 'test' disponibile: popola <splits_dir>/test/images "
+                "o abilita una quota di test nello split."
+            )
         return DataLoader(
             self.test_dataset, batch_size=self.batch_size, shuffle=False, num_workers=self.num_workers
         )
