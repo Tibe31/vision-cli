@@ -91,6 +91,16 @@ REGISTRY: dict[str, Backend] = {
         calib_normalization="imagenet",
         evaluate="object_detection_rfdetr/evaluate.py",
     ),
+    # RF-DETR instance segmentation — shares the same env and scripts; the scripts
+    # switch to the RFDETRSeg* variants and mask I/O based on the config `model`
+    # field (rfdetr_seg_nano/small/medium/large). Labels are YOLO-seg polygons.
+    "rfdetr_segmentation": Backend(
+        "rfdetr_segmentation", "object_detection_rfdetr",
+        "object_detection_rfdetr/train.py", "object_detection_rfdetr/test.py",
+        test_conf_flag="--conf-thres",
+        calib_normalization="imagenet",
+        evaluate="object_detection_rfdetr/evaluate.py",
+    ),
     # Ultralytics YOLO segmentation — shares the object_detection wrappers/env.
     # Version-neutral: pick any -seg model in config.yaml (yolo11s-seg, yolov8s-seg,
     # ...). Distinct from the PyTorch "segmentation" task below.

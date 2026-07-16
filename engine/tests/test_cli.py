@@ -75,6 +75,19 @@ def test_rfdetr_backend():
     assert be.needs_test_folder is True
 
 
+def test_rfdetr_segmentation_backend():
+    # RF-DETR instance segmentation shares the rfdetr env/scripts, is a distinct
+    # model type, and carries the same (ImageNet) calibration + an evaluate flow.
+    be = backends.get_backend("rfdetr_segmentation")
+    assert be is not None
+    assert be.env == "object_detection_rfdetr"
+    assert backends.env_for("rfdetr_segmentation", None) == "object_detection_rfdetr"
+    assert be.calib_normalization == "imagenet"
+    assert be.evaluate is not None
+    # shares the same scripts as the detection backend
+    assert be.train == backends.get_backend("object_detection_rfdetr").train
+
+
 def test_calib_normalization_profiles():
     # [0,1]-only models (classification, Ultralytics YOLO) vs ImageNet-normalised
     # models (segmentation, RF-DETR) — drives the OpenVINO INT8 calibration.
@@ -83,6 +96,20 @@ def test_calib_normalization_profiles():
     assert backends.get_backend("yolo_segmentation").calib_normalization == "zero_one"
     assert backends.get_backend("segmentation").calib_normalization == "imagenet"
     assert backends.get_backend("object_detection_rfdetr").calib_normalization == "imagenet"
+    assert backends.get_backend("rfdetr_segmentation").calib_normalization == "imagenet"
+
+
+def test_rfdetr_is_segmentation_helper():
+    pytest.importorskip("supervision")
+    from object_detection_rfdetr.yolo_coco import (
+        is_segmentation,
+        resolve_variant_class_name,
+    )
+    assert is_segmentation("rfdetr_seg_nano") is True
+    assert is_segmentation("rfdetr_nano") is False
+    assert resolve_variant_class_name("rfdetr_seg_small") == "RFDETRSegSmall"
+    assert resolve_variant_class_name("rfdetr_medium") == "RFDETRMedium"
+    assert resolve_variant_class_name("boh") == "RFDETRSmall"  # default
 
 
 def test_model_type_for(tmp_path, monkeypatch):

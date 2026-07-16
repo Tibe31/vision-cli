@@ -1,0 +1,35 @@
+# RF-DETR (Roboflow) INSTANCE SEGMENTATION config.
+#
+# Same backend/env as the RF-DETR detector, but with a segmentation head:
+# labels are YOLO-SEGMENTATION polygons (class + normalized polygon points) in
+# the 'labels' folder, converted to COCO segmentation automatically at training.
+
+train_dir: train
+val_dir: val
+# Classes: YOLO-style {id: name} mapping.
+names:
+  0: oggetto
+nc: 1
+
+# Model variant: rfdetr_seg_nano | rfdetr_seg_small | rfdetr_seg_medium |
+# rfdetr_seg_large (nano = fastest, large = most accurate). Pretrained COCO-seg
+# weights are auto-downloaded on first use.
+model: rfdetr_seg_nano
+
+# resolution: square input size. Leave commented to use the variant default.
+# If set, it must be a multiple of the variant's patch_size * num_windows
+# (12 or 24 for the seg variants); RF-DETR validates it at train start.
+# resolution: 384
+
+epochs: 50
+batch_size: 4
+grad_accum_steps: 4       # effective batch = batch_size * grad_accum_steps
+lr: 0.0001
+early_stopping: false
+
+auto_split:
+  enabled: true
+  source_dir: __modello__
+  output_dir: "tmp_split"
+  val_split: 0.1
+  test_split: 0.00

@@ -44,16 +44,12 @@ from config_paths import PATHS
 from data_splitter import perform_auto_split
 from onnx_utils import add_onnx_metadata
 
-from object_detection_rfdetr.yolo_coco import build_coco_dataset
+from object_detection_rfdetr.yolo_coco import (
+    VARIANT_ALIASES,
+    build_coco_dataset,
+    resolve_variant_class_name,
+)
 
-# Friendly config strings -> RF-DETR variant classes. Imported lazily inside
-# _resolve_variant so `python train.py --help` does not pay the heavy import.
-VARIANT_ALIASES = {
-    "rfdetr_nano": "RFDETRNano", "nano": "RFDETRNano",
-    "rfdetr_small": "RFDETRSmall", "small": "RFDETRSmall",
-    "rfdetr_medium": "RFDETRMedium", "medium": "RFDETRMedium",
-    "rfdetr_large": "RFDETRLarge", "large": "RFDETRLarge",
-}
 DEFAULT_VARIANT = "rfdetr_small"
 
 
@@ -67,16 +63,17 @@ def get_parser() -> argparse.ArgumentParser:
 
 
 def _resolve_variant(model_name: str):
-    """Map a config ``model`` string to an RF-DETR variant class (import lazily)."""
+    """Map a config ``model`` string to an RF-DETR variant class (import lazily).
+
+    Handles both detection (``rfdetr_nano`` -> RFDETRNano) and instance
+    segmentation (``rfdetr_seg_nano`` -> RFDETRSegNano) variants.
+    """
     import rfdetr
 
-    key = str(model_name).strip().lower()
-    class_name = VARIANT_ALIASES.get(key)
-    if class_name is None:
+    if str(model_name).strip().lower() not in VARIANT_ALIASES:
         print(f"[WARN] Variante '{model_name}' non riconosciuta; uso il default '{DEFAULT_VARIANT}'. "
               f"Valori validi: {sorted(VARIANT_ALIASES)}")
-        class_name = VARIANT_ALIASES[DEFAULT_VARIANT]
-    return getattr(rfdetr, class_name)
+    return getattr(rfdetr, resolve_variant_class_name(model_name, DEFAULT_VARIANT))
 
 
 def _resolve_splits(config: dict, commessa: str, modello: str) -> dict:

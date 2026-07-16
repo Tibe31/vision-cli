@@ -152,9 +152,21 @@ Python↔batch via `set "..."` + file temporanei).
   SPARSI da sé — NON usare `-1` come nei modelli custom). GPU default. Validato su
   bus.jpg tutte 4 le combo (RF-DETR-seg nano → 5 maschere 1080×810, nomi COCO ok).
   Nota: RFDETRSeg emette un warning innocuo su `_kp_active_mask` (param keypoint).
-- **RF-DETR fa anche instance segmentation** (varianti `RFDETRSeg*`), ma solo la
-  DEMO è wired. Il pipeline train/test/evaluate rfdetr resta detection-only
-  (yolo_coco scrive solo bbox; servirebbe conversione poligoni→COCO segmentation).
+- **RF-DETR instance segmentation nel pipeline** (2026-07-16): tipo
+  `rfdetr_segmentation` (menu Segmentation → 3). Condivide env+script di
+  object_detection_rfdetr; il comportamento (variante `RFDETRSeg*`, I/O maschere)
+  è guidato dal campo `model` del config (`rfdetr_seg_nano|small|medium|large`)
+  via helper `is_segmentation`/`resolve_variant_class_name` in yolo_coco.
+  yolo_coco porta già i poligoni in COCO-segmentation (supervision, nessuna
+  modifica). test.py: label poligoni YOLO-seg (da maschere, cv2.findContours) +
+  MaskAnnotator. evaluate.py: mask mAP (MeanAveragePrecision MASKS, GT poligoni
+  rasterizzati). Schema pydantic condiviso (RFDETRConfig, +varianti seg); il
+  check resolution %32 è stato RIMOSSO (divisore = patch_size*num_windows: 32
+  detection, 12/24 seg → lo valida RF-DETR al train con messaggio chiaro).
+  Fix latente: `_gather_images` in test.py guarda anche `<path>/images/` (la CLI
+  copia lo split val con sottocartella images/). Validato e2e su GPU: train
+  (monitor val/segm_mAP_50_95) → ONNX → auto-evaluate mask mAP50 0.83 → test
+  poligoni. GATE preliminari confermati (YOLO-seg→COCO-seg, RFDETRSeg.train, predict maschere).
 
 ### Trasparenza device in inferenza (2026-07-14)
 - Ogni `test` stampa GPU/CPU reale. Classification/OD(YOLO)/RF-DETR/seg-PyTorch → GPU

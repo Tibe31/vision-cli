@@ -10,6 +10,30 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **RF-DETR instance segmentation in the training pipeline**: a new model type
+  `rfdetr_segmentation` (menu: Segmentation → option 3) that trains, tests and
+  evaluates RF-DETR segmentation models on your own data — previously RF-DETR
+  segmentation was available only in the `demo`. It shares the
+  `object_detection_rfdetr` env and scripts; the behaviour switches to the
+  `RFDETRSeg*` variants and mask I/O based on the config `model` field
+  (`rfdetr_seg_nano|small|medium|large`). Labels are authored as YOLO-seg
+  polygons; `yolo_coco` already carries them through to COCO segmentation via
+  supervision (no converter change needed). Inference writes YOLO-seg polygon
+  labels + mask-annotated images; `evaluate` reports **mask mAP** (supervision
+  `MeanAveragePrecision` with `MASKS`, GT polygons rasterised to masks). The
+  registry, config schema (shared RFDETR schema, seg variants added), template,
+  `ml_pipeline` blueprint and project scaffolding were extended accordingly.
+  Verified end-to-end on GPU through the real CLI: train (monitor
+  `val/segm_mAP_50_95`) → ONNX export → auto-evaluate (mask mAP50 0.83 on the
+  synthetic set) → test producing correct YOLO-seg polygon labels.
+  Also fixed a latent bug in the RF-DETR test flow: the CLI copies a validation
+  split (with an `images/` subfolder) into the test folder, but `test.py`
+  looked for images only at the top level — it now falls back to
+  `<images_path>/images/`, so `vision test` works for both RF-DETR detection and
+  segmentation. The RF-DETR resolution schema check was relaxed (the required
+  divisor is `patch_size * num_windows`, which differs per variant — 32 for
+  detection, 12/24 for segmentation); RF-DETR validates it at train start with a
+  clear message, so the schema only requires a positive integer.
 - **`demo` command — try a COCO-pretrained model on any images, no project
   needed**: new menu entry (11) and subcommand `vision demo --task
   detection|segmentation --backend yolo|rfdetr --variant V --images DIR

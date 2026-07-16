@@ -54,7 +54,8 @@ flowchart TD
 | Task | Framework | Export |
 |---|---|---|
 | **Image Classification** | PyTorch + torchvision (MobileNetV2) | ONNX (native torch) |
-| **Object Detection** | Ultralytics YOLO (v5/v8/v11/…, PyTorch) | ONNX / OpenVINO |
+| **Object Detection** | Ultralytics YOLO (v5/v8/v11/…) or RF-DETR (Roboflow) | ONNX / OpenVINO |
+| **Instance Segmentation** | Ultralytics YOLO-seg or RF-DETR-seg (`RFDETRSeg*`) | ONNX |
 | **Semantic Segmentation** | PyTorch Lightning + SMP (U-Net / FPN) | ONNX |
 | **Anomaly Detection** | Anomalib (PaDiM, STFPM, …) | ONNX |
 

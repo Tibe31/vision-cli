@@ -73,14 +73,24 @@ def test_segmentation_input_size_multiple_of_32():
     assert any("multipli di 32" in e for e in errors)
 
 
-def test_rfdetr_unknown_variant_and_resolution():
+def test_rfdetr_unknown_variant():
     cfg = _load_template("object_detection_rfdetr")
     cfg["model"] = "rfdetr_gigantic"
-    cfg["resolution"] = 300  # not a multiple of 32
     errors = validate_config("object_detection_rfdetr", cfg)
-    joined = " | ".join(errors)
-    assert "variante RF-DETR sconosciuta" in joined
-    assert "multiplo di 32" in joined
+    assert any("variante RF-DETR sconosciuta" in e for e in errors)
+    # resolution divisibility is validated by RF-DETR at train time (the divisor
+    # is variant-specific), not by the schema — a positive value passes here.
+    cfg = _load_template("object_detection_rfdetr")
+    cfg["resolution"] = 300
+    assert validate_config("object_detection_rfdetr", cfg) == []
+
+
+def test_rfdetr_segmentation_variant_accepted():
+    # the seg variants validate under the shared RFDETR schema
+    cfg = _load_template("rfdetr_segmentation")
+    assert validate_config("rfdetr_segmentation", cfg) == []
+    cfg["model"] = "rfdetr_seg_large"
+    assert validate_config("rfdetr_segmentation", cfg) == []
 
 
 def test_od_nc_names_mismatch():

@@ -24,6 +24,33 @@ from pathlib import Path
 import supervision as sv
 import yaml
 
+# RF-DETR variant aliases (config ``model`` string -> rfdetr class name), shared
+# by train/test/evaluate. ``*_seg_*`` entries pick the instance-segmentation
+# variants (RFDETRSeg*), which train on the same COCO the converter produces —
+# supervision automatically writes a ``segmentation`` field when the YOLO labels
+# are polygons, so no dataset-format change is needed for segmentation.
+VARIANT_ALIASES = {
+    "rfdetr_nano": "RFDETRNano", "nano": "RFDETRNano",
+    "rfdetr_small": "RFDETRSmall", "small": "RFDETRSmall",
+    "rfdetr_medium": "RFDETRMedium", "medium": "RFDETRMedium",
+    "rfdetr_large": "RFDETRLarge", "large": "RFDETRLarge",
+    "rfdetr_seg_nano": "RFDETRSegNano", "seg_nano": "RFDETRSegNano",
+    "rfdetr_seg_small": "RFDETRSegSmall", "seg_small": "RFDETRSegSmall",
+    "rfdetr_seg_medium": "RFDETRSegMedium", "seg_medium": "RFDETRSegMedium",
+    "rfdetr_seg_large": "RFDETRSegLarge", "seg_large": "RFDETRSegLarge",
+}
+
+
+def is_segmentation(model_name) -> bool:
+    """True if the config ``model`` string selects a segmentation variant."""
+    return "seg" in str(model_name).strip().lower()
+
+
+def resolve_variant_class_name(model_name, default="rfdetr_small") -> str:
+    """Map a config ``model`` string to an rfdetr class name (or the default)."""
+    key = str(model_name).strip().lower()
+    return VARIANT_ALIASES.get(key, VARIANT_ALIASES[default])
+
 
 def _names_to_classes(names) -> list[str]:
     """Return class names in YOLO class-index order.

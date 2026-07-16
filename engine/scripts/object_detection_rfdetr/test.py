@@ -33,6 +33,8 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 
+from object_detection_rfdetr.yolo_coco import is_segmentation
+
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
 
 
@@ -96,17 +98,41 @@ def get_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _class_names(commessa: str, modello: str) -> dict:
-    """Read the YOLO ``{id: name}`` mapping from the project config.yaml."""
+def _gather_images(images_path) -> list:
+    """Collect image files from ``images_path``.
+
+    Accepts both a flat folder of images and the paired-folder layout
+    (``<images_path>/images/``) the CLI produces when it copies a validation
+    split into the test folder.
+    """
+    root = Path(images_path)
+    if not root.is_dir():
+        return []
+    direct = sorted(
+        p for p in root.iterdir()
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+    )
+    if direct:
+        return direct
+    sub = root / "images"
+    if sub.is_dir():
+        return sorted(
+            p for p in sub.iterdir()
+            if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+        )
+    return []
+
+
+def _read_config(commessa: str, modello: str) -> dict:
+    """Read the project config.yaml (empty dict if missing/invalid)."""
     cfg_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
     if not cfg_path.exists():
         return {}
     try:
         with open(cfg_path) as f:
-            cfg = yaml.safe_load(f) or {}
+            return yaml.safe_load(f) or {}
     except (OSError, yaml.YAMLError):
         return {}
-    return cfg.get("names", {}) or {}
 
 
 def _to_yolo_class(category_id) -> int:
@@ -135,7 +161,7 @@ def _class_name(names, yolo_class: int):
 
 
 def _detections_to_yolo(detections, width: int, height: int) -> list[str]:
-    """Convert supervision Detections (xyxy px) to normalised YOLO label lines."""
+    """Convert supervision Detections (xyxy px) to normalised YOLO box label lines."""
     lines = []
     class_ids = detections.class_id if detections.class_id is not None else []
     for (x1, y1, x2, y2), cls in zip(detections.xyxy, class_ids):
@@ -144,6 +170,32 @@ def _detections_to_yolo(detections, width: int, height: int) -> list[str]:
         bw = (x2 - x1) / width
         bh = (y2 - y1) / height
         lines.append(f"{_to_yolo_class(cls)} {cx:.6f} {cy:.6f} {bw:.6f} {bh:.6f}")
+    return lines
+
+
+def _detections_to_yolo_seg(detections, width: int, height: int) -> list[str]:
+    """Convert instance masks to normalised YOLO-segmentation polygon label lines.
+
+    Each mask becomes one line ``<class> x1 y1 x2 y2 ...`` (normalised polygon,
+    largest external contour). Mirrors the YOLO-seg label format so the output
+    is interchangeable with the Ultralytics segmentation wrapper.
+    """
+    import cv2
+
+    lines = []
+    masks = detections.mask if detections.mask is not None else []
+    class_ids = detections.class_id if detections.class_id is not None else []
+    for mask, cls in zip(masks, class_ids):
+        contours, _ = cv2.findContours(
+            (mask.astype("uint8") * 255), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        )
+        if not contours:
+            continue
+        polygon = max(contours, key=cv2.contourArea).reshape(-1, 2)
+        if len(polygon) < 3:  # need at least a triangle
+            continue
+        coords = " ".join(f"{x/width:.6f} {y/height:.6f}" for x, y in polygon)
+        lines.append(f"{_to_yolo_class(cls)} {coords}")
     return lines
 
 
@@ -165,9 +217,12 @@ def test(args: argparse.Namespace) -> None:
     from PIL import Image
     from rfdetr import RFDETR
 
-    names = _class_names(args.commessa, args.modello)
+    config = _read_config(args.commessa, args.modello)
+    names = config.get("names", {}) or {}
+    seg = is_segmentation(config.get("model", ""))
     device = args.device or ("cuda" if _cuda_available() else "cpu")
-    print(f"[INFO] Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
+    task = "segmentation" if seg else "detection"
+    print(f"[INFO] Task: {task} | Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
     model = RFDETR.from_checkpoint(weights, device=device)
 
     out_dir = Path(args.outputs_path)
@@ -175,13 +230,11 @@ def test(args: argparse.Namespace) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     labels_dir.mkdir(parents=True, exist_ok=True)
 
+    mask_annotator = sv.MaskAnnotator()
     box_annotator = sv.BoxAnnotator()
     label_annotator = sv.LabelAnnotator()
 
-    images = sorted(
-        p for p in Path(args.images_path).iterdir()
-        if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
-    )
+    images = _gather_images(args.images_path)
     if not images:
         print(f"[ATTENZIONE] Nessuna immagine trovata in {args.images_path}")
         return
@@ -204,11 +257,18 @@ def test(args: argparse.Namespace) -> None:
                 detections.confidence if detections.confidence is not None else [],
             )
         ]
-        annotated = box_annotator.annotate(image.copy(), detections)
+        annotated = image.copy()
+        if seg and detections.mask is not None:
+            annotated = mask_annotator.annotate(annotated, detections)
+        annotated = box_annotator.annotate(annotated, detections)
         annotated = label_annotator.annotate(annotated, detections, labels)
         cv2.imwrite(str(out_dir / img_path.name), annotated)
 
-        lines = _detections_to_yolo(detections, width, height)
+        # Segmentation -> polygon labels; detection -> box labels.
+        if seg:
+            lines = _detections_to_yolo_seg(detections, width, height)
+        else:
+            lines = _detections_to_yolo(detections, width, height)
         with open(labels_dir / f"{img_path.stem}.txt", "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
 

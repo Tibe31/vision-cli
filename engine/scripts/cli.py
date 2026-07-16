@@ -226,8 +226,10 @@ def cmd_new(commessa: str, modello: str, model_type: str) -> None:
 
     dataset_dir = DATA / commessa / modello / "dataset"
     print(f"\nLe immagini per il training vanno posizionate in:\n  {dataset_dir}")
-    if model_type in ("object_detection", "object_detection_rfdetr", "yolo_segmentation"):
-        print("  -> TUTTE le immagini in 'images', label YOLO (.txt) in 'labels'.")
+    if model_type in ("object_detection", "object_detection_rfdetr", "yolo_segmentation", "rfdetr_segmentation"):
+        seg_types = ("yolo_segmentation", "rfdetr_segmentation")
+        fmt = "poligoni YOLO-seg" if model_type in seg_types else "box YOLO"
+        print(f"  -> TUTTE le immagini in 'images', label {fmt} (.txt) in 'labels'.")
     elif model_type == "segmentation":
         print("  -> TUTTE le immagini in 'images', maschere binarie in 'masks' (stesso nome file).")
     elif model_type == "anomaly_detection":
@@ -630,10 +632,13 @@ def _new_project_interactive() -> None:
     if model_type == "segmentation":
         print("\nScegli il tipo di Segmentation:")
         print("  1. Instance Segmentation PyTorch (maschere)\n"
-              "  2. YOLO Segmentation Ultralytics (v8/v11-seg, label poligoni)")
-        seg = input("Inserisci il numero (1-2): ").strip()
+              "  2. YOLO Segmentation Ultralytics (v8/v11-seg, label poligoni)\n"
+              "  3. RF-DETR Segmentation (Roboflow, transformer, label poligoni)")
+        seg = input("Inserisci il numero (1-3): ").strip()
         if seg == "2":
             model_type = "yolo_segmentation"
+        elif seg == "3":
+            model_type = "rfdetr_segmentation"
         elif seg != "1":
             print("[ERRORE] Scelta segmentation non valida.")
             return

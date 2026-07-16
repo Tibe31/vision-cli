@@ -160,6 +160,8 @@ class ODConfig(BaseModel):
 _RFDETR_VARIANTS = {
     "rfdetr_nano", "nano", "rfdetr_small", "small",
     "rfdetr_medium", "medium", "rfdetr_large", "large",
+    "rfdetr_seg_nano", "seg_nano", "rfdetr_seg_small", "seg_small",
+    "rfdetr_seg_medium", "seg_medium", "rfdetr_seg_large", "seg_large",
 }
 
 
@@ -191,12 +193,11 @@ class RFDETRConfig(BaseModel):
             )
         return v
 
-    @field_validator("resolution")
-    @classmethod
-    def _res_div_32(cls, v):
-        if v is not None and v % 32 != 0:
-            raise ValueError(f"resolution={v} deve essere multiplo di 32")
-        return v
+    # NOTE: no divisibility check on ``resolution`` here — the required divisor
+    # is ``patch_size * num_windows``, which differs per variant (32 for the
+    # detection variants, 12/24 for the segmentation ones). RF-DETR validates it
+    # at train start with a clear, exact message, so we only require a positive
+    # int and leave the block-size rule to the library (single source of truth).
 
     @field_validator("nc")
     @classmethod
@@ -301,6 +302,7 @@ SCHEMAS: Dict[str, type] = {
     "object_detection": ODConfig,
     "yolo_segmentation": ODConfig,
     "object_detection_rfdetr": RFDETRConfig,
+    "rfdetr_segmentation": RFDETRConfig,   # same config shape, seg variants
     "segmentation": SegmentationConfig,
     # anomaly_detection: owned/validated by anomalib (OmegaConf) — no schema.
 }

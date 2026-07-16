@@ -29,8 +29,11 @@ for _stream in (sys.stdout, sys.stderr):
     except (AttributeError, ValueError):
         pass
 
+import yaml
 from config_paths import PATHS
 from eval_utils import newest_file, resolve_split_dir, save_report
+
+from object_detection_rfdetr.yolo_coco import is_segmentation
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
 # mAP integrates precision/recall over the full ranked detection list, so
@@ -71,6 +74,45 @@ def _gt_detections(label_path: Path, width: int, height: int):
                          class_id=np.array(class_ids, dtype=int))
 
 
+def _gt_detections_seg(label_path: Path, width: int, height: int):
+    """Build ground-truth sv.Detections with masks from a YOLO-seg polygon file.
+
+    Each line is ``<class> x1 y1 x2 y2 ...`` (normalised polygon). The polygon is
+    rasterised to a boolean mask; the bounding box is derived from its extent
+    (sv.Detections requires ``xyxy``).
+    """
+    import cv2
+    import supervision as sv
+
+    if not label_path.exists():
+        return sv.Detections.empty()
+    masks, xyxy, class_ids = [], [], []
+    with open(label_path, encoding="utf-8") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) < 7:  # class + >= 3 points (6 coords)
+                continue
+            cls = int(float(parts[0]))
+            coords = [float(v) for v in parts[1:]]
+            pts = np.array(
+                [(coords[i] * width, coords[i + 1] * height)
+                 for i in range(0, len(coords) - 1, 2)],
+                dtype=np.int32,
+            )
+            mask = np.zeros((height, width), dtype=np.uint8)
+            cv2.fillPoly(mask, [pts], 1)
+            masks.append(mask.astype(bool))
+            xyxy.append([pts[:, 0].min(), pts[:, 1].min(), pts[:, 0].max(), pts[:, 1].max()])
+            class_ids.append(cls)
+    if not masks:
+        return sv.Detections.empty()
+    return sv.Detections(
+        xyxy=np.array(xyxy, dtype=np.float32),
+        mask=np.array(masks),
+        class_id=np.array(class_ids, dtype=int),
+    )
+
+
 def main() -> int:
     args = get_parser().parse_args()
     data_root = Path(PATHS["data"]) / args.commessa / args.modello
@@ -91,7 +133,12 @@ def main() -> int:
     if not weights or not os.path.exists(weights):
         print("[ERRORE] Nessun checkpoint .pth trovato: allena il modello o passa --model-path.")
         return 1
-    print(f"[INFO] Checkpoint: {weights}\n[INFO] Split: {split_dir}")
+
+    cfg_path = data_root / "config.yaml"
+    config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+    seg = is_segmentation((config or {}).get("model", ""))
+    task = "rfdetr_segmentation" if seg else "object_detection_rfdetr"
+    print(f"[INFO] Task: {task}\n[INFO] Checkpoint: {weights}\n[INFO] Split: {split_dir}")
 
     import supervision as sv
     import torch
@@ -110,20 +157,26 @@ def main() -> int:
         print(f"[ERRORE] Nessuna immagine in {split_dir / 'images'}.")
         return 1
 
-    map_metric = MeanAveragePrecision(metric_target=MetricTarget.BOXES)
+    # mAP is computed on masks for segmentation, on boxes for detection.
+    target = MetricTarget.MASKS if seg else MetricTarget.BOXES
+    map_metric = MeanAveragePrecision(metric_target=target)
     for img_path in images:
         # 3-channel RGB (a path could load as RGBA/4-channel and predict() rejects it).
         with Image.open(img_path) as im:
             width, height = im.size
             rgb = im.convert("RGB")
-        gt = _gt_detections(split_dir / "labels" / f"{img_path.stem}.txt", width, height)
+        label_file = split_dir / "labels" / f"{img_path.stem}.txt"
+        gt = (_gt_detections_seg(label_file, width, height) if seg
+              else _gt_detections(label_file, width, height))
 
         pred = model.predict(rgb, threshold=PREDICT_THRESHOLD)
         if pred.class_id is not None and len(pred.class_id):
             # Predictions carry the original COCO category id (= yolo class + 1,
             # see yolo_coco.py) — map back to the YOLO class space of the GT.
+            # Keep masks for the segmentation metric.
             pred = sv.Detections(
                 xyxy=pred.xyxy,
+                mask=pred.mask if seg else None,
                 confidence=pred.confidence,
                 class_id=np.maximum(pred.class_id - 1, 0),
             )
@@ -137,7 +190,7 @@ def main() -> int:
         "mAP75": float(result.map75),
         "mAP50-95": float(result.map50_95),
     }
-    save_report("object_detection_rfdetr", args.commessa, args.modello, weights,
+    save_report(task, args.commessa, args.modello, weights,
                 split_dir, len(images), metrics, artifacts_root)
     return 0
 
