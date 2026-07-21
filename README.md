@@ -1,121 +1,188 @@
-# Vision CLI — Computer Vision Platform (monorepo)
+# Vision CLI — a modular Computer Vision platform
 
-**Vision CLI** is a modular Computer Vision platform built for
-**reproducibility**, **scalability**, and **ease of use**. It covers the full
-ML lifecycle — classification, object detection, segmentation, and anomaly
-detection — with a single Windows entry point that manages environments,
-resolves paths, and orchestrates training, testing, and export.
+[![CI](https://github.com/Tibe31/vision-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Tibe31/vision-cli/actions/workflows/ci.yml)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
+[![Managed with uv](https://img.shields.io/badge/managed%20with-uv-de5fe9.svg)](https://github.com/astral-sh/uv)
 
-This repository is a **monorepo** that unifies what used to live in two separate
-GitHub projects (`logos-engine` and `arche-data`). Code and data have different
-lifecycles, so they remain cleanly separated into two top-level directories —
-but now in **one place**, with one clone and one history.
+**One command line to run the full Computer Vision lifecycle** — create a project,
+label, train, test, measure real metrics, and export for edge deployment —
+across **classification, object detection, instance segmentation and anomaly
+detection**, with **pluggable model backends** (Ultralytics YOLO, RF-DETR,
+PyTorch/SMP, Anomalib) each running in its own isolated environment.
 
-```
-vision-cli/
-├── engine/          ← the ML platform (code, scripts, per-task environments)
-│   ├── scripts/         orchestration + task pipelines (classification, …)
-│   ├── envs/            per-task uv environments (one project each)
-│   ├── tests/
-│   ├── pyproject.toml
-│   └── README.md        ← deep engine documentation
-├── data/            ← datasets, artifacts, and config templates (DVC-versioned)
-│   ├── .dvc/            DVC configuration (local remote: ./dvc_storage)
-│   ├── templates/       config.yaml / ml_pipeline.yaml templates
-│   └── data/            per-commessa datasets (tracked by DVC, not git)
-├── vision.bat       ← single entry point (delegates to engine launcher)
-└── README.md        ← you are here
-```
+> Built as a real industrial-inspection platform, then hardened into a portfolio
+> project: incremental, documented refactoring that removed **~44k lines of
+> vendored dependencies** and replaced them with a clean, tested, pluggable
+> architecture.
 
-## Why one repo with two directories?
+<!--
+  ┌──────────────────────────────────────────────────────────────────────┐
+  │ TODO (author): add a hero GIF here — it is the single highest-impact  │
+  │ addition. Record the interactive menu → train → metrics table, or a   │
+  │ before/after detection. Save it as docs/demo.gif and uncomment:       │
+  └──────────────────────────────────────────────────────────────────────┘
+  ![Vision CLI demo](docs/demo.gif)
+-->
 
-| Concern | How the monorepo handles it |
+---
+
+## Highlights
+
+- 🧩 **Pluggable backends** — one declarative registry; adding a model family is one entry. Object detection ships **two** backends (Ultralytics YOLO *and* RF-DETR); instance segmentation ships **three** (YOLO-seg, RF-DETR-seg, PyTorch/SMP).
+- 🔬 **Real metrics, not just training loss** — `evaluate` reports mAP50/mAP50-95 (detection), mask mAP / IoU / Dice (segmentation), accuracy / F1 / ROC-AUC (classification); it also runs **automatically after every training**.
+- 📦 **Edge-ready export** — ONNX → OpenVINO → **INT8 quantization** with *model-aware* calibration (the input normalization is picked per model family, a detail most "glue-code" pipelines get wrong).
+- 🔁 **Reproducible by construction** — every task runs in its own [uv](https://github.com/astral-sh/uv) environment with a committed lockfile; datasets are versioned with [DVC](https://dvc.org/). Clone → `uv sync` → identical environment, bit for bit.
+- 🖱️ **Interactive *and* scriptable** — a guided menu for humans, plus fully non-interactive subcommands for CI/automation (the CI drives a real train → export → inference cycle end to end).
+- 🎮 **Instant playground** — `demo` runs a COCO-pretrained detector/segmenter on any folder of images with **no project and no training**.
+- ✅ **Tested & linted** — unit + integration + end-to-end tests, ruff-clean, GitHub Actions CI.
+
+---
+
+## What this project demonstrates
+
+Beyond "it trains models", this repository is evidence of the engineering that
+production Computer Vision actually requires:
+
+| Challenge | How it is solved here |
 |---|---|
-| **Discoverability** | One repo, one README, one clone — the engine/data relationship is obvious. |
-| **Different lifecycles** | Engine code is versioned by git; large datasets are versioned by **DVC** inside `data/`. Git history stays small. |
-| **Path coupling** | `engine/scripts/config_paths.py` resolves the data root as the sibling `../data` directory. In this layout `engine/` and `data/` are siblings under `vision-cli/`, so resolution works with **zero configuration**. |
-| **Override** | Set `VISION_DATA_ROOT` (env var or `engine/.env`) to point the engine at a different data location when needed. |
+| **Incompatible ML dependency trees** (Anomalib/Lightning 1.9 vs Ultralytics vs RF-DETR vs CUDA-12.8 torch) | One isolated **uv environment per task**, provisioned on demand; the orchestrator launches each task as a subprocess in the right env. |
+| **Extensibility without rewrites** | A declarative **backend registry** — adding RF-DETR segmentation touched *zero* dispatch logic (Open/Closed in practice). |
+| **Edge deployment** | Full **ONNX → OpenVINO → INT8** path, with calibration normalization chosen per model family (ImageNet vs `[0,1]`). |
+| **Data & config discipline** | **DVC** for datasets, **pydantic** schema validation for every `config.yaml` (typos become explicit errors *before* a task launches). |
+| **Modern GPU support** | Native **Blackwell (RTX 50xx / sm_120)** training via pinned CUDA-12.8 wheels on Windows. |
+| **Sustainable evolution** | The git history is the story: **atomic, motivated commits** with counter-tests (e.g. RF-DETR: a 1-epoch checkpoint scores mAP 0.0, a 6-epoch retrain scores 1.0 — proving the metric pipeline actually discriminates). |
 
-## Requirements
+If you are a reviewer or interviewer, `git log` is worth a read — it shows the
+*reasoning*, not just the result.
 
-- **Windows 10/11** — the platform currently targets Windows (the launcher is a
-  `.bat` shell, uv environments resolve `Scripts/python.exe`, and the GPU
-  builds are pinned for native Windows CUDA). Linux/macOS support is on the
-  roadmap.
-- **[uv](https://docs.astral.sh/uv/)** — manages every Python version and
-  dependency tree; nothing is installed into the system Python.
-- An NVIDIA GPU is recommended for training (CUDA 12.8 wheels are pinned for
-  the training tasks); everything also runs on CPU.
+---
+
+## Supported tasks
+
+| Task | Backends | Export |
+|---|---|---|
+| **Image Classification** | PyTorch + torchvision (MobileNetV2) | ONNX / OpenVINO |
+| **Object Detection** | Ultralytics YOLO (v5/v8/v9/v10/v11) **or** RF-DETR (Roboflow) | ONNX / OpenVINO |
+| **Instance Segmentation** | Ultralytics YOLO-seg, RF-DETR-seg, or PyTorch/SMP (U-Net / FPN) | ONNX |
+| **Anomaly Detection** | Anomalib (PaDiM, STFPM, …) | ONNX |
+
+---
+
+## Architecture
+
+The engine (code) and the data (datasets/artifacts) live in one monorepo but in
+two top-level directories with different lifecycles: **git** versions the engine,
+**DVC** versions the datasets.
+
+```mermaid
+flowchart TD
+    BAT["vision.bat / CLI<br/>menu + subcommands"] --> REG["backend registry<br/>(model_type → env + scripts)"]
+    REG --> ENV["uv env resolver<br/>(one venv per task)"]
+    ENV --> T1["classification"]
+    ENV --> T2["object detection<br/>YOLO · RF-DETR"]
+    ENV --> T3["segmentation<br/>SMP · YOLO-seg · RF-DETR-seg"]
+    ENV --> T4["anomaly detection"]
+    T1 & T2 & T3 & T4 --> ART["artifacts/<br/>checkpoints · ONNX · metrics.json"]
+    REG --> EXP["export<br/>ONNX → OpenVINO → INT8"]
+    DVC["DVC"] --> DATA["data/<br/>datasets (versioned)"]
+```
+
+Full engine documentation, config format and dev workflow:
+**[engine/README.md](engine/README.md)**.
+
+---
 
 ## Quickstart
 
 ```bash
-# 1 — Clone once (everything is here)
+# 1 — Clone (engine + data are both here)
 git clone https://github.com/Tibe31/vision-cli.git
 cd vision-cli
 
-# 2 — Install uv (https://docs.astral.sh/uv/) — it manages Python + deps.
-#     Environments are created on demand the first time you launch a task,
-#     but you can pre-provision any of them with `uv sync`:
-uv sync --project engine/envs/classification
-uv sync --project engine/envs/segmentation
-uv sync --project engine/envs/anomaly_detection
-uv sync --project engine/envs/object_detection
-# … plus tests, labelimg, mask_painter, openvino_env, openvino_quant,
-#     preprocessing — and the orchestration env: engine/
+# 2 — Install uv (https://docs.astral.sh/uv/). It manages Python + every dependency.
+#     Environments are created on demand at first use; nothing touches system Python.
 
-# 3 — Launch the platform (auto-syncs any missing environment via uv)
+# 3 — Launch the platform (auto-syncs any missing environment)
 vision.bat
 ```
 
-## Interactive menu or scriptable commands
+### Interactive menu *or* scriptable commands
 
-Both modes ship with the same CLI — the choice is implicit in how you invoke it:
+The same CLI serves both; the choice is implicit in how you invoke it.
 
 ```bat
-REM Interactive: guided menu, prompts for every choice
+REM Interactive: a guided menu, prompts for every choice
 vision.bat
 
-REM Non-interactive: subcommand = what to do, arguments = on what.
-REM With <modello> on the command line no prompt is ever shown
-REM (missing flags fall back to defaults) — scriptable and CI-friendly.
-vision.bat train 1230 st1
-vision.bat test  1230 st1 --conf-thres 0.4
-vision.bat test  1230 st1 --mode onnx --model-path path\to\model.onnx
-vision.bat evaluate 1230 st1
-vision.bat export-dataset 1230 st1
-vision.bat demo --task detection --backend yolo --variant yolo11n --images C:\photos
-vision.bat demo --task segmentation --backend rfdetr --variant nano --images C:\photos
+REM Non-interactive: subcommand = what to do, args = on what.
+REM With <model> on the command line no prompt is shown — scriptable and CI-friendly.
+vision.bat new   1230 st1 object_detection_rfdetr   REM scaffold an RF-DETR project
+vision.bat train 1230 st1                           REM train (metrics run automatically at the end)
+vision.bat test  1230 st1 --conf-thres 0.4          REM inference → annotated images + labels
+vision.bat evaluate 1230 st1                         REM mAP / IoU / F1 on a labelled split
+
+REM Try a COCO-pretrained model on any images — no project, no training:
+vision.bat demo --task detection    --backend yolo   --variant yolo11n --images C:\photos
+vision.bat demo --task segmentation --backend rfdetr --variant nano    --images C:\photos
 ```
 
-`demo` runs a COCO-pretrained model on any folder of images with **no project
-or training** — choose the task (object **detection** or instance
-**segmentation**) and the backend (Ultralytics YOLO or RF-DETR); the weights
-are auto-downloaded and the annotated images (boxes or masks) carry real COCO
-class names. A quick way to see detection/segmentation working in seconds.
+> Projects are addressed as `<project> <model>` (in the code, `commessa`/`modello`
+> — the platform's industrial job-order origin). The interactive menu is in
+> Italian; the subcommands are language-neutral.
 
-`evaluate` measures a trained model on a labelled split with real metrics —
-mAP50/mAP50-95 for detection (official Ultralytics val / supervision mAP for
-RF-DETR), IoU/Dice for segmentation, accuracy/F1/ROC-AUC for classification —
-printed and saved to `artifacts/<commessa>/<modello>/metrics/metrics.json`.
-It also **runs automatically after every successful training** (skip with
-`--no-evaluate`), so each run ends with its metrics report.
+---
 
-The CI runs a weekly end-to-end smoke this way: it scaffolds a synthetic
-project and drives a real train → ONNX export → inference cycle through the
-CLI with no human at the keyboard.
+## Results
 
-For the full task matrix, configuration format, and development workflow, see
-**[engine/README.md](engine/README.md)**.
+<!--
+  TODO (author): replace this with a real benchmark on a public dataset
+  (e.g. a COCO subset for detection, MVTec-AD for anomaly). Train two backends
+  on the same data and paste the metrics.json table — it turns "it works" into
+  "here are the numbers". Example shape:
+-->
+
+| Backend | Task | Dataset | mAP50 | mAP50-95 | ms/img (RTX 5060) |
+|---|---|---|---|---|---|
+| YOLO11n | detection | *(your dataset)* | — | — | — |
+| RF-DETR nano | detection | *(your dataset)* | — | — | — |
+
+Every `evaluate` (and every training's automatic evaluation) writes a
+`metrics.json` under `artifacts/<project>/<model>/metrics/`, so producing this
+table is a matter of running the same command per backend.
+
+---
 
 ## Data versioning (DVC)
 
-Datasets live under `data/data/<commessa>/…` and are tracked with
-[DVC](https://dvc.org/). The git repository stores only the small `.dvc`
-pointer files; the actual image blobs live in the DVC remote
-(`data/dvc_storage/` by default). Use the **Salva Modifiche Dati (DVC)** menu
-entry in `vision.bat` (or `engine/scripts/dvc_manager.py`) to version dataset
-changes.
+Datasets live under `data/data/<project>/…` and are tracked with
+[DVC](https://dvc.org/): git stores only the small `.dvc` pointer files, while
+the image blobs live in the DVC remote (`data/dvc_storage/` by default). Use the
+**Salva Modifiche Dati (DVC)** menu entry (or `engine/scripts/dvc_manager.py`)
+to version dataset changes.
+
+---
+
+## Requirements
+
+- **Windows 10/11** — the launcher is a `.bat` shell and the GPU builds are
+  pinned for native Windows CUDA. *(Linux/macOS support is on the roadmap.)*
+- **[uv](https://docs.astral.sh/uv/)** — manages every Python version and
+  dependency; nothing is installed into the system Python.
+- An **NVIDIA GPU** is recommended for training (CUDA-12.8 wheels are pinned);
+  everything also runs on CPU.
+
+---
+
+## Roadmap
+
+- [ ] Multi-backend `compare` command (train YOLO vs RF-DETR on one dataset → side-by-side metrics/speed/size)
+- [ ] Linux/macOS support
+- [ ] Model serving (ONNX-runtime / FastAPI endpoint)
+- [ ] Anomaly detection on GPU (Anomalib Engine-API upgrade)
+
+---
 
 ## License
 
