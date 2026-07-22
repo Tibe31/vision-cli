@@ -157,9 +157,13 @@ def main() -> int:
         print(f"[ERRORE] Nessuna immagine in {split_dir / 'images'}.")
         return 1
 
+    import time
+
     # mAP is computed on masks for segmentation, on boxes for detection.
     target = MetricTarget.MASKS if seg else MetricTarget.BOXES
     map_metric = MeanAveragePrecision(metric_target=target)
+    use_cuda = torch.cuda.is_available() and str(device) != "cpu"
+    inference_times = []
     for img_path in images:
         # 3-channel RGB (a path could load as RGBA/4-channel and predict() rejects it).
         with Image.open(img_path) as im:
@@ -169,7 +173,14 @@ def main() -> int:
         gt = (_gt_detections_seg(label_file, width, height) if seg
               else _gt_detections(label_file, width, height))
 
+        # Time just the inference (CUDA-synced so the async kernels are done).
+        if use_cuda:
+            torch.cuda.synchronize()
+        t0 = time.perf_counter()
         pred = model.predict(rgb, threshold=PREDICT_THRESHOLD)
+        if use_cuda:
+            torch.cuda.synchronize()
+        inference_times.append((time.perf_counter() - t0) * 1000)
         if pred.class_id is not None and len(pred.class_id):
             # Predictions carry the original COCO category id (= yolo class + 1,
             # see yolo_coco.py) — map back to the YOLO class space of the GT.
@@ -190,6 +201,10 @@ def main() -> int:
         "mAP75": float(result.map75),
         "mAP50-95": float(result.map50_95),
     }
+    if inference_times:
+        # Skip the first image (GPU warm-up) when more than one is available.
+        steady = inference_times[1:] if len(inference_times) > 1 else inference_times
+        metrics["inference_ms_per_image"] = float(sum(steady) / len(steady))
     save_report(task, args.commessa, args.modello, weights,
                 split_dir, len(images), metrics, artifacts_root)
     return 0
