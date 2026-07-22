@@ -138,6 +138,13 @@ def train(args: argparse.Namespace) -> None:
         config = yaml.safe_load(f) or {}
 
     model_name = config.get("model") or config.get("weights") or DEFAULT_MODEL
+    # Ultralytics resolves bare stems for most families, but legacy YOLOv5 names
+    # (e.g. "yolov5n") only download when given the ".pt" suffix — which also
+    # triggers the yolov5n -> yolov5nu remap. Appending ".pt" to any
+    # extensionless model name is harmless ("yolo11s" -> "yolo11s.pt" works too)
+    # and fixes the legacy names; explicit ".yaml"/".pt"/paths are left as-is.
+    if model_name and not Path(model_name).suffix:
+        model_name += ".pt"
     imgsz = config.get("imgsz", config.get("img", 640))
     artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
     run_name = config.get("run_name", f"{args.commessa}_{args.modello}")

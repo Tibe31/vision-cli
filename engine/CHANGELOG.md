@@ -204,6 +204,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   (`means=[0.485,0.456,0.406]`, `stds=[0.229,0.224,0.225]`), so INT8 calibration
   is accurate.
 
+### Fixed
+- **Legacy YOLOv5 model names (`yolov5n`, `yolov5s`, …) failed to load**:
+  Ultralytics resolves bare stems for most families (`yolo11s`, `yolov8n`,
+  `yolov10n`), but the legacy YOLOv5 names only download when given the `.pt`
+  suffix — which is also what triggers the `yolov5n` -> `yolov5nu` remap. The
+  detection/YOLO-seg training wrapper passed the config `model` string verbatim
+  to `YOLO()`, so `model: yolov5n` (and `compare --backends yolov5n,…`) aborted
+  with `FileNotFoundError: 'yolov5n' does not exist`. `object_detection/train.py`
+  now appends `.pt` to any extensionless model name (harmless for the others,
+  `.yaml`/`.pt`/paths left as-is), so all YOLO generations train uniformly.
+
 ### Changed
 - **Unified dataset splitter**: object detection, classification and
   segmentation each shipped their own auto-split implementation (plus a
