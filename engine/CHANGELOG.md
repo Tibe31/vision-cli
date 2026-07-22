@@ -10,6 +10,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`convert-masks` command — reuse semantic-seg data for instance seg**: new
+  menu entry (13) and subcommand `vision convert-masks <project> [model]
+  [--class-values 1,2,3] [--min-area N] [--epsilon F] [--out DIR]`. Converts a
+  PyTorch *semantic*-segmentation project's raster masks (`dataset/masks/`,
+  0 = background) into YOLO-*instance*-segmentation polygon labels
+  (`dataset/labels/`, one line per connected component: `<class> x1 y1 ...`
+  normalised). This bridges the two formats so the same annotated data can feed
+  a `yolo_segmentation` / `rfdetr_segmentation` project and be used with
+  `compare` — closing the gap that made comparing instance-seg backends on a
+  semantic-seg dataset impossible. Binary masks ({0, 255}) map to a single
+  class 0 by default; a multi-class label palette is handled via
+  `--class-values`. Pure, unit-tested helpers live in `mask_to_polygon.py`
+  (class splitting is numpy-only and tested in the light env; the opencv contour
+  path is covered where cv2 is available). Runs in the `segmentation` env.
+  Validated on a real 51-image dataset (→ 255 instance polygons, all
+  normalised).
 - **`compare` command — a model-selection decision tool**: new menu entry (12)
   and subcommand `vision compare <project> <model> --backends yolo11n,rfdetr_nano
   [--epochs N]`. Answers "which backend is better for *my* data?" by training

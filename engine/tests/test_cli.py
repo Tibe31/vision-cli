@@ -492,6 +492,64 @@ def test_compare_table_and_verdict():
     assert "3.0x piu' lento" in v and "22.0x piu' grande" in v
 
 
+def test_mask_class_binary_masks_binary():
+    np = pytest.importorskip("numpy")
+    import mask_to_polygon
+    # Binary mask {0, 255}: one foreground class (0), the background is dropped.
+    mask = np.zeros((10, 10), dtype="uint8")
+    mask[2:5, 2:5] = 255
+    pairs = mask_to_polygon.class_binary_masks(mask)
+    assert len(pairs) == 1
+    cls, bm = pairs[0]
+    assert cls == 0
+    assert bm.sum() == 9  # the 3x3 foreground block
+    # An all-background mask yields no classes.
+    assert mask_to_polygon.class_binary_masks(np.zeros((4, 4), dtype="uint8")) == []
+
+
+def test_mask_class_binary_masks_multiclass():
+    np = pytest.importorskip("numpy")
+    import mask_to_polygon
+    # Label-mask palette: values 1 and 2 -> classes 0 and 1 (value 3 absent).
+    mask = np.zeros((10, 10), dtype="uint8")
+    mask[0:2, 0:2] = 1
+    mask[5:7, 5:7] = 2
+    pairs = mask_to_polygon.class_binary_masks(mask, class_values=[1, 2, 3])
+    assert [cls for cls, _ in pairs] == [0, 1]  # class 2 (value 3) not present
+
+
+def test_mask_to_yolo_lines_and_convert(tmp_path):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    pytest.importorskip("PIL")
+    import mask_to_polygon
+    from PIL import Image
+
+    # A 100x100 mask with a single 40x40 foreground square -> one polygon, class 0.
+    mask = np.zeros((100, 100), dtype="uint8")
+    mask[30:70, 30:70] = 255
+    lines = mask_to_polygon.mask_to_yolo_lines(mask)
+    assert len(lines) == 1
+    parts = lines[0].split()
+    assert parts[0] == "0"
+    coords = [float(x) for x in parts[1:]]
+    assert len(coords) >= 6 and len(coords) % 2 == 0  # >=3 (x,y) points
+    assert all(0.0 <= c <= 1.0 for c in coords)       # normalised
+
+    # End-to-end folder conversion: image + mask -> one .txt with a polygon,
+    # plus an image without a mask -> an empty (negative) label.
+    (tmp_path / "images").mkdir()
+    (tmp_path / "masks").mkdir()
+    Image.fromarray(mask).save(tmp_path / "masks" / "a.png")
+    Image.new("RGB", (100, 100)).save(tmp_path / "images" / "a.png")
+    Image.new("RGB", (100, 100)).save(tmp_path / "images" / "b.png")  # no mask
+    stats = mask_to_polygon.convert_dataset(
+        tmp_path / "images", tmp_path / "masks", tmp_path / "labels")
+    assert stats == {"images": 2, "written": 2, "polygons": 1, "empty": 1}
+    assert (tmp_path / "labels" / "a.txt").read_text().strip().startswith("0 ")
+    assert (tmp_path / "labels" / "b.txt").read_text() == ""
+
+
 def test_project_dir_engine_vs_task():
     engine = cli_utils._project_dir("engine")
     task = cli_utils._project_dir("classification")

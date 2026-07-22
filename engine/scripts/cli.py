@@ -24,6 +24,7 @@ shown (missing flags fall back to defaults) — scriptable and CI-friendly::
     python cli.py export-onnx <commessa>
     python cli.py export-openvino <commessa>
     python cli.py export-dataset <commessa>
+    python cli.py convert-masks <commessa> [modello] [--class-values 1,2,3]
     python cli.py dvc-save
 """
 
@@ -656,6 +657,40 @@ def cmd_export_dataset(commessa: str | None = None, modello: str | None = None) 
     )
 
 
+def cmd_convert_masks(commessa: str | None = None, modello: str | None = None,
+                      out: str | None = None, class_values: str | None = None,
+                      min_area: float | None = None, epsilon: float | None = None) -> None:
+    """Convert a segmentation project's raster masks to YOLO-seg polygon labels.
+
+    Bridges a PyTorch semantic-segmentation dataset (``dataset/masks/``) into the
+    instance-segmentation format (``dataset/labels/`` polygons), so the same data
+    can feed a ``yolo_segmentation`` / ``rfdetr_segmentation`` project (and be
+    used with ``compare``). Runs in the ``segmentation`` env (opencv/numpy/PIL).
+    """
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+
+    script = SCRIPTS / "mask_to_polygon.py"
+    extra: list[str] = [commessa, modello]
+    if out:
+        extra += ["--out", out]
+    if class_values:
+        extra += ["--class-values", class_values]
+    if min_area is not None:
+        extra += ["--min-area", str(min_area)]
+    if epsilon is not None:
+        extra += ["--epsilon", str(epsilon)]
+    cli_utils.run_in_env("segmentation", script, extra)
+
+
 def cmd_export_onnx(commessa: str | None = None) -> None:
     """Export a trained model to ONNX (two-stage handshake, as in the BAT)."""
     if commessa is None:
@@ -819,6 +854,7 @@ MENU = f"""
  {YELLOW}10. Valuta Modello (metriche){RESET}
  {YELLOW}11. Demo Modello Pre-addestrato (COCO){RESET}
  {YELLOW}12. Confronta Backend (compare){RESET}
+ {YELLOW}13. Maschere -> Poligoni YOLO-seg (convert-masks){RESET}
  {YELLOW}0. Esci{RESET}
 ==============================================="""
 
@@ -835,6 +871,7 @@ MENU_ACTIONS = {
     "10": cmd_evaluate,
     "11": cmd_demo,
     "12": cmd_compare,
+    "13": cmd_convert_masks,
 }
 
 
@@ -842,7 +879,7 @@ def menu_loop() -> None:
     while True:
         _print_banner()
         print(MENU)
-        choice = input("Digita il numero dell'opzione (0-12): ").strip()
+        choice = input("Digita il numero dell'opzione (0-13): ").strip()
         if choice == "0":
             print("Script terminato.")
             return
@@ -937,6 +974,21 @@ def main() -> int:
     p_ds.add_argument("modello", nargs="?",
                       help="Model name from ml_pipeline.yaml; skips the interactive picker.")
 
+    p_cm = sub.add_parser("convert-masks",
+                          help="Convert semantic-seg raster masks to YOLO-seg polygon labels")
+    p_cm.add_argument("commessa", nargs="?")
+    p_cm.add_argument("modello", nargs="?",
+                      help="Model name from ml_pipeline.yaml; skips the interactive picker.")
+    p_cm.add_argument("--out", default=None,
+                      help="Output labels dir (default: <project>/dataset/labels).")
+    p_cm.add_argument("--class-values", dest="class_values", default=None,
+                      help="Comma-separated mask pixel values -> classes 0,1,... "
+                           "(multi-class). Default: binary (non-zero -> class 0).")
+    p_cm.add_argument("--min-area", dest="min_area", type=float, default=None,
+                      help="Drop components smaller than this many pixels (default: 10).")
+    p_cm.add_argument("--epsilon", type=float, default=None,
+                      help="Polygon simplification, fraction of perimeter (0 = off).")
+
     sub.add_parser("dvc-save", help="Version dataset changes with DVC")
     sub.add_parser("preprocessing", help="Launch the preprocessing tool")
     sub.add_parser("labeling", help="Launch a labeling tool")
@@ -963,6 +1015,10 @@ def main() -> int:
                  output=args.output, conf=args.conf, task=args.task)
     elif args.command == "export-dataset":
         cmd_export_dataset(args.commessa, args.modello)
+    elif args.command == "convert-masks":
+        cmd_convert_masks(args.commessa, args.modello, out=args.out,
+                          class_values=args.class_values, min_area=args.min_area,
+                          epsilon=args.epsilon)
     elif args.command == "dvc-save":
         cmd_dvc_save()
     elif args.command == "preprocessing":
