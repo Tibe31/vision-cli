@@ -141,6 +141,25 @@ Python↔batch via `set "..."` + file temporanei).
   sia `{0: cane}` sia `[cane, gatto]` (le label `.txt` hanno sempre l'id intero; i nomi
   sono solo display).
 
+### Comando `compare` — tool decisionale (2026-07-22)
+- Menu 12 / `vision compare <c> <m> --backends yolo11n,rfdetr_nano [--epochs N]`:
+  allena N backend sullo STESSO dataset e confronta mAP / ms-img / dimensione +
+  verdetto tradeoff. Solo famiglie confrontabili (detection: object_detection vs
+  object_detection_rfdetr; seg: yolo_segmentation vs rfdetr_segmentation).
+  **Sequenziale by design** (1 GPU: parallelo → OOM + timing falsato). Equità:
+  auto_split seedato condiviso (stesso split) + `--epochs` condiviso. Ogni config
+  è generato dal template del tipo (compare_utils.build_backend_config) con
+  names/nc/epochs/seed iniettati; il config del progetto è ripristinato in finally
+  (write in-place con backup del testo originale). Output: tabella a schermo +
+  `artifacts/<c>/<m>/compare/comparison.{md,json}`. Funzioni pure in
+  `compare_utils.py` (mapping model→tipo, config-gen, tabella, verdetto — unit
+  tested). `evaluate` ora scrive `inference_ms_per_image` in metrics.json (YOLO:
+  results.speed di Ultralytics; RF-DETR: loop cronometrato CUDA-synced, salta la
+  1a immagine per il warm-up). Validato e2e su GPU via CLI (yolo11n vs rfdetr_nano).
+  NOTA: il timing RF-DETR è rumoroso su val set minuscoli (warm-up); affidabile su
+  dataset reali. NOTA: README inglese è sul branch docs/readme-english (non ancora
+  mergiato) — la voce compare va aggiunta lì al merge.
+
 ### Comando `demo` — modelli COCO pretrained (2026-07-14)
 - Menu 11 / `vision demo --task detection|segmentation --backend yolo|rfdetr
   --variant V --images DIR [--conf]`: matrice 2×2 (task × backend) su cartella

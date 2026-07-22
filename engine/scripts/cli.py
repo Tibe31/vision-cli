@@ -17,6 +17,7 @@ shown (missing flags fall back to defaults) — scriptable and CI-friendly::
     python cli.py test  <commessa> [modello] [--conf-thres X] [--model-path P]
                                    [--input-size H W] [--mode pytorch|onnx]
     python cli.py evaluate <commessa> [modello] [--model-path P] [--split val]
+    python cli.py compare  <commessa> [modello] --backends yolo11n,rfdetr_nano [--epochs N]
     python cli.py demo  --task detection|segmentation --backend yolo|rfdetr
                         --variant V --images DIR [--conf X]
     python cli.py new   <commessa> <modello> <model_type>
@@ -43,6 +44,7 @@ if SCRIPTS_DIR not in sys.path:
 
 import backends
 import cli_utils
+import compare_utils
 import create_project
 import model_selector
 from config_paths import PATHS
@@ -50,6 +52,7 @@ from config_paths import PATHS
 SCRIPTS = Path(PATHS["scripts"])
 DATA = Path(PATHS["data"])
 ARTIFACTS = Path(PATHS["artifacts"])
+TEMPLATES = Path(PATHS["templates"])
 
 ALGO_CHOICES = {
     "1": "classification",
@@ -484,6 +487,124 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
     cli_utils.run_in_env(env, SCRIPTS / script_rel, extra)
 
 
+def _newest_checkpoint_size_mb(models_dir: Path, run_name: str) -> float | None:
+    """Size (MB) of the trained checkpoint under ``models/<run_name>``."""
+    run_dir = models_dir / run_name
+    candidates = list(run_dir.rglob("best.pt")) + list(run_dir.rglob("checkpoint_best_total.pth"))
+    if not candidates:
+        candidates = list(run_dir.rglob("*.pt")) + list(run_dir.rglob("*.pth"))
+    if not candidates:
+        return None
+    newest = max(candidates, key=lambda p: p.stat().st_mtime)
+    return newest.stat().st_size / (1024 * 1024)
+
+
+def cmd_compare(commessa: str | None = None, modello: str | None = None,
+                backends_arg: str | None = None, epochs: int | None = None) -> None:
+    """Train several backends on the same dataset and compare them (decision tool).
+
+    Answers "which model is better for my data?": trains each backend
+    sequentially on the project's labelled dataset (same split via a shared
+    seed, same epochs), then reports mAP, inference latency and model size plus
+    a trade-off verdict. Sequential by design — two trainings on one GPU would
+    contend for VRAM/compute and corrupt the timing.
+    """
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+
+    if not backends_arg:
+        backends_arg = input(
+            "\nBackend da confrontare, separati da virgola\n"
+            "  detection:    es. yolo11n,rfdetr_nano\n"
+            "  segmentation: es. yolo11n-seg,rfdetr_seg_nano\n> "
+        ).strip()
+    backend_list = [b.strip() for b in backends_arg.split(",") if b.strip()]
+    ok, task = compare_utils.is_comparable_set(backend_list)
+    if not ok:
+        print("[ERRORE] Servono >=2 backend della stessa famiglia (tutti detection "
+              "oppure tutti segmentation). Es: yolo11n,rfdetr_nano")
+        return
+
+    cfg_path = DATA / commessa / modello / "config.yaml"
+    if not cfg_path.exists():
+        print(f"[ERRORE] config.yaml non trovato: {cfg_path}")
+        return
+    base_config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    original_cfg_text = cfg_path.read_text(encoding="utf-8")
+    artifacts_root = ARTIFACTS / commessa / modello
+    metrics_json = artifacts_root / "metrics" / "metrics.json"
+
+    print(f"\n--- CONFRONTO {task}: {', '.join(backend_list)} ---")
+    print("Esecuzione SEQUENZIALE (una GPU: il parallelo causerebbe OOM e timing falsati).\n")
+
+    results: list = []
+    try:
+        for backend in backend_list:
+            model_type = compare_utils.model_type_for_backend(backend)
+            be = backends.get_backend(model_type)
+            if be is None:
+                print(f"[WARN] backend '{backend}' -> tipo sconosciuto '{model_type}', salto.")
+                continue
+            env = backends.env_for(model_type, None)
+            run_name = f"cmp_{backend}".replace("/", "_").replace(".", "_")
+
+            # Generate this backend's config (native format + shared params) and
+            # write it in place; restored from original_cfg_text in `finally`.
+            cfg = compare_utils.build_backend_config(
+                model_type, backend, base_config, run_name, TEMPLATES,
+                epochs=epochs, seed=int((base_config.get("auto_split") or {}).get("seed", 42)),
+            )
+            cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+
+            print(f"\n=== [{backend}] tipo={model_type} env={env} run={run_name} ===")
+            rc = cli_utils.run_in_env(env, be.train_path, [commessa, modello])
+            if rc != 0:
+                print(f"[WARN] training di '{backend}' fallito (rc={rc}); salto.")
+                results.append({"backend": backend})
+                continue
+            if be.evaluate_path:
+                cli_utils.run_in_env(env, be.evaluate_path, [commessa, modello])
+
+            row = {"backend": backend}
+            if metrics_json.exists():
+                import json
+                data = json.loads(metrics_json.read_text(encoding="utf-8")).get("metrics", {})
+                row["mAP50"] = data.get("mAP50")
+                row["mAP50_95"] = data.get("mAP50-95")
+                row["ms_per_image"] = data.get("inference_ms_per_image")
+            row["size_mb"] = _newest_checkpoint_size_mb(artifacts_root / "models", run_name)
+            results.append(row)
+    finally:
+        cfg_path.write_text(original_cfg_text, encoding="utf-8")  # always restore
+
+    if not results:
+        print("[ERRORE] Nessun risultato raccolto.")
+        return
+
+    table = compare_utils.render_table(task, commessa, modello, results)
+    verdict = compare_utils.verdict(results)
+    print("\n" + table + "\n\n" + verdict)
+
+    # Persist the comparison report.
+    out_dir = artifacts_root / "compare"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    import json
+    (out_dir / "comparison.json").write_text(
+        json.dumps({"task": task, "commessa": commessa, "modello": modello,
+                    "results": results}, indent=2), encoding="utf-8")
+    (out_dir / "comparison.md").write_text(
+        f"# Confronto {commessa}/{modello} ({task})\n\n```\n{table}\n```\n\n{verdict}\n",
+        encoding="utf-8")
+    print(f"\nReport: {out_dir / 'comparison.md'}")
+
+
 def cmd_export_dataset(commessa: str | None = None, modello: str | None = None) -> None:
     """Export a project's YOLO-labelled dataset to COCO format."""
     if commessa is None:
@@ -668,6 +789,7 @@ MENU = f"""
  {YELLOW}9. Esporta Dataset in COCO{RESET}
  {YELLOW}10. Valuta Modello (metriche){RESET}
  {YELLOW}11. Demo Modello Pre-addestrato (COCO){RESET}
+ {YELLOW}12. Confronta Backend (compare){RESET}
  {YELLOW}0. Esci{RESET}
 ==============================================="""
 
@@ -683,6 +805,7 @@ MENU_ACTIONS = {
     "9": cmd_export_dataset,
     "10": cmd_evaluate,
     "11": cmd_demo,
+    "12": cmd_compare,
 }
 
 
@@ -690,7 +813,7 @@ def menu_loop() -> None:
     while True:
         _print_banner()
         print(MENU)
-        choice = input("Digita il numero dell'opzione (0-11): ").strip()
+        choice = input("Digita il numero dell'opzione (0-12): ").strip()
         if choice == "0":
             print("Script terminato.")
             return
@@ -758,6 +881,15 @@ def main() -> int:
                         help="Checkpoint to evaluate (default: newest).")
     p_eval.add_argument("--split", default=None, help="Labelled split (default: val).")
 
+    p_cmp = sub.add_parser("compare", help="Train and compare backends on the same dataset")
+    p_cmp.add_argument("commessa", nargs="?")
+    p_cmp.add_argument("modello", nargs="?",
+                       help="Model name from ml_pipeline.yaml; skips the interactive picker.")
+    p_cmp.add_argument("--backends", dest="backends_arg", default=None,
+                       help="Comma-separated model strings, e.g. yolo11n,rfdetr_nano")
+    p_cmp.add_argument("--epochs", type=int, default=None,
+                       help="Shared epochs for a fair comparison (default: each template's).")
+
     p_demo = sub.add_parser("demo", help="Run a COCO-pretrained model on a folder of images")
     p_demo.add_argument("--task", choices=["detection", "segmentation"], default=None,
                         help="Object detection or instance segmentation (default: interactive).")
@@ -793,6 +925,8 @@ def main() -> int:
         cmd_export_openvino(args.commessa)
     elif args.command == "evaluate":
         cmd_evaluate(args.commessa, args.modello, model_file=args.model_file, split=args.split)
+    elif args.command == "compare":
+        cmd_compare(args.commessa, args.modello, backends_arg=args.backends_arg, epochs=args.epochs)
     elif args.command == "demo":
         cmd_demo(images=args.images, backend=args.backend, variant=args.variant,
                  output=args.output, conf=args.conf, task=args.task)

@@ -10,6 +10,29 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`compare` command — a model-selection decision tool**: new menu entry (12)
+  and subcommand `vision compare <project> <model> --backends yolo11n,rfdetr_nano
+  [--epochs N]`. Answers "which backend is better for *my* data?" by training
+  several backends on the **same** labelled dataset and reporting the metrics
+  that actually drive the choice — accuracy (mAP50/mAP50-95), inference latency
+  (ms/image) and model size (MB) — plus a plain-language trade-off verdict
+  ("+0.5 mAP but 16.8× slower and 22× larger → pick A for accuracy, B for
+  latency/size"). Only same-family backends are comparable: object detection
+  (YOLO box labels: `object_detection` vs `object_detection_rfdetr`) and
+  YOLO-format segmentation (`yolo_segmentation` vs `rfdetr_segmentation`).
+  Runs **sequentially by design** — two trainings on one GPU would contend for
+  VRAM/compute and corrupt the timing; the report says so. Fairness is
+  guaranteed by the shared, seeded auto-split (identical train/val split) and a
+  shared `--epochs`. Each backend's `config.yaml` is generated from its task
+  template with the dataset's `names`/`nc`, epochs and split seed injected (the
+  project's config is restored afterwards). Results are printed and saved to
+  `artifacts/<project>/<model>/compare/comparison.{md,json}` — which also fills
+  the README's "Results" table. Pure helpers live in `compare_utils.py` (unit
+  tested: model→type mapping, config generation, table + verdict); `evaluate`
+  now records `inference_ms_per_image` in `metrics.json` (from Ultralytics' own
+  speed for YOLO, a CUDA-synced timing loop for RF-DETR). Validated end-to-end
+  on GPU through the real CLI (yolo11n vs rfdetr_nano on a synthetic dataset →
+  full table + verdict; the project config is restored intact afterwards).
 - **RF-DETR instance segmentation in the training pipeline**: a new model type
   `rfdetr_segmentation` (menu: Segmentation → option 3) that trains, tests and
   evaluates RF-DETR segmentation models on your own data — previously RF-DETR

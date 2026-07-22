@@ -427,6 +427,55 @@ def test_cmd_evaluate_anomaly_explains_and_skips(tmp_path, monkeypatch, capsys):
     assert "anomalib" in capsys.readouterr().out
 
 
+def test_compare_model_type_mapping():
+    import compare_utils
+    assert compare_utils.model_type_for_backend("yolo11n") == "object_detection"
+    assert compare_utils.model_type_for_backend("yolov8s") == "object_detection"
+    assert compare_utils.model_type_for_backend("yolo11n-seg") == "yolo_segmentation"
+    assert compare_utils.model_type_for_backend("rfdetr_nano") == "object_detection_rfdetr"
+    assert compare_utils.model_type_for_backend("rfdetr_seg_nano") == "rfdetr_segmentation"
+
+
+def test_compare_comparable_set():
+    import compare_utils
+    ok, task = compare_utils.is_comparable_set(["yolo11n", "rfdetr_nano"])
+    assert ok and task == "detection"
+    ok, task = compare_utils.is_comparable_set(["yolo11n-seg", "rfdetr_seg_nano"])
+    assert ok and task == "segmentation"
+    # mixing families is rejected
+    assert compare_utils.is_comparable_set(["yolo11n", "rfdetr_seg_nano"])[0] is False
+    assert compare_utils.is_comparable_set([])[0] is False
+
+
+def test_compare_build_config_injects_shared_params(tmp_path):
+    import compare_utils
+    templates = Path(__file__).parent.parent.parent / "data" / "templates"
+    cfg = compare_utils.build_backend_config(
+        "object_detection_rfdetr", "rfdetr_nano",
+        {"names": {0: "a", 1: "b"}}, "cmp_rfdetr_nano", templates,
+        epochs=7, seed=99,
+    )
+    assert cfg["model"] == "rfdetr_nano"
+    assert cfg["run_name"] == "cmp_rfdetr_nano"
+    assert cfg["names"] == {0: "a", 1: "b"} and cfg["nc"] == 2
+    assert cfg["epochs"] == 7
+    assert cfg["auto_split"]["seed"] == 99 and cfg["auto_split"]["enabled"] is True
+
+
+def test_compare_table_and_verdict():
+    import compare_utils
+    results = [
+        {"backend": "yolo11n", "mAP50": 0.80, "mAP50_95": 0.55, "ms_per_image": 10.0, "size_mb": 5.0},
+        {"backend": "rfdetr_nano", "mAP50": 0.90, "mAP50_95": 0.65, "ms_per_image": 30.0, "size_mb": 110.0},
+    ]
+    table = compare_utils.render_table("detection", "1230", "st1", results)
+    assert "yolo11n" in table and "rfdetr_nano" in table and "mAP50-95" in table
+    v = compare_utils.verdict(results)
+    # rfdetr is more accurate but slower/larger -> trade-off sentence names both
+    assert "rfdetr_nano" in v and "yolo11n" in v
+    assert "3.0x piu' lento" in v and "22.0x piu' grande" in v
+
+
 def test_project_dir_engine_vs_task():
     engine = cli_utils._project_dir("engine")
     task = cli_utils._project_dir("classification")

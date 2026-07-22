@@ -107,6 +107,11 @@ def main() -> int:
         })
     metrics = {k: float(v) for k, v in metrics.items() if v is not None}
 
+    # Inference latency per image (Ultralytics measures it during val).
+    speed = getattr(results, "speed", None) or {}
+    if speed.get("inference") is not None:
+        metrics["inference_ms_per_image"] = float(speed["inference"])
+
     num_images = len(list((split_dir / "images").iterdir()))
     save_report("object_detection", args.commessa, args.modello, weights,
                 split_dir, num_images, metrics, artifacts_root)
