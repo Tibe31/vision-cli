@@ -24,6 +24,8 @@ shown (missing flags fall back to defaults) — scriptable and CI-friendly::
     python cli.py export-onnx <commessa>
     python cli.py export-openvino <commessa>
     python cli.py export-dataset <commessa>
+    python cli.py convert-masks <commessa> [modello] [--class-values 1,2,3]
+                                [--to-project <new> --type yolo_segmentation]
     python cli.py dvc-save
 """
 
@@ -523,7 +525,7 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
         backends_arg = input(
             "\nBackend da confrontare, separati da virgola.\n"
             "  YOLO:  yolo11n / yolov8s / yolov5m / yolov9c ...  "
-            "(v5/v8/v9/v10/v11, taglia n<s<m<l<x; -seg per la segmentation)\n"
+            "(v5/v8/v9/v10/v11, taglia n<s<m<l<x; -seg SOLO v8/v11: yolo11n-seg, yolov8s-seg)\n"
             "  RF-DETR:  rfdetr_nano|small|medium|large  "
             "(rfdetr_seg_* per la segmentation)\n"
             "  es. detection:    yolo11n,yolov8n,rfdetr_nano\n"
@@ -534,6 +536,31 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
     if not ok:
         print("[ERRORE] Servono >=2 backend della stessa famiglia (tutti detection "
               "oppure tutti segmentation). Es: yolo11n,rfdetr_nano")
+        return
+
+    # Pre-flight 1 — catch unusable model strings before the long GPU run
+    # (e.g. yolov5n-seg: YOLO segmentation is v8/v11 only).
+    bad = [msg for b in backend_list if (msg := compare_utils.invalid_backend_reason(b))]
+    if bad:
+        print("[ERRORE] Backend non validi:")
+        for msg in bad:
+            print(f"  - {msg}")
+        return
+
+    # Pre-flight 2 — compare needs YOLO-format labels (box for detection, polygons
+    # for segmentation) in dataset/labels/. A PyTorch semantic-segmentation project
+    # ships raster masks/ instead and is a different, non-comparable data format.
+    dataset_dir = DATA / commessa / modello / "dataset"
+    labels_dir = dataset_dir / "labels"
+    if not (labels_dir.is_dir() and any(labels_dir.glob("*.txt"))):
+        print(f"[ERRORE] Nessuna label YOLO (.txt) trovata in {labels_dir}.")
+        if (dataset_dir / "masks").is_dir():
+            print("  Questo progetto usa MASCHERE raster (segmentation semantica PyTorch),")
+            print("  un formato diverso. La instance segmentation YOLO/RF-DETR richiede label")
+            print("  a POLIGONI in dataset/labels/ — i due formati non sono confrontabili.")
+        else:
+            print("  compare richiede un dataset con label YOLO in dataset/labels/ "
+                  "(box per detection, poligoni per segmentation).")
         return
 
     cfg_path = DATA / commessa / modello / "config.yaml"
@@ -629,6 +656,126 @@ def cmd_export_dataset(commessa: str | None = None, modello: str | None = None) 
         "object_detection_rfdetr", script,
         [commessa, modello, "--format", "coco", "--out", str(out_dir)],
     )
+
+
+def _set_names_nc(cfg_path: Path, names: dict) -> None:
+    """Rewrite the ``names``/``nc`` fields of an instance-seg config.yaml."""
+    if not cfg_path.exists():
+        return
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    cfg["names"] = names
+    cfg["nc"] = len(names)
+    cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+
+
+def _scaffold_iseg_project(commessa: str, source: str, target: str,
+                           project_type: str, n_classes: int) -> Path | None:
+    """Create an instance-seg project and copy the source images into it.
+
+    Scaffolds ``<commessa>/<target>`` (type ``project_type``), copies the source
+    segmentation project's images into its ``dataset/images/`` and sets
+    ``names``/``nc`` from the class count. Returns the new labels dir (where the
+    converter should write) or None on failure.
+    """
+    src_images = DATA / commessa / source / "dataset" / "images"
+    if not src_images.is_dir():
+        print(f"[ERRORE] Immagini sorgente non trovate: {src_images}")
+        return None
+
+    print(f"[SCAFFOLD] Nuovo progetto instance-seg '{target}' (tipo {project_type})...")
+    for log in create_project.scaffold_project(commessa, target, project_type):
+        print(log)
+
+    dst_dataset = DATA / commessa / target / "dataset"
+    dst_images = dst_dataset / "images"
+    dst_images.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for img in sorted(src_images.iterdir()):
+        if img.suffix.lower() in (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"):
+            shutil.copy2(img, dst_images / img.name)
+            copied += 1
+    print(f"[SCAFFOLD] Copiate {copied} immagini in {dst_images}")
+
+    names = ({0: "oggetto"} if n_classes == 1
+             else {i: f"classe_{i}" for i in range(n_classes)})
+    _set_names_nc(DATA / commessa / target / "config.yaml", names)
+    return dst_dataset / "labels"
+
+
+def cmd_convert_masks(commessa: str | None = None, modello: str | None = None,
+                      out: str | None = None, class_values: str | None = None,
+                      min_area: float | None = None, epsilon: float | None = None,
+                      to_project: str | None = None,
+                      project_type: str | None = None) -> None:
+    """Convert a segmentation project's raster masks to YOLO-seg polygon labels.
+
+    Bridges a PyTorch semantic-segmentation dataset (``dataset/masks/``) into the
+    instance-segmentation format (``dataset/labels/`` polygons), so the same data
+    can feed a ``yolo_segmentation`` / ``rfdetr_segmentation`` project (and be
+    used with ``compare``). Runs in the ``segmentation`` env (opencv/numpy/PIL).
+
+    With ``to_project`` set this is a **one-shot** flow: it scaffolds a new
+    instance-seg project (``project_type``, default ``yolo_segmentation``),
+    copies the images and writes the converted labels straight into it, leaving a
+    project that is immediately trainable / comparable (no manual copying).
+    """
+    interactive = commessa is None
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+
+    # In the menu, offer the one-shot flow (create a ready-to-train instance-seg
+    # project) instead of just writing labels in place.
+    if interactive and not to_project:
+        ans = input(
+            "\nCreare un NUOVO progetto instance-seg con immagini+label convertite?\n"
+            "  Nome nuovo progetto (Invio = scrivi solo le label in-place): "
+        ).strip()
+        if ans:
+            to_project = ans
+            t = input("  Tipo [1=yolo_segmentation (default), 2=rfdetr_segmentation]: ").strip()
+            project_type = "rfdetr_segmentation" if t == "2" else "yolo_segmentation"
+
+    # One-shot mode: build the destination instance-seg project first, then aim
+    # the converter's --out at its labels folder.
+    if to_project:
+        if to_project == modello:
+            print("[ERRORE] --to-project deve avere un nome diverso dalla sorgente.")
+            return
+        ptype = project_type or "yolo_segmentation"
+        if ptype not in ("yolo_segmentation", "rfdetr_segmentation"):
+            print(f"[ERRORE] --type non valido: {ptype} "
+                  "(usa yolo_segmentation o rfdetr_segmentation).")
+            return
+        n_classes = len([v for v in class_values.split(",") if v.strip()]) if class_values else 1
+        labels_dir = _scaffold_iseg_project(commessa, modello, to_project, ptype, n_classes)
+        if labels_dir is None:
+            return
+        out = str(labels_dir)
+
+    script = SCRIPTS / "mask_to_polygon.py"
+    extra: list[str] = [commessa, modello]
+    if out:
+        extra += ["--out", out]
+    if class_values:
+        extra += ["--class-values", class_values]
+    if min_area is not None:
+        extra += ["--min-area", str(min_area)]
+    if epsilon is not None:
+        extra += ["--epsilon", str(epsilon)]
+    rc = cli_utils.run_in_env("segmentation", script, extra)
+
+    if to_project and rc == 0:
+        print(f"\n[OK] Progetto instance-seg pronto: {commessa}/{to_project}")
+        print(f"  Confronta i backend seg con:  vision compare {commessa} {to_project} "
+              "--backends yolo11n-seg,rfdetr_seg_nano")
 
 
 def cmd_export_onnx(commessa: str | None = None) -> None:
@@ -794,6 +941,7 @@ MENU = f"""
  {YELLOW}10. Valuta Modello (metriche){RESET}
  {YELLOW}11. Demo Modello Pre-addestrato (COCO){RESET}
  {YELLOW}12. Confronta Backend (compare){RESET}
+ {YELLOW}13. Maschere -> Poligoni YOLO-seg (convert-masks){RESET}
  {YELLOW}0. Esci{RESET}
 ==============================================="""
 
@@ -810,6 +958,7 @@ MENU_ACTIONS = {
     "10": cmd_evaluate,
     "11": cmd_demo,
     "12": cmd_compare,
+    "13": cmd_convert_masks,
 }
 
 
@@ -817,7 +966,7 @@ def menu_loop() -> None:
     while True:
         _print_banner()
         print(MENU)
-        choice = input("Digita il numero dell'opzione (0-12): ").strip()
+        choice = input("Digita il numero dell'opzione (0-13): ").strip()
         if choice == "0":
             print("Script terminato.")
             return
@@ -912,6 +1061,27 @@ def main() -> int:
     p_ds.add_argument("modello", nargs="?",
                       help="Model name from ml_pipeline.yaml; skips the interactive picker.")
 
+    p_cm = sub.add_parser("convert-masks",
+                          help="Convert semantic-seg raster masks to YOLO-seg polygon labels")
+    p_cm.add_argument("commessa", nargs="?")
+    p_cm.add_argument("modello", nargs="?",
+                      help="Model name from ml_pipeline.yaml; skips the interactive picker.")
+    p_cm.add_argument("--out", default=None,
+                      help="Output labels dir (default: <project>/dataset/labels).")
+    p_cm.add_argument("--class-values", dest="class_values", default=None,
+                      help="Comma-separated mask pixel values -> classes 0,1,... "
+                           "(multi-class). Default: binary (non-zero -> class 0).")
+    p_cm.add_argument("--min-area", dest="min_area", type=float, default=None,
+                      help="Drop components smaller than this many pixels (default: 10).")
+    p_cm.add_argument("--epsilon", type=float, default=None,
+                      help="Polygon simplification, fraction of perimeter (0 = off).")
+    p_cm.add_argument("--to-project", dest="to_project", default=None,
+                      help="One-shot: scaffold a new instance-seg project with this "
+                           "name, copy images and write labels into it (ready to train/compare).")
+    p_cm.add_argument("--type", dest="project_type", default=None,
+                      choices=["yolo_segmentation", "rfdetr_segmentation"],
+                      help="Type of the --to-project project (default: yolo_segmentation).")
+
     sub.add_parser("dvc-save", help="Version dataset changes with DVC")
     sub.add_parser("preprocessing", help="Launch the preprocessing tool")
     sub.add_parser("labeling", help="Launch a labeling tool")
@@ -938,6 +1108,11 @@ def main() -> int:
                  output=args.output, conf=args.conf, task=args.task)
     elif args.command == "export-dataset":
         cmd_export_dataset(args.commessa, args.modello)
+    elif args.command == "convert-masks":
+        cmd_convert_masks(args.commessa, args.modello, out=args.out,
+                          class_values=args.class_values, min_area=args.min_area,
+                          epsilon=args.epsilon, to_project=args.to_project,
+                          project_type=args.project_type)
     elif args.command == "dvc-save":
         cmd_dvc_save()
     elif args.command == "preprocessing":
