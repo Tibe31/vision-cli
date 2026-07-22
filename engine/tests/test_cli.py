@@ -550,6 +550,57 @@ def test_mask_to_yolo_lines_and_convert(tmp_path):
     assert (tmp_path / "labels" / "b.txt").read_text() == ""
 
 
+def test_set_names_nc(tmp_path):
+    import yaml as _yaml
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("names:\n  0: oggetto\nnc: 1\nmodel: keep\n")
+    cli._set_names_nc(cfg, {0: "classe_0", 1: "classe_1"})
+    data = _yaml.safe_load(cfg.read_text())
+    assert data["nc"] == 2
+    assert data["names"] == {0: "classe_0", 1: "classe_1"}
+    assert data["model"] == "keep"  # other fields untouched
+
+
+def test_convert_masks_scaffold_iseg_project(tmp_path, monkeypatch):
+    import yaml as _yaml
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+
+    # Source semantic-seg project with two images (+ a non-image to be skipped).
+    src_imgs = tmp_path / "1722" / "st1-seg" / "dataset" / "images"
+    src_imgs.mkdir(parents=True)
+    (src_imgs / "a.png").write_bytes(b"img-a")
+    (src_imgs / "b.jpg").write_bytes(b"img-b")
+    (src_imgs / "notes.txt").write_text("skip me")
+
+    def fake_scaffold(commessa, target, ptype):
+        cfg = tmp_path / commessa / target / "config.yaml"
+        cfg.parent.mkdir(parents=True, exist_ok=True)
+        cfg.write_text("names:\n  0: oggetto\nnc: 1\nmodel: yolo11s-seg\n")
+        return [f"[OK] scaffold {target} ({ptype})"]
+    monkeypatch.setattr(cli.create_project, "scaffold_project", fake_scaffold)
+
+    labels_dir = cli._scaffold_iseg_project(
+        "1722", "st1-seg", "st1-iseg", "yolo_segmentation", n_classes=1)
+
+    # Returns the destination labels dir (where the converter should write).
+    assert labels_dir == tmp_path / "1722" / "st1-iseg" / "dataset" / "labels"
+    # Only real images are copied.
+    dst_imgs = tmp_path / "1722" / "st1-iseg" / "dataset" / "images"
+    assert {p.name for p in dst_imgs.iterdir()} == {"a.png", "b.jpg"}
+    # Single class keeps the default name; other config fields survive.
+    cfg = _yaml.safe_load((tmp_path / "1722" / "st1-iseg" / "config.yaml").read_text())
+    assert cfg["nc"] == 1 and cfg["names"] == {0: "oggetto"}
+    assert cfg["model"] == "yolo11s-seg"
+
+    # Multi-class -> generated classe_0..N-1 names.
+    monkeypatch.setattr(cli.create_project, "scaffold_project", fake_scaffold)
+    cli._scaffold_iseg_project("1722", "st1-seg", "st1-multi",
+                               "rfdetr_segmentation", n_classes=3)
+    cfg2 = _yaml.safe_load((tmp_path / "1722" / "st1-multi" / "config.yaml").read_text())
+    assert cfg2["nc"] == 3
+    assert cfg2["names"] == {0: "classe_0", 1: "classe_1", 2: "classe_2"}
+
+
 def test_project_dir_engine_vs_task():
     engine = cli_utils._project_dir("engine")
     task = cli_utils._project_dir("classification")

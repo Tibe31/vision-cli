@@ -25,7 +25,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   (class splitting is numpy-only and tested in the light env; the opencv contour
   path is covered where cv2 is available). Runs in the `segmentation` env.
   Validated on a real 51-image dataset (→ 255 instance polygons, all
-  normalised).
+  normalised). A one-shot `--to-project <name> [--type yolo_segmentation|
+  rfdetr_segmentation]` (also offered interactively in the menu) does the whole
+  bridge in a single command: it scaffolds a new instance-seg project, copies
+  the images, writes the converted labels into it and sets `names`/`nc` — so a
+  semantic-seg dataset becomes a ready-to-train / ready-to-`compare` instance-seg
+  project with no manual copying. Validated end-to-end through the real CLI.
 - **`compare` command — a model-selection decision tool**: new menu entry (12)
   and subcommand `vision compare <project> <model> --backends yolo11n,rfdetr_nano
   [--epochs N]`. Answers "which backend is better for *my* data?" by training
