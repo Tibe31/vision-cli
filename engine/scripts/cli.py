@@ -66,6 +66,11 @@ ALGO_CHOICES = {
 # ANSI colours
 BLUE, RED, YELLOW, RESET = "\033[94m", "\033[91m", "\033[93m", "\033[0m"
 
+# `compare` trains every backend for the SAME number of epochs (fairness); when
+# the user doesn't pass --epochs this shared default is used instead of each
+# template's own default (which differ, e.g. YOLO 2 vs RF-DETR 50).
+DEFAULT_COMPARE_EPOCHS = 50
+
 
 def _pause() -> None:
     input("\nPremi Invio per tornare al menu principale...")
@@ -510,7 +515,13 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
     seed, same epochs), then reports mAP, inference latency and model size plus
     a trade-off verdict. Sequential by design — two trainings on one GPU would
     contend for VRAM/compute and corrupt the timing.
+
+    Every backend trains for the same number of epochs (shared ``--epochs``, or
+    :data:`DEFAULT_COMPARE_EPOCHS`) — otherwise each backend would fall back to
+    its own template default (YOLO 2 vs RF-DETR 50) and the comparison would be
+    meaningless.
     """
+    interactive = commessa is None
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
@@ -572,7 +583,17 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
     artifacts_root = ARTIFACTS / commessa / modello
     metrics_json = artifacts_root / "metrics" / "metrics.json"
 
-    print(f"\n--- CONFRONTO {task}: {', '.join(backend_list)} ---")
+    # Shared epoch count — the same for every backend, or the comparison is unfair
+    # (each template default differs). Prompt in the menu; default when scripted.
+    if epochs is None:
+        if interactive:
+            raw = input(f"\nEpoche per OGNI backend (confronto equo) "
+                        f"[{DEFAULT_COMPARE_EPOCHS}]: ").strip()
+            epochs = int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_COMPARE_EPOCHS
+        else:
+            epochs = DEFAULT_COMPARE_EPOCHS
+
+    print(f"\n--- CONFRONTO {task} — {epochs} epoche/backend: {', '.join(backend_list)} ---")
     print("Esecuzione SEQUENZIALE (una GPU: il parallelo causerebbe OOM e timing falsati).\n")
 
     results: list = []
@@ -1043,7 +1064,8 @@ def main() -> int:
                             "yolov5m, ...) and/or rfdetr_nano|small|medium|large. "
                             "e.g. yolov5n,yolov8n,yolo11n,rfdetr_nano")
     p_cmp.add_argument("--epochs", type=int, default=None,
-                       help="Shared epochs for a fair comparison (default: each template's).")
+                       help=f"Shared epochs for a fair comparison (same for every "
+                            f"backend; default: {DEFAULT_COMPARE_EPOCHS}).")
 
     p_demo = sub.add_parser("demo", help="Run a COCO-pretrained model on a folder of images")
     p_demo.add_argument("--task", choices=["detection", "segmentation"], default=None,

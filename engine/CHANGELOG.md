@@ -205,6 +205,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Fixed
+- **`compare` trained each backend for a different number of epochs**: without an
+  explicit `--epochs`, `compare` left each backend on its own template default
+  (YOLO 2 vs RF-DETR 50), so the "comparison" pitted a 2-epoch YOLO against a
+  50-epoch RF-DETR — meaningless. It now uses a single shared epoch count for
+  every backend: `--epochs` if given, otherwise a prompt (menu) / a documented
+  default (`DEFAULT_COMPARE_EPOCHS = 50`, scripted), printed up front. Fairness
+  is now enforced on epochs as well as on the seeded train/val split.
 - **Legacy YOLOv5 model names (`yolov5n`, `yolov5s`, …) failed to load**:
   Ultralytics resolves bare stems for most families (`yolo11s`, `yolov8n`,
   `yolov10n`), but the legacy YOLOv5 names only download when given the `.pt`

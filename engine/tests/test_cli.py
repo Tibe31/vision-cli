@@ -478,6 +478,20 @@ def test_compare_build_config_injects_shared_params(tmp_path):
     assert cfg["auto_split"]["seed"] == 99 and cfg["auto_split"]["enabled"] is True
 
 
+def test_compare_shared_epochs_override_template_default():
+    # A fair comparison needs the SAME epochs for every backend: the shared value
+    # must override each template's own default (YOLO 2 vs RF-DETR 50), otherwise
+    # e.g. YOLO trains 2 epochs while RF-DETR trains 50.
+    import compare_utils
+    templates = Path(__file__).parent.parent.parent / "data" / "templates"
+    base = {"names": {0: "a"}}
+    yolo = compare_utils.build_backend_config(
+        "object_detection", "yolov5n", base, "cmp_yolov5n", templates, epochs=30)
+    rfdetr = compare_utils.build_backend_config(
+        "object_detection_rfdetr", "rfdetr_nano", base, "cmp_rfdetr_nano", templates, epochs=30)
+    assert yolo["epochs"] == 30 and rfdetr["epochs"] == 30
+
+
 def test_compare_table_and_verdict():
     import compare_utils
     results = [
