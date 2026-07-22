@@ -429,9 +429,12 @@ def test_cmd_evaluate_anomaly_explains_and_skips(tmp_path, monkeypatch, capsys):
 
 def test_compare_model_type_mapping():
     import compare_utils
-    assert compare_utils.model_type_for_backend("yolo11n") == "object_detection"
-    assert compare_utils.model_type_for_backend("yolov8s") == "object_detection"
-    assert compare_utils.model_type_for_backend("yolo11n-seg") == "yolo_segmentation"
+    # any YOLO version/size maps to object_detection (Ultralytics remaps yolov5n
+    # -> yolov5nu internally, so plain names are accepted too)
+    for m in ("yolo11n", "yolov8s", "yolov5n", "yolov5s", "yolov5m", "yolov9c"):
+        assert compare_utils.model_type_for_backend(m) == "object_detection", m
+    for m in ("yolo11n-seg", "yolov8n-seg", "yolov5s-seg"):
+        assert compare_utils.model_type_for_backend(m) == "yolo_segmentation", m
     assert compare_utils.model_type_for_backend("rfdetr_nano") == "object_detection_rfdetr"
     assert compare_utils.model_type_for_backend("rfdetr_seg_nano") == "rfdetr_segmentation"
 

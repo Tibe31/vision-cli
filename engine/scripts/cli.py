@@ -521,9 +521,13 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
 
     if not backends_arg:
         backends_arg = input(
-            "\nBackend da confrontare, separati da virgola\n"
-            "  detection:    es. yolo11n,rfdetr_nano\n"
-            "  segmentation: es. yolo11n-seg,rfdetr_seg_nano\n> "
+            "\nBackend da confrontare, separati da virgola.\n"
+            "  YOLO:  yolo11n / yolov8s / yolov5m / yolov9c ...  "
+            "(v5/v8/v9/v10/v11, taglia n<s<m<l<x; -seg per la segmentation)\n"
+            "  RF-DETR:  rfdetr_nano|small|medium|large  "
+            "(rfdetr_seg_* per la segmentation)\n"
+            "  es. detection:    yolo11n,yolov8n,rfdetr_nano\n"
+            "  es. segmentation: yolo11n-seg,rfdetr_seg_nano\n> "
         ).strip()
     backend_list = [b.strip() for b in backends_arg.split(",") if b.strip()]
     ok, task = compare_utils.is_comparable_set(backend_list)
@@ -886,7 +890,9 @@ def main() -> int:
     p_cmp.add_argument("modello", nargs="?",
                        help="Model name from ml_pipeline.yaml; skips the interactive picker.")
     p_cmp.add_argument("--backends", dest="backends_arg", default=None,
-                       help="Comma-separated model strings, e.g. yolo11n,rfdetr_nano")
+                       help="Comma-separated model strings: any YOLO (yolo11n, yolov8s, "
+                            "yolov5m, ...) and/or rfdetr_nano|small|medium|large. "
+                            "e.g. yolov5n,yolov8n,yolo11n,rfdetr_nano")
     p_cmp.add_argument("--epochs", type=int, default=None,
                        help="Shared epochs for a fair comparison (default: each template's).")
 
