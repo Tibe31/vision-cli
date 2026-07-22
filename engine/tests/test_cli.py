@@ -112,6 +112,74 @@ def test_rfdetr_is_segmentation_helper():
     assert resolve_variant_class_name("boh") == "RFDETRSmall"  # default
 
 
+def test_remove_model_entry(tmp_path, monkeypatch):
+    import config_paths
+    import create_project
+    monkeypatch.setitem(config_paths.PATHS, "data", str(tmp_path))
+    (tmp_path / "C1").mkdir()
+    (tmp_path / "C1" / "ml_pipeline.yaml").write_text(
+        "project_name: C1\nmodels:\n"
+        "  - model: st1\n    type: classification\n"
+        "  - model: st2\n    type: object_detection\n"
+    )
+    removed, remaining = create_project.remove_model_entry("C1", "st1")
+    assert removed == 1 and remaining == 1
+    text = (tmp_path / "C1" / "ml_pipeline.yaml").read_text()
+    assert "st1" not in text and "st2" in text
+    # removing a non-existent model changes nothing
+    assert create_project.remove_model_entry("C1", "nope") == (0, 1)
+    # missing pipeline file -> (0, 0)
+    assert create_project.remove_model_entry("CX", "st1") == (0, 0)
+
+
+def test_cmd_remove_model_deletes_entry_and_folders(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA", tmp_path / "data")
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    import config_paths
+    monkeypatch.setitem(config_paths.PATHS, "data", str(tmp_path / "data"))
+    # project with two models, folders present
+    (tmp_path / "data" / "C1" / "st1" / "dataset").mkdir(parents=True)
+    (tmp_path / "data" / "C1" / "st1" / "config.yaml").write_text("x: 1")
+    (tmp_path / "artifacts" / "C1" / "st1" / "models").mkdir(parents=True)
+    (tmp_path / "data" / "C1" / "ml_pipeline.yaml").write_text(
+        "models:\n  - model: st1\n    type: classification\n"
+        "  - model: st2\n    type: classification\n"
+    )
+    monkeypatch.setattr(
+        cli.model_selector, "choose_model",
+        lambda commessa, modello=None: {"model": "st1", "type": "classification"},
+    )
+    monkeypatch.setattr("builtins.input", lambda *_: "s")  # confirm
+
+    cli.cmd_remove_model("C1", "st1")
+
+    assert not (tmp_path / "data" / "C1" / "st1").exists()       # data folder gone
+    assert not (tmp_path / "artifacts" / "C1" / "st1").exists()  # artifacts gone
+    ml = (tmp_path / "data" / "C1" / "ml_pipeline.yaml").read_text()
+    assert "st1" not in ml and "st2" in ml                        # entry removed, other kept
+
+
+def test_cmd_remove_model_keep_data(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA", tmp_path / "data")
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    import config_paths
+    monkeypatch.setitem(config_paths.PATHS, "data", str(tmp_path / "data"))
+    (tmp_path / "data" / "C1" / "st1").mkdir(parents=True)
+    (tmp_path / "data" / "C1" / "ml_pipeline.yaml").write_text(
+        "models:\n  - model: st1\n    type: classification\n"
+    )
+    monkeypatch.setattr(
+        cli.model_selector, "choose_model",
+        lambda commessa, modello=None: {"model": "st1", "type": "classification"},
+    )
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("no prompt with --yes"))
+
+    cli.cmd_remove_model("C1", "st1", keep_data=True, assume_yes=True)
+
+    assert (tmp_path / "data" / "C1" / "st1").exists()   # data kept
+    assert "st1" not in (tmp_path / "data" / "C1" / "ml_pipeline.yaml").read_text()
+
+
 def test_model_type_for(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "DATA", tmp_path)
     (tmp_path / "C1").mkdir()

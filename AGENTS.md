@@ -141,6 +141,14 @@ Python↔batch via `set "..."` + file temporanei).
   sia `{0: cane}` sia `[cane, gatto]` (le label `.txt` hanno sempre l'id intero; i nomi
   sono solo display).
 
+### Comando `remove-model` (2026-07-22)
+- Menu 13 / `vision remove-model <c> [m] [--keep-data] [--yes]`: rimuove un modello
+  da un progetto (voce in ml_pipeline.yaml + cartella data/<c>/<m> + artifacts/<c>/<m>).
+  Distruttivo → mostra cosa rimuove (con dimensioni) + conferma (`--yes` per script);
+  `--keep-data` rimuove solo la voce registro. Gestisce il caso "cartella già cancellata
+  a mano" (pulisce comunque ml_pipeline). Logica testabile in
+  `create_project.remove_model_entry()`. Ricorda il re-save DVC. Validato e2e via CLI.
+
 ### Comando `compare` — tool decisionale (2026-07-22)
 - Menu 12 / `vision compare <c> <m> --backends yolo11n,rfdetr_nano [--epochs N]`:
   allena N backend sullo STESSO dataset e confronta mAP / ms-img / dimensione +

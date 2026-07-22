@@ -10,6 +10,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`remove-model` command**: new menu entry (13) and subcommand
+  `vision remove-model <project> [model] [--keep-data] [--yes]` that removes a
+  model from a project cleanly — it deletes the model's entry from
+  `ml_pipeline.yaml` and (by default) its dataset folder and artifacts, instead
+  of forcing a manual edit of `ml_pipeline.yaml`. Destructive, so it prints
+  exactly what will be removed (with folder sizes) and asks for confirmation
+  (`--yes` to skip in scripts); `--keep-data` removes only the registry entry
+  and keeps the files. Handles the "folder already deleted by hand" case (it
+  still cleans the ml_pipeline entry) and reminds the user to re-run the DVC
+  save. `create_project.remove_model_entry()` holds the testable pipeline-edit
+  logic. Verified end-to-end through the real CLI.
 - **`compare` command — a model-selection decision tool**: new menu entry (12)
   and subcommand `vision compare <project> <model> --backends yolo11n,rfdetr_nano
   [--epochs N]`. Answers "which backend is better for *my* data?" by training
