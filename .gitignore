@@ -26,5 +26,8 @@ Thumbs.db
 # Environment overrides
 .env
 
-# YOLO base weights auto-downloaded to the working dir by Ultralytics
+# Shared cache for auto-downloaded pretrained base weights (Ultralytics, ...)
+data/pretrained/
+# Safety net: stray base weights should no longer land in the repo root, but
+# ignore them there too in case a task runs with an unexpected working dir.
 /*.pt

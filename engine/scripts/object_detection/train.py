@@ -31,6 +31,7 @@ scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
+import pretrained_cache
 from config_paths import PATHS
 from data_splitter import perform_auto_split
 from onnx_utils import add_onnx_metadata
@@ -174,7 +175,11 @@ def train(args: argparse.Namespace) -> None:
           f"epochs: {train_kwargs['epochs']} | batch: {train_kwargs['batch']}")
 
     try:
-        model = YOLO(model_name)
+        # Load inside the shared cache dir so any auto-download lands there (and
+        # is reused next time) instead of the repo root; then train from the
+        # original working directory.
+        with pretrained_cache.cache_cwd():
+            model = YOLO(model_name)
         results = model.train(**train_kwargs)
     finally:
         # The temporary data.yaml is no longer needed once training has started.

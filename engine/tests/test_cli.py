@@ -615,6 +615,34 @@ def test_convert_masks_scaffold_iseg_project(tmp_path, monkeypatch):
     assert cfg2["names"] == {0: "classe_0", 1: "classe_1", 2: "classe_2"}
 
 
+def test_pretrained_cache_cwd(tmp_path, monkeypatch):
+    import os
+
+    import pretrained_cache
+    cache = tmp_path / "cache"
+    monkeypatch.setitem(pretrained_cache.PATHS, "pretrained", str(cache))
+
+    prev = os.getcwd()
+    with pretrained_cache.cache_cwd() as c:
+        # Inside the context the CWD is the (auto-created) cache dir.
+        assert c == cache and cache.is_dir()
+        assert Path(os.getcwd()) == cache
+    # The working directory is always restored on exit.
+    assert os.getcwd() == prev
+
+
+def test_pretrained_cache_cwd_restores_on_error(tmp_path, monkeypatch):
+    import os
+
+    import pretrained_cache
+    monkeypatch.setitem(pretrained_cache.PATHS, "pretrained", str(tmp_path / "cache"))
+    prev = os.getcwd()
+    with pytest.raises(RuntimeError):
+        with pretrained_cache.cache_cwd():
+            raise RuntimeError("boom")
+    assert os.getcwd() == prev  # restored even when the body raises
+
+
 def test_project_dir_engine_vs_task():
     engine = cli_utils._project_dir("engine")
     task = cli_utils._project_dir("classification")

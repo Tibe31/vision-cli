@@ -205,6 +205,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Fixed
+- **Pretrained base weights cluttered the repo root and re-downloaded per
+  project**: Ultralytics downloads a bare weight name (e.g. `yolov5n.pt`) into
+  the current working directory — for the CLI, the repo root next to
+  `vision.bat` (the old `.gitignore` merely hid them with `/*.pt`). YOLO
+  training and the YOLO `demo` now load the model with the working directory set
+  to a shared cache (`data/pretrained/`, new `PATHS["pretrained"]`), so each base
+  is downloaded **once** there and reused across every project. A working-dir
+  switch (`pretrained_cache.cache_cwd()`) is used rather than an absolute path on
+  purpose: Ultralytics' legacy `yolov5n` -> `yolov5nu` remap only fires for bare
+  names, so an absolute `.../yolov5n.pt` would break the download. RF-DETR already
+  caches its weights outside the repo (torch hub), so it was unaffected.
 - **`compare` trained each backend for a different number of epochs**: without an
   explicit `--epochs`, `compare` left each backend on its own template default
   (YOLO 2 vs RF-DETR 50), so the "comparison" pitted a 2-epoch YOLO against a
