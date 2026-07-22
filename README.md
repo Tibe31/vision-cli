@@ -33,6 +33,7 @@ PyTorch/SMP, Anomalib) each running in its own isolated environment.
 - 🧩 **Pluggable backends** — one declarative registry; adding a model family is one entry. Object detection ships **two** backends (Ultralytics YOLO *and* RF-DETR); instance segmentation ships **three** (YOLO-seg, RF-DETR-seg, PyTorch/SMP).
 - 🔬 **Real metrics, not just training loss** — `evaluate` reports mAP50/mAP50-95 (detection), mask mAP / IoU / Dice (segmentation), accuracy / F1 / ROC-AUC (classification); it also runs **automatically after every training**.
 - 🧪 **Model selection built in** — `compare` trains several backends (YOLO vs RF-DETR, any version/size) on the *same* dataset and reports accuracy **vs** latency **vs** size with a plain-language trade-off verdict, so you pick the right model for *your* data — not a generic benchmark.
+- 🔀 **Format bridging** — `convert-masks` turns a semantic-segmentation dataset (raster masks) into a ready-to-train instance-segmentation project (polygon labels + config) in **one command**, so the same annotated data feeds YOLO-seg / RF-DETR-seg and `compare`.
 - 📦 **Edge-ready export** — ONNX → OpenVINO → **INT8 quantization** with *model-aware* calibration (the input normalization is picked per model family, a detail most "glue-code" pipelines get wrong).
 - 🔁 **Reproducible by construction** — every task runs in its own [uv](https://github.com/astral-sh/uv) environment with a committed lockfile; datasets are versioned with [DVC](https://dvc.org/). Clone → `uv sync` → identical environment, bit for bit.
 - 🖱️ **Interactive *and* scriptable** — a guided menu for humans, plus fully non-interactive subcommands for CI/automation (the CI drives a real train → export → inference cycle end to end).
@@ -126,6 +127,12 @@ vision.bat evaluate 1230 st1                         REM mAP / IoU / F1 on a lab
 
 REM Decide which model to use — train several on your data and compare them:
 vision.bat compare 1230 st1 --backends yolov5n,yolov8n,yolo11n,rfdetr_nano
+
+REM Reuse a semantic-segmentation dataset (raster masks) for instance segmentation:
+REM one command scaffolds a ready-to-train project (images + polygon labels + config)...
+vision.bat convert-masks 1722 st1-seg --to-project st1-iseg --type yolo_segmentation
+REM ...then compare instance-seg backends on it:
+vision.bat compare 1722 st1-iseg --backends yolo11n-seg,rfdetr_seg_nano
 
 REM Try a COCO-pretrained model on any images — no project, no training:
 vision.bat demo --task detection    --backend yolo   --variant yolo11n --images C:\photos
