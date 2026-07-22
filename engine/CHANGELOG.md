@@ -33,6 +33,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   speed for YOLO, a CUDA-synced timing loop for RF-DETR). Validated end-to-end
   on GPU through the real CLI (yolo11n vs rfdetr_nano on a synthetic dataset →
   full table + verdict; the project config is restored intact afterwards).
+- **`compare` pre-flight validation**: `compare` now fails fast with a clear
+  message *before* the long, GPU-heavy run, instead of crashing mid-training
+  with a cryptic traceback. Two checks: (1) unusable model strings are rejected
+  up front — notably `yolov5/yolov9/yolov10-seg`, since Ultralytics ships
+  segmentation weights only for **v8 and v11** (`invalid_backend_reason` in
+  `compare_utils`, unit tested); (2) the dataset must carry YOLO-format labels in
+  `dataset/labels/` (box for detection, polygons for segmentation) — a PyTorch
+  *semantic*-segmentation project (raster `masks/`, `type: segmentation`) is a
+  different, non-comparable data format and now gets an explicit explanation
+  rather than a degenerate no-annotation run + CUDA OOM. The interactive prompt
+  also spells out that YOLO `-seg` is v8/v11 only.
 - **RF-DETR instance segmentation in the training pipeline**: a new model type
   `rfdetr_segmentation` (menu: Segmentation → option 3) that trains, tests and
   evaluates RF-DETR segmentation models on your own data — previously RF-DETR

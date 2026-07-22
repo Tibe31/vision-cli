@@ -523,7 +523,7 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
         backends_arg = input(
             "\nBackend da confrontare, separati da virgola.\n"
             "  YOLO:  yolo11n / yolov8s / yolov5m / yolov9c ...  "
-            "(v5/v8/v9/v10/v11, taglia n<s<m<l<x; -seg per la segmentation)\n"
+            "(v5/v8/v9/v10/v11, taglia n<s<m<l<x; -seg SOLO v8/v11: yolo11n-seg, yolov8s-seg)\n"
             "  RF-DETR:  rfdetr_nano|small|medium|large  "
             "(rfdetr_seg_* per la segmentation)\n"
             "  es. detection:    yolo11n,yolov8n,rfdetr_nano\n"
@@ -534,6 +534,31 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
     if not ok:
         print("[ERRORE] Servono >=2 backend della stessa famiglia (tutti detection "
               "oppure tutti segmentation). Es: yolo11n,rfdetr_nano")
+        return
+
+    # Pre-flight 1 — catch unusable model strings before the long GPU run
+    # (e.g. yolov5n-seg: YOLO segmentation is v8/v11 only).
+    bad = [msg for b in backend_list if (msg := compare_utils.invalid_backend_reason(b))]
+    if bad:
+        print("[ERRORE] Backend non validi:")
+        for msg in bad:
+            print(f"  - {msg}")
+        return
+
+    # Pre-flight 2 — compare needs YOLO-format labels (box for detection, polygons
+    # for segmentation) in dataset/labels/. A PyTorch semantic-segmentation project
+    # ships raster masks/ instead and is a different, non-comparable data format.
+    dataset_dir = DATA / commessa / modello / "dataset"
+    labels_dir = dataset_dir / "labels"
+    if not (labels_dir.is_dir() and any(labels_dir.glob("*.txt"))):
+        print(f"[ERRORE] Nessuna label YOLO (.txt) trovata in {labels_dir}.")
+        if (dataset_dir / "masks").is_dir():
+            print("  Questo progetto usa MASCHERE raster (segmentation semantica PyTorch),")
+            print("  un formato diverso. La instance segmentation YOLO/RF-DETR richiede label")
+            print("  a POLIGONI in dataset/labels/ — i due formati non sono confrontabili.")
+        else:
+            print("  compare richiede un dataset con label YOLO in dataset/labels/ "
+                  "(box per detection, poligoni per segmentation).")
         return
 
     cfg_path = DATA / commessa / modello / "config.yaml"

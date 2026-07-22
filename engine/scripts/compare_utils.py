@@ -38,6 +38,30 @@ def model_type_for_backend(model_string: str) -> str:
     return "yolo_segmentation" if is_seg else "object_detection"
 
 
+# Ultralytics ships instance segmentation weights only for YOLOv8 and YOLO11 —
+# there is no yolov5/yolov9/yolov10 ``-seg``. Catch that class of typo up front
+# (a bare ``YOLO("yolov5n-seg")`` fails deep inside training with a cryptic
+# FileNotFoundError only after the run has already started).
+YOLO_SEG_FAMILIES = ("yolov8", "yolo11")
+
+
+def invalid_backend_reason(model_string: str) -> str | None:
+    """Return a human-readable reason if a backend string is unusable, else None.
+
+    Currently guards the one stable, high-confidence case: an Ultralytics YOLO
+    *segmentation* model outside the v8/v11 families (v5/v9/v10 have no ``-seg``
+    weights). RF-DETR variants are validated by their own schema and left alone.
+    """
+    s = str(model_string).strip().lower()
+    if "rfdetr" in s:
+        return None
+    if "seg" in s and not s.startswith(YOLO_SEG_FAMILIES):
+        family = s.split("-")[0] or s
+        return (f"'{model_string}': la segmentation YOLO esiste solo per v8 e v11 "
+                f"(es. yolov8n-seg, yolo11n-seg) — non per '{family}'.")
+    return None
+
+
 def is_comparable_set(backends: list[str]) -> tuple[bool, str]:
     """Return (ok, task) if all backends belong to the same comparable family.
 

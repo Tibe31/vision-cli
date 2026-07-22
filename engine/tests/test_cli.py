@@ -450,6 +450,19 @@ def test_compare_comparable_set():
     assert compare_utils.is_comparable_set([])[0] is False
 
 
+def test_compare_invalid_backend_reason():
+    import compare_utils
+    # YOLO segmentation exists only for v8/v11 — v5/v9/v10 -seg are rejected.
+    assert compare_utils.invalid_backend_reason("yolov5n-seg") is not None
+    assert compare_utils.invalid_backend_reason("yolov10s-seg") is not None
+    # Valid YOLO seg families and plain detection models pass.
+    assert compare_utils.invalid_backend_reason("yolo11n-seg") is None
+    assert compare_utils.invalid_backend_reason("yolov8s-seg") is None
+    assert compare_utils.invalid_backend_reason("yolov5n") is None
+    # RF-DETR variants are validated elsewhere, never flagged here.
+    assert compare_utils.invalid_backend_reason("rfdetr_seg_nano") is None
+
+
 def test_compare_build_config_injects_shared_params(tmp_path):
     import compare_utils
     templates = Path(__file__).parent.parent.parent / "data" / "templates"
