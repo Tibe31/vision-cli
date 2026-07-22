@@ -32,6 +32,7 @@ PyTorch/SMP, Anomalib) each running in its own isolated environment.
 
 - 🧩 **Pluggable backends** — one declarative registry; adding a model family is one entry. Object detection ships **two** backends (Ultralytics YOLO *and* RF-DETR); instance segmentation ships **three** (YOLO-seg, RF-DETR-seg, PyTorch/SMP).
 - 🔬 **Real metrics, not just training loss** — `evaluate` reports mAP50/mAP50-95 (detection), mask mAP / IoU / Dice (segmentation), accuracy / F1 / ROC-AUC (classification); it also runs **automatically after every training**.
+- 🧪 **Model selection built in** — `compare` trains several backends (YOLO vs RF-DETR, any version/size) on the *same* dataset and reports accuracy **vs** latency **vs** size with a plain-language trade-off verdict, so you pick the right model for *your* data — not a generic benchmark.
 - 📦 **Edge-ready export** — ONNX → OpenVINO → **INT8 quantization** with *model-aware* calibration (the input normalization is picked per model family, a detail most "glue-code" pipelines get wrong).
 - 🔁 **Reproducible by construction** — every task runs in its own [uv](https://github.com/astral-sh/uv) environment with a committed lockfile; datasets are versioned with [DVC](https://dvc.org/). Clone → `uv sync` → identical environment, bit for bit.
 - 🖱️ **Interactive *and* scriptable** — a guided menu for humans, plus fully non-interactive subcommands for CI/automation (the CI drives a real train → export → inference cycle end to end).
@@ -123,6 +124,9 @@ vision.bat train 1230 st1                           REM train (metrics run autom
 vision.bat test  1230 st1 --conf-thres 0.4          REM inference → annotated images + labels
 vision.bat evaluate 1230 st1                         REM mAP / IoU / F1 on a labelled split
 
+REM Decide which model to use — train several on your data and compare them:
+vision.bat compare 1230 st1 --backends yolov5n,yolov8n,yolo11n,rfdetr_nano
+
 REM Try a COCO-pretrained model on any images — no project, no training:
 vision.bat demo --task detection    --backend yolo   --variant yolo11n --images C:\photos
 vision.bat demo --task segmentation --backend rfdetr --variant nano    --images C:\photos
@@ -136,21 +140,22 @@ vision.bat demo --task segmentation --backend rfdetr --variant nano    --images 
 
 ## Results
 
+`compare` produces this table for you — it trains each backend on the same
+dataset and writes `comparison.{md,json}` (accuracy, latency, size + a verdict).
+
 <!--
-  TODO (author): replace this with a real benchmark on a public dataset
-  (e.g. a COCO subset for detection, MVTec-AD for anomaly). Train two backends
-  on the same data and paste the metrics.json table — it turns "it works" into
-  "here are the numbers". Example shape:
+  TODO (author): replace the placeholder row with a real run on a PUBLIC
+  dataset (e.g. a COCO subset for detection, MVTec-AD for anomaly) and paste
+  the numbers from artifacts/<project>/<model>/compare/comparison.md — it turns
+  "it works" into "here are the numbers".
 -->
 
-| Backend | Task | Dataset | mAP50 | mAP50-95 | ms/img (RTX 5060) |
-|---|---|---|---|---|---|
-| YOLO11n | detection | *(your dataset)* | — | — | — |
-| RF-DETR nano | detection | *(your dataset)* | — | — | — |
+| Backend | mAP50 | mAP50-95 | ms/img (RTX 5060) | size (MB) |
+|---|---|---|---|---|
+| yolo11n | — | — | — | — |
+| rfdetr_nano | — | — | — | — |
 
-Every `evaluate` (and every training's automatic evaluation) writes a
-`metrics.json` under `artifacts/<project>/<model>/metrics/`, so producing this
-table is a matter of running the same command per backend.
+*(placeholder — run `compare` on a public dataset and paste the real numbers.)*
 
 ---
 
@@ -177,7 +182,7 @@ to version dataset changes.
 
 ## Roadmap
 
-- [ ] Multi-backend `compare` command (train YOLO vs RF-DETR on one dataset → side-by-side metrics/speed/size)
+- [x] Multi-backend `compare` command (train several backends on one dataset → side-by-side metrics/speed/size)
 - [ ] Linux/macOS support
 - [ ] Model serving (ONNX-runtime / FastAPI endpoint)
 - [ ] Anomaly detection on GPU (Anomalib Engine-API upgrade)
