@@ -23,6 +23,7 @@ dependencies = [
     "pyyaml",
     "onnx",
     "onnxruntime>=1.27.0",
+    "openvino>=2026.2.1",
 ]
 
 [tool.uv]

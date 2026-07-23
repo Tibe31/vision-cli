@@ -10,6 +10,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **Test the exported OpenVINO IR** (`--openvino`, or a third choice in the
+  interactive engine prompt): runs a run's `openvino_models/<stem>/<stem>.xml`
+  via the OpenVINO runtime, reusing the same postprocessing as the checkpoint so
+  the exported IR can be validated before edge deployment. Wired for
+  **classification** (verified identical logits to PyTorch) and **RF-DETR
+  detection** (a `_OpenvinoRFDETR` wrapper mirroring the ONNX one — verified
+  identical detections to the checkpoint on a real image). `openvino` was added
+  to those two envs; the engine is picked from the `.xml` extension of
+  `--model-path`. YOLO and SMP segmentation OpenVINO are not wired yet (YOLO
+  needs Ultralytics' native OpenVINO layout rather than the `mo`/`ovc` IR). The
+  test engine selection (checkpoint / ONNX / OpenVINO) is now a single generic
+  prompt driven by which artefacts a run actually has.
 - **Pick which trained model to test/evaluate**: `test` and `evaluate` now let
   you choose among **all** the models under a project's `models/` dir — every
   run, whether from a normal training or a `compare` — instead of silently using

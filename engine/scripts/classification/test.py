@@ -77,6 +77,28 @@ def load_onnx(onnx_path: str):
     return session, inp.name, input_shape, num_classes
 
 
+def load_openvino(xml_path: str):
+    """Open an OpenVINO IR classification model; return (compiled, out_port, input_shape, num_classes).
+
+    Same input/output contract as the ONNX model (the IR is converted from it):
+    ``(batch, C, H, W)`` input in [0, 1], ``(batch, num_classes)`` logits.
+    """
+    import openvino as ov
+
+    core = ov.Core()
+    device = "GPU" if "GPU" in core.available_devices else "CPU"
+    compiled = core.compile_model(core.read_model(xml_path), device)
+    inp, out = compiled.input(0), compiled.output(0)
+    # The batch axis may be dynamic (exported with dynamic_axes), so read the
+    # static C/H/W and class dims from the partial shape rather than .shape.
+    ips, ops = inp.get_partial_shape(), out.get_partial_shape()
+    c, h, w = ips[1].get_length(), ips[2].get_length(), ips[3].get_length()
+    input_shape = (int(h), int(w), int(c))
+    out_dim = ops[len(ops) - 1].get_length()
+    num_classes = 2 if out_dim == 1 else out_dim
+    return compiled, out, input_shape, num_classes
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Interactive classification testing (PyTorch).")
     parser.add_argument("commessa", help="Project ID (e.g. 1870)")
@@ -112,13 +134,19 @@ def main() -> None:
         "cuda" if torch.cuda.is_available() else "cpu"
     )
     # The engine is implied by the model file's extension: .onnx -> ONNX Runtime,
-    # otherwise the PyTorch checkpoint.
-    use_onnx = model_path.lower().endswith(".onnx")
-    model = session = input_name = None
-    if use_onnx:
+    # .xml -> OpenVINO, otherwise the PyTorch checkpoint.
+    lower = model_path.lower()
+    model = session = input_name = compiled = ov_out = None
+    if lower.endswith(".onnx"):
+        engine_kind = "onnx"
         session, input_name, input_shape, num_classes = load_onnx(model_path)
         engine = f"ONNX ({'/'.join(session.get_providers())})"
+    elif lower.endswith(".xml"):
+        engine_kind = "openvino"
+        compiled, ov_out, input_shape, num_classes = load_openvino(model_path)
+        engine = "OpenVINO"
     else:
+        engine_kind = "pytorch"
         model, input_shape, num_classes = load_model(model_path, device)
         engine = f"PyTorch ({'GPU' if device.type == 'cuda' else 'CPU'})"
     print(f"[INFO] Engine: {engine}")
@@ -161,9 +189,12 @@ def main() -> None:
             # BGR->RGB, [0,1], CHW (matches training's ToTensor on RGB PIL images)
             rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype("float32") / 255.0
 
-            if use_onnx:
+            if engine_kind == "onnx":
                 inp = np.transpose(rgb, (2, 0, 1))[None]  # (1, C, H, W)
                 logits = torch.from_numpy(session.run(None, {input_name: inp})[0])
+            elif engine_kind == "openvino":
+                inp = np.transpose(rgb, (2, 0, 1))[None].astype("float32")
+                logits = torch.from_numpy(np.asarray(compiled(inp)[ov_out]))
             else:
                 tensor = torch.from_numpy(rgb).permute(2, 0, 1).unsqueeze(0).to(device)
                 with torch.no_grad():

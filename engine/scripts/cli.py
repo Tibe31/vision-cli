@@ -307,7 +307,8 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
 def cmd_test(commessa: str | None = None, modello: str | None = None,
              conf_thres: float | None = None, model_file: str | None = None,
              input_size: list | None = None, mode: str | None = None,
-             run: str | None = None, use_onnx: bool = False) -> None:
+             run: str | None = None, use_onnx: bool = False,
+             use_openvino: bool = False) -> None:
     """Run inference/testing for the selected commessa/modello.
 
     Passing ``modello`` (``vision test <commessa> <modello> [flags]``) selects
@@ -342,8 +343,9 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     explicit_model_file = model_file is not None
     runs = _discover_models(commessa, modello, model_type)
     chosen = _select_run(runs, modello, run, non_interactive)
-    if chosen is None and use_onnx and runs:
-        chosen = runs[0]  # --onnx without --run: newest model
+    # --onnx/--openvino without --run: act on the newest model.
+    if chosen is None and (use_onnx or use_openvino) and runs:
+        chosen = runs[0]
     env_hint = model.get("env")
     if chosen:
         model_type = chosen["model_type"]
@@ -351,23 +353,32 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         if not explicit_model_file:
             model_file = chosen["checkpoint"]
 
-    # Offer/apply the ONNX variant (pass the .onnx as --model-path; Ultralytics
-    # and the segmentation script consume it, RF-DETR cannot). Skipped when the
-    # caller passed an explicit --model-path.
-    if not explicit_model_file:
-        onnx_path = chosen["onnx"] if chosen else None
-        want_onnx = use_onnx
-        if not want_onnx and not non_interactive and onnx_path and model_type in _ONNX_TESTABLE:
-            ans = input("\nTestare il modello [1] base (checkpoint) o [2] ONNX? [1]: ").strip()
-            want_onnx = ans == "2"
-        if want_onnx:
-            if not onnx_path:
-                print("[AVVISO] Nessun file ONNX trovato per questo modello; uso il checkpoint.")
-            elif model_type not in _ONNX_TESTABLE:
-                print(f"[AVVISO] Test ONNX non disponibile per '{model_type}'; uso il checkpoint.")
+    # Offer/apply an inference engine (checkpoint / ONNX / OpenVINO). The chosen
+    # artefact is passed as --model-path and each backend's test script picks the
+    # engine from the extension (.onnx / .xml). Skipped with an explicit --model-path.
+    if not explicit_model_file and chosen:
+        engines = [("base", chosen["checkpoint"])]
+        if chosen.get("onnx") and model_type in _ONNX_TESTABLE:
+            engines.append(("onnx", chosen["onnx"]))
+        if chosen.get("openvino") and model_type in _OPENVINO_TESTABLE:
+            engines.append(("openvino", chosen["openvino"]))
+        picked = "openvino" if use_openvino else "onnx" if use_onnx else None
+        if picked is None and not non_interactive and len(engines) > 1:
+            labels = {"base": "base (checkpoint)", "onnx": "ONNX", "openvino": "OpenVINO"}
+            print("\nEngine di inferenza:")
+            for i, (name, _) in enumerate(engines, 1):
+                print(f"  [{i}] {labels[name]}")
+            raw = input(f"Quale engine? [1-{len(engines)}, Invio = 1]: ").strip()
+            idx = int(raw) if raw.isdigit() and 1 <= int(raw) <= len(engines) else 1
+            picked = engines[idx - 1][0]
+        if picked and picked != "base":
+            avail = dict(engines)
+            if picked in avail:
+                model_file = avail[picked]
+                print(f"[INFO] Engine: {picked} -> {model_file}")
             else:
-                model_file = onnx_path
-                print(f"[INFO] Inferenza su ONNX: {onnx_path}")
+                print(f"[AVVISO] Engine '{picked}' non disponibile per questo modello; "
+                      "uso il checkpoint.")
 
     backend = backends.get_backend(model_type)
     if backend is None:
@@ -586,6 +597,19 @@ def _find_onnx(onnx_dir: Path, name: str) -> str | None:
     return None
 
 
+def _find_openvino(ov_dir: Path, name: str) -> str | None:
+    """Locate a run's exported OpenVINO IR (``.xml``), converted from its ONNX.
+
+    Mirrors the ONNX naming: the IR lives in ``openvino_models/<stem>/<stem>.xml``
+    where ``<stem>`` is the ONNX stem (``<run>_best`` or ``<name>``).
+    """
+    for stem in (f"{name}_best", name):
+        cand = ov_dir / stem / f"{stem}.xml"
+        if cand.exists():
+            return str(cand)
+    return None
+
+
 def _discover_models(commessa: str, modello: str, project_type: str) -> list:
     """List every trained model under the project's ``models/`` dir.
 
@@ -598,6 +622,7 @@ def _discover_models(commessa: str, modello: str, project_type: str) -> list:
     """
     models_dir = ARTIFACTS / commessa / modello / "models"
     onnx_dir = ARTIFACTS / commessa / modello / "onnx_models"
+    ov_dir = ARTIFACTS / commessa / modello / "openvino_models"
     if not models_dir.is_dir():
         return []
     found: dict[str, Path] = {}  # run/model name -> checkpoint
@@ -612,6 +637,7 @@ def _discover_models(commessa: str, modello: str, project_type: str) -> list:
              "model_type": _infer_model_type(project_type, ckpt),
              "checkpoint": str(ckpt),
              "onnx": _find_onnx(onnx_dir, name),
+             "openvino": _find_openvino(ov_dir, name),
              "_mtime": ckpt.stat().st_mtime}
             for name, ckpt in found.items()]
     runs.sort(key=lambda r: r["_mtime"], reverse=True)
@@ -663,6 +689,11 @@ def _select_run(runs: list, modello: str, run_arg: str | None,
 # (masks) is not supported yet.
 _ONNX_TESTABLE = {"object_detection", "yolo_segmentation", "segmentation",
                   "classification", "object_detection_rfdetr"}
+
+# Backends whose test script runs the OpenVINO IR (.xml) via --model-path
+# (openvino-runtime inference reusing the same postprocessing). YOLO and SMP
+# segmentation are not wired for OpenVINO yet.
+_OPENVINO_TESTABLE = {"classification", "object_detection_rfdetr"}
 
 
 def cmd_compare(commessa: str | None = None, modello: str | None = None,
@@ -1229,8 +1260,10 @@ def main() -> int:
                         help="Test a specific trained model under the project's models/ dir "
                              "(run name, e.g. cmp_rfdetr_nano or a substring like rfdetr_nano).")
     p_test.add_argument("--onnx", dest="use_onnx", action="store_true",
-                        help="Test the exported ONNX model instead of the base checkpoint "
-                             "(YOLO / segmentation; not available for RF-DETR).")
+                        help="Test the exported ONNX model instead of the base checkpoint.")
+    p_test.add_argument("--openvino", dest="use_openvino", action="store_true",
+                        help="Test the exported OpenVINO IR (.xml) instead of the base "
+                             "checkpoint (classification / RF-DETR detection).")
 
     p_onnx = sub.add_parser("export-onnx", help="Export a model to ONNX")
     p_onnx.add_argument("commessa", nargs="?")
@@ -1311,7 +1344,7 @@ def main() -> int:
     elif args.command == "test":
         cmd_test(args.commessa, args.modello, conf_thres=args.conf_thres,
                  model_file=args.model_file, input_size=args.input_size, mode=args.mode,
-                 run=args.run, use_onnx=args.use_onnx)
+                 run=args.run, use_onnx=args.use_onnx, use_openvino=args.use_openvino)
     elif args.command == "export-onnx":
         cmd_export_onnx(args.commessa)
     elif args.command == "export-openvino":

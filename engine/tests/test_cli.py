@@ -734,6 +734,8 @@ def test_onnx_testable_backends():
               "classification", "object_detection_rfdetr"):
         assert t in cli._ONNX_TESTABLE
     assert "rfdetr_segmentation" not in cli._ONNX_TESTABLE
+    # OpenVINO testing currently covers classification and RF-DETR detection.
+    assert cli._OPENVINO_TESTABLE == {"classification", "object_detection_rfdetr"}
 
 
 def test_find_onnx_naming(tmp_path):
@@ -742,6 +744,31 @@ def test_find_onnx_naming(tmp_path):
     assert cli._find_onnx(tmp_path, "run_a") == str(tmp_path / "run_a_best.onnx")
     assert cli._find_onnx(tmp_path, "run_b") == str(tmp_path / "run_b.onnx")
     assert cli._find_onnx(tmp_path, "missing") is None
+
+
+def test_find_openvino_naming(tmp_path):
+    # IR lives in openvino_models/<stem>/<stem>.xml with the ONNX stem.
+    (tmp_path / "run_a_best").mkdir()
+    (tmp_path / "run_a_best" / "run_a_best.xml").write_bytes(b"x")
+    (tmp_path / "run_b").mkdir()
+    (tmp_path / "run_b" / "run_b.xml").write_bytes(b"x")
+    assert cli._find_openvino(tmp_path, "run_a") == str(tmp_path / "run_a_best" / "run_a_best.xml")
+    assert cli._find_openvino(tmp_path, "run_b") == str(tmp_path / "run_b" / "run_b.xml")
+    assert cli._find_openvino(tmp_path, "missing") is None
+
+
+def test_discover_models_reports_openvino(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path)
+    root = tmp_path / "1870" / "st1"
+    ckpt = root / "models" / "m1.pt"
+    ckpt.parent.mkdir(parents=True)
+    ckpt.write_bytes(b"x")
+    ir = root / "openvino_models" / "m1" / "m1.xml"
+    ir.parent.mkdir(parents=True)
+    ir.write_bytes(b"x")
+    runs = cli._discover_models("1870", "st1", "classification")
+    assert runs[0]["openvino"] == str(ir)
+    assert runs[0]["onnx"] is None
 
 
 def test_project_dir_engine_vs_task():
