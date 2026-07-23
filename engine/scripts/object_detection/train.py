@@ -31,6 +31,7 @@ scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
+import pretrained_cache
 from config_paths import PATHS
 from data_splitter import perform_auto_split
 from onnx_utils import add_onnx_metadata
@@ -138,6 +139,13 @@ def train(args: argparse.Namespace) -> None:
         config = yaml.safe_load(f) or {}
 
     model_name = config.get("model") or config.get("weights") or DEFAULT_MODEL
+    # Ultralytics resolves bare stems for most families, but legacy YOLOv5 names
+    # (e.g. "yolov5n") only download when given the ".pt" suffix — which also
+    # triggers the yolov5n -> yolov5nu remap. Appending ".pt" to any
+    # extensionless model name is harmless ("yolo11s" -> "yolo11s.pt" works too)
+    # and fixes the legacy names; explicit ".yaml"/".pt"/paths are left as-is.
+    if model_name and not Path(model_name).suffix:
+        model_name += ".pt"
     imgsz = config.get("imgsz", config.get("img", 640))
     artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
     run_name = config.get("run_name", f"{args.commessa}_{args.modello}")
@@ -167,7 +175,11 @@ def train(args: argparse.Namespace) -> None:
           f"epochs: {train_kwargs['epochs']} | batch: {train_kwargs['batch']}")
 
     try:
-        model = YOLO(model_name)
+        # Load inside the shared cache dir so any auto-download lands there (and
+        # is reused next time) instead of the repo root; then train from the
+        # original working directory.
+        with pretrained_cache.cache_cwd():
+            model = YOLO(model_name)
         results = model.train(**train_kwargs)
     finally:
         # The temporary data.yaml is no longer needed once training has started.

@@ -478,6 +478,20 @@ def test_compare_build_config_injects_shared_params(tmp_path):
     assert cfg["auto_split"]["seed"] == 99 and cfg["auto_split"]["enabled"] is True
 
 
+def test_compare_shared_epochs_override_template_default():
+    # A fair comparison needs the SAME epochs for every backend: the shared value
+    # must override each template's own default (YOLO 2 vs RF-DETR 50), otherwise
+    # e.g. YOLO trains 2 epochs while RF-DETR trains 50.
+    import compare_utils
+    templates = Path(__file__).parent.parent.parent / "data" / "templates"
+    base = {"names": {0: "a"}}
+    yolo = compare_utils.build_backend_config(
+        "object_detection", "yolov5n", base, "cmp_yolov5n", templates, epochs=30)
+    rfdetr = compare_utils.build_backend_config(
+        "object_detection_rfdetr", "rfdetr_nano", base, "cmp_rfdetr_nano", templates, epochs=30)
+    assert yolo["epochs"] == 30 and rfdetr["epochs"] == 30
+
+
 def test_compare_table_and_verdict():
     import compare_utils
     results = [
@@ -599,6 +613,34 @@ def test_convert_masks_scaffold_iseg_project(tmp_path, monkeypatch):
     cfg2 = _yaml.safe_load((tmp_path / "1722" / "st1-multi" / "config.yaml").read_text())
     assert cfg2["nc"] == 3
     assert cfg2["names"] == {0: "classe_0", 1: "classe_1", 2: "classe_2"}
+
+
+def test_pretrained_cache_cwd(tmp_path, monkeypatch):
+    import os
+
+    import pretrained_cache
+    cache = tmp_path / "cache"
+    monkeypatch.setitem(pretrained_cache.PATHS, "pretrained", str(cache))
+
+    prev = os.getcwd()
+    with pretrained_cache.cache_cwd() as c:
+        # Inside the context the CWD is the (auto-created) cache dir.
+        assert c == cache and cache.is_dir()
+        assert Path(os.getcwd()) == cache
+    # The working directory is always restored on exit.
+    assert os.getcwd() == prev
+
+
+def test_pretrained_cache_cwd_restores_on_error(tmp_path, monkeypatch):
+    import os
+
+    import pretrained_cache
+    monkeypatch.setitem(pretrained_cache.PATHS, "pretrained", str(tmp_path / "cache"))
+    prev = os.getcwd()
+    with pytest.raises(RuntimeError):
+        with pretrained_cache.cache_cwd():
+            raise RuntimeError("boom")
+    assert os.getcwd() == prev  # restored even when the body raises
 
 
 def test_project_dir_engine_vs_task():

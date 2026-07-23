@@ -17,6 +17,13 @@ import os
 import sys
 from pathlib import Path
 
+# Ensure the shared scripts/ directory is importable (pretrained_cache).
+scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if scripts_dir not in sys.path:
+    sys.path.append(scripts_dir)
+
+import pretrained_cache  # noqa: E402
+
 # No runtime auto-install (see train.py); everything needed is pinned.
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
@@ -55,7 +62,10 @@ def main() -> int:
 
     out = Path(args.output)
     os.makedirs(out, exist_ok=True)
-    model = YOLO(model_name)  # auto-downloads the COCO-pretrained weights
+    # Load inside the shared cache dir so the COCO weights download there (and are
+    # reused) instead of the current working directory.
+    with pretrained_cache.cache_cwd():
+        model = YOLO(model_name)  # auto-downloads the COCO-pretrained weights
     model.predict(
         source=args.images, conf=args.conf, device=device,
         project=str(out.parent), name=out.name, exist_ok=True,

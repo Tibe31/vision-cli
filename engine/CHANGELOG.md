@@ -204,6 +204,35 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   (`means=[0.485,0.456,0.406]`, `stds=[0.229,0.224,0.225]`), so INT8 calibration
   is accurate.
 
+### Fixed
+- **Pretrained base weights cluttered the repo root and re-downloaded per
+  project**: Ultralytics downloads a bare weight name (e.g. `yolov5n.pt`) into
+  the current working directory — for the CLI, the repo root next to
+  `vision.bat` (the old `.gitignore` merely hid them with `/*.pt`). YOLO
+  training and the YOLO `demo` now load the model with the working directory set
+  to a shared cache (`data/pretrained/`, new `PATHS["pretrained"]`), so each base
+  is downloaded **once** there and reused across every project. A working-dir
+  switch (`pretrained_cache.cache_cwd()`) is used rather than an absolute path on
+  purpose: Ultralytics' legacy `yolov5n` -> `yolov5nu` remap only fires for bare
+  names, so an absolute `.../yolov5n.pt` would break the download. RF-DETR already
+  caches its weights outside the repo (torch hub), so it was unaffected.
+- **`compare` trained each backend for a different number of epochs**: without an
+  explicit `--epochs`, `compare` left each backend on its own template default
+  (YOLO 2 vs RF-DETR 50), so the "comparison" pitted a 2-epoch YOLO against a
+  50-epoch RF-DETR — meaningless. It now uses a single shared epoch count for
+  every backend: `--epochs` if given, otherwise a prompt (menu) / a documented
+  default (`DEFAULT_COMPARE_EPOCHS = 50`, scripted), printed up front. Fairness
+  is now enforced on epochs as well as on the seeded train/val split.
+- **Legacy YOLOv5 model names (`yolov5n`, `yolov5s`, …) failed to load**:
+  Ultralytics resolves bare stems for most families (`yolo11s`, `yolov8n`,
+  `yolov10n`), but the legacy YOLOv5 names only download when given the `.pt`
+  suffix — which is also what triggers the `yolov5n` -> `yolov5nu` remap. The
+  detection/YOLO-seg training wrapper passed the config `model` string verbatim
+  to `YOLO()`, so `model: yolov5n` (and `compare --backends yolov5n,…`) aborted
+  with `FileNotFoundError: 'yolov5n' does not exist`. `object_detection/train.py`
+  now appends `.pt` to any extensionless model name (harmless for the others,
+  `.yaml`/`.pt`/paths left as-is), so all YOLO generations train uniformly.
+
 ### Changed
 - **Unified dataset splitter**: object detection, classification and
   segmentation each shipped their own auto-split implementation (plus a

@@ -83,6 +83,9 @@ PATHS: dict[str, str] = {
     "artifacts": os.path.join(AI_DATA_ROOT, "artifacts"),
     "data": os.path.join(AI_DATA_ROOT, "data"),
     "templates": os.path.join(AI_DATA_ROOT, "templates"),
+    # Shared cache for auto-downloaded pretrained base weights (e.g. Ultralytics
+    # yolov5n.pt). Kept out of the repo root and reused across all projects.
+    "pretrained": os.path.join(AI_DATA_ROOT, "pretrained"),
 
     # --- Shared orchestration scripts ---
     "model_selector": os.path.join(SCRIPTS_DIR, "model_selector.py"),
