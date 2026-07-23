@@ -205,6 +205,27 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Fixed
+- **RF-DETR ONNX export dumped the entire ONNX graph to the console**: the
+  export ran with `verbose=True`, printing hundreds of illegible `%node : ...`
+  lines. It now passes `verbose=False` (also quiets torch.onnx/export logging to
+  "error"); the concise "Conversione ONNX completata" line remains.
+- **Noisy RF-DETR evaluation output**: the evaluate step spammed deprecation
+  `FutureWarning`s and informational rf-detr WARNING logs (DINOv2 backbone not
+  loaded — expected when finetuning — and "not optimized for inference"). These
+  are now silenced (`LOG_LEVEL=ERROR` set before import + a FutureWarning
+  filter); real errors still surface. Note: RF-DETR is intentionally left
+  un-"optimized for inference" — `optimize_for_inference` would run it in FP16
+  while Ultralytics YOLO is timed in FP32, making the `compare` latency
+  apples-to-oranges.
+- **`compare` left the project's `metrics/` holding a throwaway backend's
+  numbers**: each backend reuses the per-model `evaluate`, which writes
+  `metrics/metrics.json` (and YOLO a `metrics/val_run/`); after a comparison the
+  project's `metrics/` was left describing the last `cmp_*` run, not its real
+  model, next to the correct `compare/` report. `compare` now snapshots and
+  restores `metrics/` (like it already does for `config.yaml`) and removes a
+  `val_run/` it created. It also deletes any stale `metrics.json` **before** each
+  backend's evaluate, so a failed evaluate can't have the previous backend's
+  numbers misread as the current one's.
 - **Pretrained base weights cluttered the repo root and re-downloaded per
   project**: Ultralytics downloads a bare weight name (e.g. `yolov5n.pt`) into
   the current working directory — for the CLI, the repo root next to

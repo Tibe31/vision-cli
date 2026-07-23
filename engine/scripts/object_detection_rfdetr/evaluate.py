@@ -18,7 +18,19 @@ Usage::
 import argparse
 import os
 import sys
+import warnings
 from pathlib import Path
+
+# Quieten RF-DETR's evaluation noise before it is imported: its logger reads
+# LOG_LEVEL at setup (so this must be set first), and the deprecation
+# FutureWarnings fire at import time. This silences the informational WARNING
+# logs (DINOv2 backbone not loaded — expected when finetuning — and "not
+# optimized for inference"). We deliberately do NOT call optimize_for_inference:
+# it would run RF-DETR in FP16 while Ultralytics YOLO is timed in FP32, making
+# the `compare` latency apples-to-oranges. This script reports its own metrics
+# table; real errors still surface (level ERROR). A user override is respected.
+os.environ.setdefault("LOG_LEVEL", "ERROR")
+warnings.filterwarnings("ignore", category=FutureWarning)
 
 import numpy as np
 

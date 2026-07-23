@@ -119,7 +119,9 @@ def _export_onnx(model, config: dict, artifacts_root: Path, run_name: str) -> No
     onnx_dir.mkdir(parents=True, exist_ok=True)
 
     export_dir = onnx_dir / f"{run_name}_export"
-    model.export(output_dir=str(export_dir), opset_version=17)
+    # verbose=False: don't dump the whole ONNX graph to stdout (hundreds of
+    # illegible lines) — it also sets torch.onnx/export logging to "error".
+    model.export(output_dir=str(export_dir), opset_version=17, verbose=False)
 
     produced = sorted(export_dir.glob("*.onnx"))
     if not produced:

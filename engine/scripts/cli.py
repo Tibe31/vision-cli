@@ -581,7 +581,15 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
     base_config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
     original_cfg_text = cfg_path.read_text(encoding="utf-8")
     artifacts_root = ARTIFACTS / commessa / modello
-    metrics_json = artifacts_root / "metrics" / "metrics.json"
+    metrics_dir = artifacts_root / "metrics"
+    metrics_json = metrics_dir / "metrics.json"
+    # compare reuses each backend's per-model evaluate, which writes into the
+    # project's own metrics/ (metrics.json + a val_run/ from YOLO). Snapshot that
+    # state so we can restore it afterwards — the authoritative comparison lives
+    # in compare/, and the project's metrics/ must not be left holding one
+    # backend's stale numbers.
+    original_metrics = metrics_json.read_text(encoding="utf-8") if metrics_json.exists() else None
+    val_run_existed = (metrics_dir / "val_run").exists()
 
     # Shared epoch count — the same for every backend, or the comparison is unfair
     # (each template default differs). Prompt in the menu; default when scripted.
@@ -621,6 +629,10 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
                 print(f"[WARN] training di '{backend}' fallito (rc={rc}); salto.")
                 results.append({"backend": backend})
                 continue
+            # Remove any prior metrics.json so a failed evaluate can't leave the
+            # previous backend's numbers to be misread as this one's.
+            if metrics_json.exists():
+                metrics_json.unlink()
             if be.evaluate_path:
                 cli_utils.run_in_env(env, be.evaluate_path, [commessa, modello])
 
@@ -635,6 +647,17 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
             results.append(row)
     finally:
         cfg_path.write_text(original_cfg_text, encoding="utf-8")  # always restore
+        # Restore the project's metrics/ to its pre-compare state: the leftover
+        # metrics.json would otherwise describe a throwaway cmp_* run, not the
+        # project's real model.
+        if original_metrics is not None:
+            metrics_json.parent.mkdir(parents=True, exist_ok=True)
+            metrics_json.write_text(original_metrics, encoding="utf-8")
+        elif metrics_json.exists():
+            metrics_json.unlink()
+        val_run = metrics_dir / "val_run"
+        if val_run.exists() and not val_run_existed:
+            shutil.rmtree(val_run, ignore_errors=True)
 
     if not results:
         print("[ERRORE] Nessun risultato raccolto.")
