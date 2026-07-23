@@ -643,6 +643,46 @@ def test_pretrained_cache_cwd_restores_on_error(tmp_path, monkeypatch):
     assert os.getcwd() == prev  # restored even when the body raises
 
 
+def test_compare_runs_and_select(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path)
+
+    root = tmp_path / "1942" / "obj"
+    ck_yolo = root / "models" / "cmp_yolov5n" / "weights" / "best.pt"
+    ck_rf = root / "models" / "cmp_rfdetr_nano" / "checkpoint_best_total.pth"
+    for c in (ck_yolo, ck_rf):
+        c.parent.mkdir(parents=True, exist_ok=True)
+        c.write_bytes(b"x")
+    (root / "compare").mkdir(parents=True, exist_ok=True)
+    (root / "compare" / "comparison.json").write_text(json.dumps({"results": [
+        {"backend": "yolov5n", "model_type": "object_detection",
+         "run_name": "cmp_yolov5n", "checkpoint": str(ck_yolo)},
+        {"backend": "rfdetr_nano", "model_type": "object_detection_rfdetr",
+         "run_name": "cmp_rfdetr_nano", "checkpoint": str(ck_rf)},
+        {"backend": "gone", "model_type": "object_detection",
+         "run_name": "cmp_gone", "checkpoint": str(root / "models" / "cmp_gone" / "best.pt")},
+        {"backend": "failed", "model_type": "object_detection"},  # no checkpoint
+    ]}))
+
+    # Only backends with a checkpoint on disk are selectable.
+    runs = cli._compare_runs("1942", "obj")
+    assert [r["backend"] for r in runs] == ["yolov5n", "rfdetr_nano"]
+
+    # --run selects by backend name; overrides type + checkpoint.
+    assert cli._select_compare_run("1942", "obj", "rfdetr_nano", True) == \
+        ("object_detection_rfdetr", str(ck_rf))
+    # Unknown run, or non-interactive without --run, falls back to the project model.
+    assert cli._select_compare_run("1942", "obj", "nope", True) == (None, None)
+    assert cli._select_compare_run("1942", "obj", None, True) == (None, None)
+    # No comparison at all -> nothing selectable.
+    assert cli._compare_runs("1942", "other") == []
+
+    # Interactive pick of the 2nd entry.
+    monkeypatch.setattr("builtins.input", lambda *a, **k: "2")
+    assert cli._select_compare_run("1942", "obj", None, False) == \
+        ("object_detection_rfdetr", str(ck_rf))
+
+
 def test_project_dir_engine_vs_task():
     engine = cli_utils._project_dir("engine")
     task = cli_utils._project_dir("classification")

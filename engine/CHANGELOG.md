@@ -10,6 +10,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **Test/evaluate a model produced by `compare`**: after a comparison, both
+  backends are trained and saved under the project (checkpoints + ONNX), but
+  they were not selectable — `test`/`evaluate` always used the project's single
+  `ml_pipeline.yaml` entry (so a YOLO-vs-RF-DETR compare always tested YOLO).
+  `compare` now records a manifest (each backend's `model_type`, `run_name` and
+  checkpoint path in `compare/comparison.json`), and `test`/`evaluate` offer to
+  use one of those models: interactively they prompt "which model?" (project
+  default or a compared backend), and non-interactively a `--run <backend>` flag
+  (e.g. `vision test 1942 st1 --run rfdetr_nano`) picks it. Selecting a compared
+  model swaps in its backend + checkpoint while keeping the project's dataset,
+  classes and test folder — so both detection (YOLO vs RF-DETR) and segmentation
+  (YOLO-seg vs RF-DETR-seg) comparisons become directly testable.
 - **`convert-masks` command — reuse semantic-seg data for instance seg**: new
   menu entry (13) and subcommand `vision convert-masks <project> [model]
   [--class-values 1,2,3] [--min-area N] [--epsilon F] [--out DIR]`. Converts a
