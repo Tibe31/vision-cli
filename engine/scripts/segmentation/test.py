@@ -82,6 +82,32 @@ def run_inference_onnx(image_np, ort_session, resize_size, threshold):
 
 
 # ---------------------------------------------------------------------------
+# OpenVINO inference (IR converted from the same ONNX -> identical contract)
+# ---------------------------------------------------------------------------
+
+def get_openvino_input_size(compiled):
+    """Read (H, W) from the compiled OpenVINO model's input (dynamic -> 512x512)."""
+    ps = compiled.input(0).get_partial_shape()  # [N, 3, H, W]
+    try:
+        return (ps[2].get_length(), ps[3].get_length())
+    except Exception:  # noqa: BLE001 — dynamic spatial dims
+        print("[WARN] Dimensioni OpenVINO dinamiche, uso 512x512 come fallback.")
+        return (512, 512)
+
+
+def run_inference_openvino(image_np, compiled, resize_size, threshold):
+    """Run OpenVINO inference on a single image; returns a (H, W) probability map."""
+    transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        transforms.Resize(resize_size),
+    ])
+    tensor = transform(image_np).unsqueeze(0).numpy()  # [1, 3, H, W]
+    out = compiled(tensor)[compiled.output(0)]
+    return np.asarray(out)[0, 0].astype(np.float32)  # [H, W], sigmoid baked in
+
+
+# ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
 
@@ -96,7 +122,7 @@ def create_debug_overlay(image_np, mask_np, alpha=0.45):
 
 
 def predict_folder(images_path, output_path, resize_size, threshold,
-                   pytorch_model=None, ort_session=None, batch_size=1):
+                   pytorch_model=None, ort_session=None, ov_compiled=None, batch_size=1):
     """
     Run inference on all images in images_path.
     Exactly one of pytorch_model / ort_session must be provided.
@@ -130,8 +156,10 @@ def predict_folder(images_path, output_path, resize_size, threshold,
             if pytorch_model is not None:
                 outputs = run_inference_pytorch([image_np], batch_size, pytorch_model, resize_size, threshold)
                 prob_np = outputs[0][0]  # (H_model, W_model)
-            else:
+            elif ort_session is not None:
                 prob_np = run_inference_onnx(image_np, ort_session, resize_size, threshold)
+            else:
+                prob_np = run_inference_openvino(image_np, ov_compiled, resize_size, threshold)
 
             # Resize the continuous probability map, then threshold at original resolution.
             prob_pil = Image.fromarray((prob_np * 255).astype(np.uint8))
@@ -192,24 +220,26 @@ if __name__ == "__main__":
         resize_size = tuple(args.input_size)
         resize_source = "CLI override"
 
-    # --- Scelta modalità di inferenza (flag CLI o prompt interattivo) ---
+    # --- Scelta engine di inferenza (flag CLI o prompt interattivo) ---
     if args.mode is not None:
-        use_onnx = args.mode == 'onnx'
+        engine = "onnx" if args.mode == "onnx" else "pytorch"
     elif args.model_path is not None:
         # The engine is implied by the provided model file's extension.
-        use_onnx = args.model_path.lower().endswith('.onnx')
+        lp = args.model_path.lower()
+        engine = "onnx" if lp.endswith(".onnx") else "openvino" if lp.endswith(".xml") else "pytorch"
     else:
         print("=" * 47)
         print("Scegli la modalità di inferenza:")
-        print("  [1] PyTorch (.ckpt)")
-        print("  [2] ONNX    (.onnx)")
+        print("  [1] PyTorch  (.ckpt)")
+        print("  [2] ONNX     (.onnx)")
+        print("  [3] OpenVINO (.xml)")
         print("=" * 47)
         while True:
-            mode_str = input("Inserisci il numero (1-2): ").strip()
-            if mode_str in ("1", "2"):
+            mode_str = input("Inserisci il numero (1-3): ").strip()
+            if mode_str in ("1", "2", "3"):
                 break
             print("Scelta non valida.")
-        use_onnx = (mode_str == "2")
+        engine = {"1": "pytorch", "2": "onnx", "3": "openvino"}[mode_str]
 
     from shared_utils import select_model_interactively
 
@@ -219,8 +249,29 @@ if __name__ == "__main__":
 
     pytorch_model = None
     ort_session   = None
+    ov_compiled   = None
 
-    if use_onnx:
+    if engine == "openvino":
+        try:
+            xml_path = args.model_path
+            if not xml_path:
+                ov_root = os.path.join(os.path.dirname(args.model_dir), "openvino_models")
+                found = sorted(glob.glob(os.path.join(ov_root, "**", "*.xml"), recursive=True))
+                if not found:
+                    print(f"[ERRORE] Nessun IR OpenVINO (.xml) trovato in {ov_root}.")
+                    sys.exit(1)
+                xml_path = found[-1]
+            import openvino as ov
+            core = ov.Core()
+            device = "GPU" if "GPU" in core.available_devices else "CPU"
+            ov_compiled = core.compile_model(core.read_model(xml_path), device)
+            resize_size = get_openvino_input_size(ov_compiled)
+            print(f"[INFO] Inferenza OpenVINO su {device} | {xml_path}")
+            print(f"[INFO] Dimensione inferenza dal modello: {resize_size[1]}x{resize_size[0]} (WxH)")
+        except Exception as e:
+            print(f"[ERRORE] Impossibile caricare il modello OpenVINO: {e}")
+            sys.exit(1)
+    elif engine == "onnx":
         onnx_dir = os.path.join(os.path.dirname(args.model_dir), "onnx_models")
         print("-" * 60)
         print(f"[INFO] Modelli ONNX disponibili in: {onnx_dir}")
@@ -281,6 +332,7 @@ if __name__ == "__main__":
         threshold=args.threshold,
         pytorch_model=pytorch_model,
         ort_session=ort_session,
+        ov_compiled=ov_compiled,
     )
     print("[INFO] Predizione completata.")
     print("[INFO] Output salvato in:")

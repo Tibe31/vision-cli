@@ -734,8 +734,11 @@ def test_onnx_testable_backends():
               "classification", "object_detection_rfdetr"):
         assert t in cli._ONNX_TESTABLE
     assert "rfdetr_segmentation" not in cli._ONNX_TESTABLE
-    # OpenVINO testing currently covers classification and RF-DETR detection.
-    assert cli._OPENVINO_TESTABLE == {"classification", "object_detection_rfdetr"}
+    # OpenVINO testing covers classification, RF-DETR detection, YOLO and SMP seg.
+    for t in ("classification", "object_detection_rfdetr", "object_detection",
+              "yolo_segmentation", "segmentation"):
+        assert t in cli._OPENVINO_TESTABLE
+    assert "rfdetr_segmentation" not in cli._OPENVINO_TESTABLE
 
 
 def test_find_onnx_naming(tmp_path):

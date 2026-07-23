@@ -690,10 +690,12 @@ def _select_run(runs: list, modello: str, run_arg: str | None,
 _ONNX_TESTABLE = {"object_detection", "yolo_segmentation", "segmentation",
                   "classification", "object_detection_rfdetr"}
 
-# Backends whose test script runs the OpenVINO IR (.xml) via --model-path
-# (openvino-runtime inference reusing the same postprocessing). YOLO and SMP
-# segmentation are not wired for OpenVINO yet.
-_OPENVINO_TESTABLE = {"classification", "object_detection_rfdetr"}
+# Backends whose test script runs the OpenVINO IR (.xml) via --model-path.
+# Ultralytics YOLO runs the IR wrapped in its *_openvino_model layout; the
+# classification / RF-DETR / SMP-segmentation scripts run it via the OpenVINO
+# runtime directly (reusing their own postprocessing).
+_OPENVINO_TESTABLE = {"classification", "object_detection_rfdetr",
+                      "object_detection", "yolo_segmentation", "segmentation"}
 
 
 def cmd_compare(commessa: str | None = None, modello: str | None = None,

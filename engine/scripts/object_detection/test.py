@@ -62,6 +62,41 @@ def _imgsz_from_config(commessa: str, modello: str):
     return int(imgsz) if imgsz is not None else None
 
 
+def _read_config(commessa: str, modello: str) -> dict:
+    """Load the project config.yaml (or {} if missing/invalid)."""
+    cfg_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
+    try:
+        with open(cfg_path) as f:
+            return yaml.safe_load(f) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+
+
+def _openvino_model_dir(xml_path: str, imgsz, names: dict, task: str) -> str:
+    """Wrap a plain OpenVINO IR into an Ultralytics ``*_openvino_model`` folder.
+
+    Ultralytics loads OpenVINO from a directory named ``*_openvino_model`` holding
+    ``<stem>.xml``/``.bin`` and a ``metadata.yaml`` (it rejects a bare ``.xml``).
+    The platform's IR is produced by ``mo``/``ovc`` (a plain ``.xml``), so we copy
+    it into that layout with a synthesised metadata and let Ultralytics run the
+    OpenVINO backend — reusing its decode/NMS. Returns the folder path.
+    """
+    import shutil
+    import tempfile
+
+    xml = Path(xml_path)
+    dst = Path(tempfile.mkdtemp()) / f"{xml.stem}_openvino_model"
+    dst.mkdir(parents=True)
+    shutil.copy(xml, dst / xml.name)
+    shutil.copy(xml.with_suffix(".bin"), dst / f"{xml.stem}.bin")
+    sizes = imgsz if isinstance(imgsz, (list, tuple)) else [imgsz or 640, imgsz or 640]
+    meta = {"task": task, "stride": 32, "batch": 1,
+            "imgsz": [int(sizes[0]), int(sizes[-1])], "names": dict(names or {0: "oggetto"})}
+    with open(dst / "metadata.yaml", "w") as f:
+        yaml.safe_dump(meta, f, sort_keys=False)
+    return str(dst)
+
+
 def test(args: argparse.Namespace) -> None:
     """Run YOLO inference on a folder of images."""
     if args.model_path:  # non-interactive: explicit checkpoint from the CLI
@@ -74,6 +109,19 @@ def test(args: argparse.Namespace) -> None:
     if not weights:
         return
     print(f"[INFO] Caricamento modello da: {weights}")
+
+    # Engine from the extension: .onnx and OpenVINO IR (.xml) run natively in
+    # Ultralytics. A bare IR must first be wrapped into an *_openvino_model folder.
+    weights_l = str(weights).lower()
+    if weights_l.endswith(".xml"):
+        cfg = _read_config(args.commessa, args.modello)
+        task = "segment" if "seg" in str(cfg.get("model", "")).lower() else "detect"
+        weights = _openvino_model_dir(
+            weights, _imgsz_from_config(args.commessa, args.modello),
+            cfg.get("names", {}), task)
+        print("[INFO] Engine: OpenVINO")
+    elif weights_l.endswith(".onnx"):
+        print("[INFO] Engine: ONNX")
 
     # Ultralytics saves to <project>/<name>; map that onto outputs_path itself
     # (parent + basename) so results land directly in outputs_path, matching

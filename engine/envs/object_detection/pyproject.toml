@@ -25,6 +25,7 @@ dependencies = [
     "onnx>=1.12.0,<1.18.0",
     "onnxslim",
     "onnxruntime",
+    "openvino>=2026.2.1",
 ]
 
 [tool.uv]

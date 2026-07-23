@@ -17,11 +17,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   **classification** (verified identical logits to PyTorch) and **RF-DETR
   detection** (a `_OpenvinoRFDETR` wrapper mirroring the ONNX one — verified
   identical detections to the checkpoint on a real image). `openvino` was added
-  to those two envs; the engine is picked from the `.xml` extension of
-  `--model-path`. YOLO and SMP segmentation OpenVINO are not wired yet (YOLO
-  needs Ultralytics' native OpenVINO layout rather than the `mo`/`ovc` IR). The
-  test engine selection (checkpoint / ONNX / OpenVINO) is now a single generic
-  prompt driven by which artefacts a run actually has.
+  to those envs; the engine is picked from the `.xml` extension of
+  `--model-path`. The test engine selection (checkpoint / ONNX / OpenVINO) is a
+  single generic prompt driven by which artefacts a run actually has.
+  **YOLO** OpenVINO is supported by wrapping the plain `mo`/`ovc` IR into the
+  `*_openvino_model` layout Ultralytics expects (synthesised `metadata.yaml`
+  from the project config) and letting Ultralytics run the OpenVINO backend
+  (its own decode/NMS); **SMP segmentation** runs the IR via the OpenVINO
+  runtime (a `run_inference_openvino` parallel to the ONNX path, verified within
+  ~2e-3 of ONNX). ONNX/OpenVINO are now offered for every backend except RF-DETR
+  *segmentation*.
 - **Pick which trained model to test/evaluate**: `test` and `evaluate` now let
   you choose among **all** the models under a project's `models/` dir — every
   run, whether from a normal training or a `compare` — instead of silently using
