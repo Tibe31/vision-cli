@@ -579,29 +579,42 @@ def _infer_model_type(project_type: str, ckpt: Path) -> str:
     return project_type
 
 
+def _find_onnx(onnx_dir: Path, name: str) -> str | None:
+    """Locate a run's exported ONNX (naming differs across backends)."""
+    for cand in (onnx_dir / f"{name}_best.onnx", onnx_dir / f"{name}.onnx"):
+        if cand.exists():
+            return str(cand)
+    return None
+
+
 def _discover_models(commessa: str, modello: str, project_type: str) -> list:
     """List every trained model under the project's ``models/`` dir.
 
-    One entry per run sub-directory that holds a checkpoint —
-    ``{run_name, model_type, checkpoint, onnx}`` (``onnx`` is the matching
-    ``onnx_models/<run>_best.onnx`` or None) — regardless of whether the run
-    came from a normal training or a ``compare``. Sorted newest first.
+    Handles both layouts: a run **sub-directory** holding a checkpoint
+    (Ultralytics YOLO / RF-DETR, incl. ``compare`` runs) and a **flat**
+    checkpoint file directly in ``models/`` (classification, SMP segmentation).
+    Each entry is ``{run_name, model_type, checkpoint, onnx}`` (``onnx`` is the
+    matching export or None), sorted newest first. Regardless of how a run was
+    produced (normal training or ``compare``).
     """
     models_dir = ARTIFACTS / commessa / modello / "models"
     onnx_dir = ARTIFACTS / commessa / modello / "onnx_models"
     if not models_dir.is_dir():
         return []
-    runs = []
-    for run_dir in (d for d in models_dir.iterdir() if d.is_dir()):
-        ckpt = _run_checkpoint(models_dir, run_dir.name)
-        if ckpt is None:
-            continue
-        onnx = onnx_dir / f"{run_dir.name}_best.onnx"
-        runs.append({"run_name": run_dir.name,
-                     "model_type": _infer_model_type(project_type, ckpt),
-                     "checkpoint": str(ckpt),
-                     "onnx": str(onnx) if onnx.exists() else None,
-                     "_mtime": ckpt.stat().st_mtime})
+    found: dict[str, Path] = {}  # run/model name -> checkpoint
+    for entry in models_dir.iterdir():
+        if entry.is_dir():
+            ckpt = _run_checkpoint(models_dir, entry.name)
+            if ckpt is not None:
+                found[entry.name] = ckpt
+        elif entry.suffix.lower() in (".pt", ".pth", ".ckpt"):
+            found.setdefault(entry.stem, entry)
+    runs = [{"run_name": name,
+             "model_type": _infer_model_type(project_type, ckpt),
+             "checkpoint": str(ckpt),
+             "onnx": _find_onnx(onnx_dir, name),
+             "_mtime": ckpt.stat().st_mtime}
+            for name, ckpt in found.items()]
     runs.sort(key=lambda r: r["_mtime"], reverse=True)
     for r in runs:
         r.pop("_mtime", None)
@@ -646,9 +659,10 @@ def _select_run(runs: list, modello: str, run_arg: str | None,
 
 
 # Backends whose test script accepts an ONNX file via --model-path (Ultralytics
-# loads .onnx natively; the segmentation script infers the engine from the
-# extension). RF-DETR's test loads a .pth checkpoint only, so it is excluded.
-_ONNX_TESTABLE = {"object_detection", "yolo_segmentation", "segmentation"}
+# loads .onnx natively; the segmentation and classification scripts infer the
+# engine from the extension). RF-DETR's test loads a .pth checkpoint only.
+_ONNX_TESTABLE = {"object_detection", "yolo_segmentation", "segmentation",
+                  "classification"}
 
 
 def cmd_compare(commessa: str | None = None, modello: str | None = None,

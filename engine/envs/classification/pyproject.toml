@@ -22,6 +22,7 @@ dependencies = [
     "matplotlib",
     "pyyaml",
     "onnx",
+    "onnxruntime>=1.27.0",
 ]
 
 [tool.uv]

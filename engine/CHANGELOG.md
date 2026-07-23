@@ -23,13 +23,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   keep their type), and its checkpoint is used while the dataset, classes and
   test folder stay the project's. Works for both detection and segmentation.
 - **Test the exported ONNX, not just the base checkpoint**: after choosing which
-  model to `test`, if it has an exported `onnx_models/<run>_best.onnx` you can
-  test that instead — interactively via a "base (checkpoint) or ONNX?" prompt,
-  or non-interactively with `--onnx`. The `.onnx` is passed as `--model-path`,
-  which Ultralytics loads natively (verified end-to-end) and the segmentation
-  script picks up from the extension. RF-DETR is excluded (its test loads a
-  `.pth` checkpoint only) with a clear message. Segmentation already had this via
-  `--mode onnx`; the choice is now uniform and offered for YOLO too.
+  model to `test`, if it has an exported ONNX you can test that instead —
+  interactively via a "base (checkpoint) or ONNX?" prompt, or non-interactively
+  with `--onnx`. The `.onnx` is passed as `--model-path`, and each backend's test
+  script consumes it: Ultralytics YOLO loads it natively, and the segmentation
+  and **classification** scripts infer the engine from the extension.
+  Classification gained ONNX-Runtime inference (identical output to PyTorch,
+  verified to ~1e-9; `onnxruntime` added to its env), so ONNX testing now covers
+  every backend except RF-DETR (whose test loads a `.pth` only — a clear message
+  is shown). Model discovery was generalised to both artefact layouts — a run
+  sub-dir (YOLO/RF-DETR) and a flat checkpoint file (classification / SMP
+  segmentation) — and to the two ONNX naming conventions (`<run>_best.onnx` and
+  `<name>.onnx`).
 - **`convert-masks` command — reuse semantic-seg data for instance seg**: new
   menu entry (13) and subcommand `vision convert-masks <project> [model]
   [--class-values 1,2,3] [--min-area N] [--epsilon F] [--out DIR]`. Converts a

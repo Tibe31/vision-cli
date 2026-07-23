@@ -55,6 +55,28 @@ def load_model(checkpoint_path: str, device: torch.device):
     return model, input_shape, num_classes
 
 
+def load_onnx(onnx_path: str):
+    """Open an ONNX classification model; return (session, input_name, input_shape, num_classes).
+
+    The exported model takes a ``(batch, C, H, W)`` input in [0, 1] (same as the
+    PyTorch path — no ImageNet normalisation) and outputs ``(batch, num_classes)``
+    logits, so downstream sigmoid/softmax is unchanged.
+    """
+    import onnxruntime as ort
+
+    providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider")
+                 if p in ort.get_available_providers()]
+    session = ort.InferenceSession(onnx_path, providers=providers)
+    inp, out = session.get_inputs()[0], session.get_outputs()[0]
+    _, c, h, w = inp.shape  # (batch, C, H, W); C/H/W are fixed
+    input_shape = (int(h), int(w), int(c))
+    # A binary model emits a single sigmoid logit -> num_classes 2 (matching the
+    # PyTorch path, which reads it from the checkpoint); N>1 outputs are N classes.
+    out_dim = int(out.shape[-1])
+    num_classes = 2 if out_dim == 1 else out_dim
+    return session, inp.name, input_shape, num_classes
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Interactive classification testing (PyTorch).")
     parser.add_argument("commessa", help="Project ID (e.g. 1870)")
@@ -89,9 +111,18 @@ def main() -> None:
     device = torch.device(args.device) if args.device else torch.device(
         "cuda" if torch.cuda.is_available() else "cpu"
     )
-    print(f"[INFO] Inferenza su {'GPU' if device.type == 'cuda' else 'CPU'} (device={device}).")
+    # The engine is implied by the model file's extension: .onnx -> ONNX Runtime,
+    # otherwise the PyTorch checkpoint.
+    use_onnx = model_path.lower().endswith(".onnx")
+    model = session = input_name = None
+    if use_onnx:
+        session, input_name, input_shape, num_classes = load_onnx(model_path)
+        engine = f"ONNX ({'/'.join(session.get_providers())})"
+    else:
+        model, input_shape, num_classes = load_model(model_path, device)
+        engine = f"PyTorch ({'GPU' if device.type == 'cuda' else 'CPU'})"
+    print(f"[INFO] Engine: {engine}")
     print(f"[INFO] Loading model: {model_path}...")
-    model, input_shape, num_classes = load_model(model_path, device)
     print(f"[INFO] Number of classes: {num_classes}")
 
     if os.path.exists(args.outputs_path):
@@ -129,10 +160,16 @@ def main() -> None:
             resized = cv2.resize(image_bgr, (w, h))
             # BGR->RGB, [0,1], CHW (matches training's ToTensor on RGB PIL images)
             rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype("float32") / 255.0
-            tensor = torch.from_numpy(rgb).permute(2, 0, 1).unsqueeze(0).to(device)
+
+            if use_onnx:
+                inp = np.transpose(rgb, (2, 0, 1))[None]  # (1, C, H, W)
+                logits = torch.from_numpy(session.run(None, {input_name: inp})[0])
+            else:
+                tensor = torch.from_numpy(rgb).permute(2, 0, 1).unsqueeze(0).to(device)
+                with torch.no_grad():
+                    logits = model(tensor)
 
             with torch.no_grad():
-                logits = model(tensor)
                 if num_classes == 2:
                     score = float(torch.sigmoid(logits)[0, 0])
                     pred_probs.append(score)

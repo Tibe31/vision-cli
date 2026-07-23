@@ -709,6 +709,33 @@ def test_discover_and_select_models(tmp_path, monkeypatch):
     assert cli._select_run(runs[:1], "obj", None, False)["run_name"] == "cmp_rfdetr_nano"
 
 
+def test_discover_models_flat_layout(tmp_path, monkeypatch):
+    # Classification / SMP segmentation store a flat checkpoint file in models/
+    # (not a run sub-dir), and their ONNX is named <name>.onnx (no _best).
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path)
+    models = tmp_path / "1870" / "st1" / "models"
+    onnx = tmp_path / "1870" / "st1" / "onnx_models"
+    models.mkdir(parents=True)
+    onnx.mkdir(parents=True)
+    (models / "4_224_224_3_20260101.pt").write_bytes(b"x")
+    (onnx / "4_224_224_3_20260101.onnx").write_bytes(b"o")
+
+    runs = cli._discover_models("1870", "st1", "classification")
+    assert len(runs) == 1
+    r = runs[0]
+    assert r["run_name"] == "4_224_224_3_20260101"
+    assert r["model_type"] == "classification"          # single-backend family
+    assert r["onnx"] == str(onnx / "4_224_224_3_20260101.onnx")  # <name>.onnx found
+
+
+def test_find_onnx_naming(tmp_path):
+    (tmp_path / "run_a_best.onnx").write_bytes(b"o")   # YOLO/RF-DETR convention
+    (tmp_path / "run_b.onnx").write_bytes(b"o")        # classification convention
+    assert cli._find_onnx(tmp_path, "run_a") == str(tmp_path / "run_a_best.onnx")
+    assert cli._find_onnx(tmp_path, "run_b") == str(tmp_path / "run_b.onnx")
+    assert cli._find_onnx(tmp_path, "missing") is None
+
+
 def test_project_dir_engine_vs_task():
     engine = cli_utils._project_dir("engine")
     task = cli_utils._project_dir("classification")
