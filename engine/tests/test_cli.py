@@ -643,44 +643,63 @@ def test_pretrained_cache_cwd_restores_on_error(tmp_path, monkeypatch):
     assert os.getcwd() == prev  # restored even when the body raises
 
 
-def test_compare_runs_and_select(tmp_path, monkeypatch):
-    import json
+def test_infer_model_type():
+    yolo = Path("models/run/weights/best.pt")
+    rfdetr = Path("models/run/checkpoint_best_total.pth")
+    # Detection family: .pt = Ultralytics, .pth = RF-DETR.
+    assert cli._infer_model_type("object_detection", yolo) == "object_detection"
+    assert cli._infer_model_type("object_detection", rfdetr) == "object_detection_rfdetr"
+    # Instance-seg family likewise.
+    assert cli._infer_model_type("rfdetr_segmentation", yolo) == "yolo_segmentation"
+    assert cli._infer_model_type("yolo_segmentation", rfdetr) == "rfdetr_segmentation"
+    # Single-backend families keep the project type regardless of extension.
+    assert cli._infer_model_type("segmentation", rfdetr) == "segmentation"
+    assert cli._infer_model_type("classification", yolo) == "classification"
+
+
+def test_discover_and_select_models(tmp_path, monkeypatch):
+    import os
+    import time
     monkeypatch.setattr(cli, "ARTIFACTS", tmp_path)
 
-    root = tmp_path / "1942" / "obj"
-    ck_yolo = root / "models" / "cmp_yolov5n" / "weights" / "best.pt"
-    ck_rf = root / "models" / "cmp_rfdetr_nano" / "checkpoint_best_total.pth"
-    for c in (ck_yolo, ck_rf):
+    models = tmp_path / "1942" / "obj" / "models"
+    ck_norm = models / "1942_obj" / "weights" / "best.pt"          # normal YOLO training
+    ck_yolo = models / "cmp_yolov5n" / "weights" / "best.pt"       # compare YOLO
+    ck_rf = models / "cmp_rfdetr_nano" / "checkpoint_best_total.pth"  # compare RF-DETR
+    (models / "cmp_empty").mkdir(parents=True, exist_ok=True)      # no checkpoint -> skipped
+    for c in (ck_norm, ck_yolo, ck_rf):
         c.parent.mkdir(parents=True, exist_ok=True)
         c.write_bytes(b"x")
-    (root / "compare").mkdir(parents=True, exist_ok=True)
-    (root / "compare" / "comparison.json").write_text(json.dumps({"results": [
-        {"backend": "yolov5n", "model_type": "object_detection",
-         "run_name": "cmp_yolov5n", "checkpoint": str(ck_yolo)},
-        {"backend": "rfdetr_nano", "model_type": "object_detection_rfdetr",
-         "run_name": "cmp_rfdetr_nano", "checkpoint": str(ck_rf)},
-        {"backend": "gone", "model_type": "object_detection",
-         "run_name": "cmp_gone", "checkpoint": str(root / "models" / "cmp_gone" / "best.pt")},
-        {"backend": "failed", "model_type": "object_detection"},  # no checkpoint
-    ]}))
+    # Make cmp_rfdetr_nano the newest so it sorts first.
+    now = time.time()
+    os.utime(ck_norm, (now - 30, now - 30))
+    os.utime(ck_yolo, (now - 20, now - 20))
+    os.utime(ck_rf, (now - 10, now - 10))
 
-    # Only backends with a checkpoint on disk are selectable.
-    runs = cli._compare_runs("1942", "obj")
-    assert [r["backend"] for r in runs] == ["yolov5n", "rfdetr_nano"]
+    runs = cli._discover_models("1942", "obj", "object_detection")
+    # All three checkpoints found, newest first, backend inferred from extension.
+    assert [r["run_name"] for r in runs] == ["cmp_rfdetr_nano", "cmp_yolov5n", "1942_obj"]
+    assert runs[0]["model_type"] == "object_detection_rfdetr"
+    assert runs[1]["model_type"] == "object_detection"
 
-    # --run selects by backend name; overrides type + checkpoint.
-    assert cli._select_compare_run("1942", "obj", "rfdetr_nano", True) == \
+    # --run matches by substring; overrides type + checkpoint.
+    assert cli._select_run("1942", "obj", "object_detection", "rfdetr_nano", True) == \
         ("object_detection_rfdetr", str(ck_rf))
-    # Unknown run, or non-interactive without --run, falls back to the project model.
-    assert cli._select_compare_run("1942", "obj", "nope", True) == (None, None)
-    assert cli._select_compare_run("1942", "obj", None, True) == (None, None)
-    # No comparison at all -> nothing selectable.
-    assert cli._compare_runs("1942", "other") == []
+    # Unknown run -> fall back to the project default.
+    assert cli._select_run("1942", "obj", "object_detection", "nope", True) == (None, None)
+    # Non-interactive without --run -> no override.
+    assert cli._select_run("1942", "obj", "object_detection", None, True) == (None, None)
+    # A project with no models/ -> nothing to select.
+    assert cli._discover_models("1942", "other", "object_detection") == []
 
-    # Interactive pick of the 2nd entry.
+    # Interactive: Enter picks the newest (default = 1).
+    monkeypatch.setattr("builtins.input", lambda *a, **k: "")
+    assert cli._select_run("1942", "obj", "object_detection", None, False) == \
+        ("object_detection_rfdetr", str(ck_rf))
+    # Interactive: explicit choice of the 2nd entry.
     monkeypatch.setattr("builtins.input", lambda *a, **k: "2")
-    assert cli._select_compare_run("1942", "obj", None, False) == \
-        ("object_detection_rfdetr", str(ck_rf))
+    assert cli._select_run("1942", "obj", "object_detection", None, False) == \
+        ("object_detection", str(ck_yolo))
 
 
 def test_project_dir_engine_vs_task():

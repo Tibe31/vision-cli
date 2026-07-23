@@ -336,9 +336,10 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     modello = model.get("model")
     model_type = model.get("type")
 
-    # If this project has models trained by `compare`, let the user test one of
-    # them (its own backend + checkpoint) instead of the project's default.
-    override_type, override_ckpt = _select_compare_run(commessa, modello, run, non_interactive)
+    # Let the user pick among all trained models under the project's models/
+    # (normal training and/or compare runs); the choice swaps in that run's
+    # backend + checkpoint, the dataset/classes/test folder stay the project's.
+    override_type, override_ckpt = _select_run(commessa, modello, model_type, run, non_interactive)
     env_hint = model.get("env")
     if override_type:
         model_type = override_type
@@ -352,8 +353,8 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         return
     env = backends.env_for(model_type, env_hint)
 
-    # Validate the project's config.yaml (against its own type); the compare
-    # override only swaps the backend + checkpoint, the dataset/classes are shared.
+    # Validate the project's config.yaml (against its own type); the run override
+    # only swaps the backend + checkpoint, the dataset/classes are shared.
     if not _check_model_config(commessa, model):
         return
 
@@ -426,8 +427,8 @@ def cmd_evaluate(commessa: str | None = None, modello: str | None = None,
     modello = model.get("model")
     model_type = model.get("type")
 
-    # Same as `test`: allow evaluating a specific compare-produced model.
-    override_type, override_ckpt = _select_compare_run(commessa, modello, run, non_interactive)
+    # Same as `test`: pick which trained model under models/ to evaluate.
+    override_type, override_ckpt = _select_run(commessa, modello, model_type, run, non_interactive)
     env_hint = model.get("env")
     if override_type:
         model_type = override_type
@@ -537,65 +538,76 @@ def _newest_checkpoint_size_mb(models_dir: Path, run_name: str) -> float | None:
     return ckpt.stat().st_size / (1024 * 1024) if ckpt else None
 
 
-def _compare_runs(commessa: str, modello: str) -> list:
-    """Return the selectable models produced by a previous ``compare`` run.
+def _infer_model_type(project_type: str, ckpt: Path) -> str:
+    """Infer a checkpoint's backend from the project family + checkpoint kind.
 
-    Reads ``artifacts/<commessa>/<modello>/compare/comparison.json`` and returns
-    one entry per backend that still has a checkpoint on disk:
-    ``{backend, model_type, run_name, checkpoint}``. Empty if no comparison was
-    run (or its checkpoints were removed).
+    Within a family that ships two backends, the checkpoint format disambiguates
+    them: Ultralytics writes ``.pt``, RF-DETR writes ``.pth``. Families with a
+    single backend (SMP segmentation, classification, anomaly) keep the project's
+    own type. This is what lets a project's ``models/`` dir hold both a YOLO and
+    an RF-DETR run (e.g. from ``compare``) and still test the right one.
     """
-    cmp_json = ARTIFACTS / commessa / modello / "compare" / "comparison.json"
-    if not cmp_json.exists():
-        return []
-    try:
-        import json
-        data = json.loads(cmp_json.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    is_pth = ckpt.suffix.lower() == ".pth"
+    if project_type in ("object_detection", "object_detection_rfdetr"):
+        return "object_detection_rfdetr" if is_pth else "object_detection"
+    if project_type in ("yolo_segmentation", "rfdetr_segmentation"):
+        return "rfdetr_segmentation" if is_pth else "yolo_segmentation"
+    return project_type
+
+
+def _discover_models(commessa: str, modello: str, project_type: str) -> list:
+    """List every trained model under the project's ``models/`` dir.
+
+    One entry per run sub-directory that holds a checkpoint —
+    ``{run_name, model_type, checkpoint}`` — regardless of whether the run came
+    from a normal training or a ``compare``. Sorted newest checkpoint first.
+    """
+    models_dir = ARTIFACTS / commessa / modello / "models"
+    if not models_dir.is_dir():
         return []
     runs = []
-    for r in data.get("results", []):
-        ckpt, mtype = r.get("checkpoint"), r.get("model_type")
-        if ckpt and mtype and Path(ckpt).exists():
-            runs.append({"backend": r.get("backend"), "model_type": mtype,
-                         "run_name": r.get("run_name"), "checkpoint": ckpt})
+    for run_dir in (d for d in models_dir.iterdir() if d.is_dir()):
+        ckpt = _run_checkpoint(models_dir, run_dir.name)
+        if ckpt is None:
+            continue
+        runs.append({"run_name": run_dir.name,
+                     "model_type": _infer_model_type(project_type, ckpt),
+                     "checkpoint": str(ckpt), "_mtime": ckpt.stat().st_mtime})
+    runs.sort(key=lambda r: r["_mtime"], reverse=True)
+    for r in runs:
+        r.pop("_mtime", None)
     return runs
 
 
-def _select_compare_run(commessa: str, modello: str, run_arg: str | None,
-                        non_interactive: bool):
-    """Pick a compare-produced model to use instead of the project's own.
+def _select_run(commessa: str, modello: str, project_type: str,
+                run_arg: str | None, non_interactive: bool):
+    """Choose which trained model of a project to use for test/evaluate.
 
-    Returns ``(model_type, checkpoint)`` for the chosen backend, or
-    ``(None, None)`` to fall back to the project's model. In the interactive
-    path (no ``run_arg``, menu) the user is offered the list; non-interactive
-    runs only override when ``run_arg`` names a backend/run.
+    Returns ``(model_type, checkpoint)`` for the chosen run, or ``(None, None)``
+    to let the task script fall back to its own newest-checkpoint default.
+    ``run_arg`` matches a run by name (exact or substring, so ``rfdetr_nano``
+    finds ``cmp_rfdetr_nano``). With a single model no prompt is shown; with
+    several, the interactive path lists them (newest first, default = newest).
     """
-    runs = _compare_runs(commessa, modello)
-    if not runs:
-        if run_arg:
-            print(f"[AVVISO] '{modello}' non ha modelli da compare; uso il modello del progetto.")
-        return None, None
+    runs = _discover_models(commessa, modello, project_type)
     if run_arg:
         for r in runs:
-            if run_arg in (r["backend"], r["run_name"]):
-                print(f"[INFO] Modello di compare: {r['backend']} ({r['model_type']}).")
+            if run_arg == r["run_name"] or run_arg in r["run_name"]:
+                print(f"[INFO] Modello: {r['run_name']} ({r['model_type']}).")
                 return r["model_type"], r["checkpoint"]
-        print(f"[AVVISO] run '{run_arg}' non trovata tra i risultati di compare; "
-              "uso il modello del progetto.")
+        print(f"[AVVISO] Nessun modello '{run_arg}' in models/; uso il default del progetto.")
         return None, None
-    if non_interactive:
-        return None, None
-    print("\nQuesto progetto ha modelli addestrati da 'compare'. Quale vuoi usare?")
-    print(f"  [0] modello del progetto '{modello}' (default)")
+    if non_interactive or len(runs) <= 1:
+        return None, None  # nothing to disambiguate
+    print(f"\nModelli disponibili per '{modello}' (in models/):")
     for i, r in enumerate(runs, 1):
-        print(f"  [{i}] {r['backend']}  ({r['model_type']})")
-    raw = input("Scelta [0]: ").strip()
-    if raw.isdigit() and 1 <= int(raw) <= len(runs):
-        r = runs[int(raw) - 1]
-        print(f"[INFO] Modello di compare: {r['backend']} ({r['model_type']}).")
-        return r["model_type"], r["checkpoint"]
-    return None, None
+        tag = "  <- piu' recente" if i == 1 else ""
+        print(f"  [{i}] {r['run_name']}  ({r['model_type']}){tag}")
+    raw = input(f"Quale modello testare? [1-{len(runs)}, Invio = 1]: ").strip()
+    idx = int(raw) if raw.isdigit() and 1 <= int(raw) <= len(runs) else 1
+    r = runs[idx - 1]
+    print(f"[INFO] Modello: {r['run_name']} ({r['model_type']}).")
+    return r["model_type"], r["checkpoint"]
 
 
 def cmd_compare(commessa: str | None = None, modello: str | None = None,
@@ -1159,8 +1171,8 @@ def main() -> int:
     p_test.add_argument("--mode", choices=["pytorch", "onnx"], default=None,
                         help="Inference engine (segmentation only).")
     p_test.add_argument("--run", default=None,
-                        help="Test a specific model produced by `compare` (its backend name, "
-                             "e.g. rfdetr_nano) instead of the project's default.")
+                        help="Test a specific trained model under the project's models/ dir "
+                             "(run name, e.g. cmp_rfdetr_nano or a substring like rfdetr_nano).")
 
     p_onnx = sub.add_parser("export-onnx", help="Export a model to ONNX")
     p_onnx.add_argument("commessa", nargs="?")
@@ -1176,8 +1188,8 @@ def main() -> int:
                         help="Checkpoint to evaluate (default: newest).")
     p_eval.add_argument("--split", default=None, help="Labelled split (default: val).")
     p_eval.add_argument("--run", default=None,
-                        help="Evaluate a specific model produced by `compare` (its backend "
-                             "name, e.g. rfdetr_nano) instead of the project's default.")
+                        help="Evaluate a specific trained model under the project's models/ dir "
+                             "(run name, e.g. cmp_rfdetr_nano or a substring like rfdetr_nano).")
 
     p_cmp = sub.add_parser("compare", help="Train and compare backends on the same dataset")
     p_cmp.add_argument("commessa", nargs="?")
