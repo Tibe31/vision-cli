@@ -199,6 +199,61 @@ def _detections_to_yolo_seg(detections, width: int, height: int) -> list[str]:
     return lines
 
 
+class _OnnxRFDETR:
+    """ONNX-Runtime stand-in for ``RFDETR`` with a matching ``predict`` (detection).
+
+    Reproduces ``RFDETR.predict`` exactly for detection: the same preprocessing
+    (``to_tensor`` -> resize to the model resolution -> ImageNet normalize), the
+    exported ``dets``/``labels`` outputs fed through RF-DETR's official
+    ``PostProcess``, and the same ``scores > threshold`` filter — so the returned
+    ``sv.Detections`` (xyxy, confidence, class_id) match the checkpoint path and
+    the rest of this script is unchanged. Segmentation masks are not produced.
+    """
+
+    MEANS = (0.485, 0.456, 0.406)
+    STDS = (0.229, 0.224, 0.225)
+
+    def __init__(self, onnx_path: str, device: str = "cpu"):
+        import onnxruntime as ort
+        from rfdetr.models.postprocess import PostProcess
+
+        providers = ["CPUExecutionProvider"]
+        if str(device) != "cpu" and "CUDAExecutionProvider" in ort.get_available_providers():
+            providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+        self.session = ort.InferenceSession(onnx_path, providers=providers)
+        self.input_name = self.session.get_inputs()[0].name
+        _, _, h, w = self.session.get_inputs()[0].shape  # (batch, C, H, W)
+        self.resolution = [int(h), int(w)]
+        self.postprocess = PostProcess(num_select=300)
+
+    def predict(self, image, threshold: float = 0.5):
+        import numpy as np
+        import supervision as sv
+        import torch
+        import torchvision.transforms.functional as F
+        from PIL import Image
+
+        if not isinstance(image, Image.Image):
+            image = Image.fromarray(np.asarray(image))
+        t = F.to_tensor(image.convert("RGB"))  # [0,1], CHW
+        h, w = t.shape[1:]
+        batch = F.normalize(F.resize(t, self.resolution).unsqueeze(0), self.MEANS, self.STDS)
+        outs = self.session.run(None, {self.input_name: batch.numpy()})
+        named = {o.name: outs[i] for i, o in enumerate(self.session.get_outputs())}
+        predictions = {
+            "pred_boxes": torch.from_numpy(np.asarray(named.get("dets", outs[0]))),
+            "pred_logits": torch.from_numpy(np.asarray(named.get("labels", outs[1]))),
+        }
+        result = self.postprocess(predictions, target_sizes=torch.tensor([[h, w]]))[0]
+        scores, labels, boxes = result["scores"], result["labels"], result["boxes"]
+        keep = scores > threshold
+        return sv.Detections(
+            xyxy=boxes[keep].float().cpu().numpy(),
+            confidence=scores[keep].float().cpu().numpy(),
+            class_id=labels[keep].cpu().numpy(),
+        )
+
+
 def test(args: argparse.Namespace) -> None:
     """Run RF-DETR inference on a folder of images."""
     if args.model_path:  # non-interactive: explicit checkpoint from the CLI
@@ -215,15 +270,27 @@ def test(args: argparse.Namespace) -> None:
     import cv2
     import supervision as sv
     from PIL import Image
-    from rfdetr import RFDETR
 
     config = _read_config(args.commessa, args.modello)
     names = config.get("names", {}) or {}
     seg = is_segmentation(config.get("model", ""))
     device = args.device or ("cuda" if _cuda_available() else "cpu")
     task = "segmentation" if seg else "detection"
-    print(f"[INFO] Task: {task} | Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
-    model = RFDETR.from_checkpoint(weights, device=device)
+    # The engine is implied by the model file's extension: .onnx -> ONNX Runtime
+    # (detection only), otherwise the PyTorch .pth checkpoint.
+    use_onnx = str(weights).lower().endswith(".onnx")
+    if use_onnx and seg:
+        print("[ERRORE] Test ONNX non supportato per la segmentation RF-DETR "
+              "(solo detection). Usa il checkpoint .pth.")
+        return
+    engine = "ONNX" if use_onnx else "PyTorch"
+    print(f"[INFO] Task: {task} | Engine: {engine} | "
+          f"Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
+    if use_onnx:
+        model = _OnnxRFDETR(weights, device=device)
+    else:
+        from rfdetr import RFDETR
+        model = RFDETR.from_checkpoint(weights, device=device)
 
     out_dir = Path(args.outputs_path)
     labels_dir = out_dir / "labels"

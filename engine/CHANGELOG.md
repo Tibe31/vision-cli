@@ -29,10 +29,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   script consumes it: Ultralytics YOLO loads it natively, and the segmentation
   and **classification** scripts infer the engine from the extension.
   Classification gained ONNX-Runtime inference (identical output to PyTorch,
-  verified to ~1e-9; `onnxruntime` added to its env), so ONNX testing now covers
-  every backend except RF-DETR (whose test loads a `.pth` only — a clear message
-  is shown). Model discovery was generalised to both artefact layouts — a run
-  sub-dir (YOLO/RF-DETR) and a flat checkpoint file (classification / SMP
+  verified to ~1e-9; `onnxruntime` added to its env). **RF-DETR detection** also
+  gained ONNX testing: a small `_OnnxRFDETR` wrapper reproduces `RFDETR.predict`
+  exactly — same preprocessing (to_tensor → resize → ImageNet normalize), the
+  exported `dets`/`labels` fed through RF-DETR's official `PostProcess`, same
+  score threshold — verified against the checkpoint on a real image (identical
+  detections: same classes, boxes within 1px, scores to 3 decimals). So ONNX
+  testing now covers every backend except RF-DETR *segmentation* (mask output,
+  not handled yet). Model discovery was generalised to both artefact layouts — a
+  run sub-dir (YOLO/RF-DETR) and a flat checkpoint file (classification / SMP
   segmentation) — and to the two ONNX naming conventions (`<run>_best.onnx` and
   `<name>.onnx`).
 - **`convert-masks` command — reuse semantic-seg data for instance seg**: new

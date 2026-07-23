@@ -364,8 +364,7 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
             if not onnx_path:
                 print("[AVVISO] Nessun file ONNX trovato per questo modello; uso il checkpoint.")
             elif model_type not in _ONNX_TESTABLE:
-                print(f"[AVVISO] Test ONNX non supportato per '{model_type}' (RF-DETR); "
-                      "uso il checkpoint.")
+                print(f"[AVVISO] Test ONNX non disponibile per '{model_type}'; uso il checkpoint.")
             else:
                 model_file = onnx_path
                 print(f"[INFO] Inferenza su ONNX: {onnx_path}")
@@ -659,10 +658,11 @@ def _select_run(runs: list, modello: str, run_arg: str | None,
 
 
 # Backends whose test script accepts an ONNX file via --model-path (Ultralytics
-# loads .onnx natively; the segmentation and classification scripts infer the
-# engine from the extension). RF-DETR's test loads a .pth checkpoint only.
+# loads .onnx natively; the segmentation, classification and RF-DETR-detection
+# scripts infer the engine from the extension). RF-DETR *segmentation* ONNX
+# (masks) is not supported yet.
 _ONNX_TESTABLE = {"object_detection", "yolo_segmentation", "segmentation",
-                  "classification"}
+                  "classification", "object_detection_rfdetr"}
 
 
 def cmd_compare(commessa: str | None = None, modello: str | None = None,

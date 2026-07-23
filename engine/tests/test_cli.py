@@ -728,6 +728,14 @@ def test_discover_models_flat_layout(tmp_path, monkeypatch):
     assert r["onnx"] == str(onnx / "4_224_224_3_20260101.onnx")  # <name>.onnx found
 
 
+def test_onnx_testable_backends():
+    # ONNX testing covers every backend except RF-DETR *segmentation* (masks).
+    for t in ("object_detection", "yolo_segmentation", "segmentation",
+              "classification", "object_detection_rfdetr"):
+        assert t in cli._ONNX_TESTABLE
+    assert "rfdetr_segmentation" not in cli._ONNX_TESTABLE
+
+
 def test_find_onnx_naming(tmp_path):
     (tmp_path / "run_a_best.onnx").write_bytes(b"o")   # YOLO/RF-DETR convention
     (tmp_path / "run_b.onnx").write_bytes(b"o")        # classification convention
