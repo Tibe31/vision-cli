@@ -307,7 +307,7 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
 def cmd_test(commessa: str | None = None, modello: str | None = None,
              conf_thres: float | None = None, model_file: str | None = None,
              input_size: list | None = None, mode: str | None = None,
-             run: str | None = None) -> None:
+             run: str | None = None, use_onnx: bool = False) -> None:
     """Run inference/testing for the selected commessa/modello.
 
     Passing ``modello`` (``vision test <commessa> <modello> [flags]``) selects
@@ -339,13 +339,36 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     # Let the user pick among all trained models under the project's models/
     # (normal training and/or compare runs); the choice swaps in that run's
     # backend + checkpoint, the dataset/classes/test folder stay the project's.
-    override_type, override_ckpt = _select_run(commessa, modello, model_type, run, non_interactive)
+    explicit_model_file = model_file is not None
+    runs = _discover_models(commessa, modello, model_type)
+    chosen = _select_run(runs, modello, run, non_interactive)
+    if chosen is None and use_onnx and runs:
+        chosen = runs[0]  # --onnx without --run: newest model
     env_hint = model.get("env")
-    if override_type:
-        model_type = override_type
+    if chosen:
+        model_type = chosen["model_type"]
         env_hint = None
-        if model_file is None:
-            model_file = override_ckpt
+        if not explicit_model_file:
+            model_file = chosen["checkpoint"]
+
+    # Offer/apply the ONNX variant (pass the .onnx as --model-path; Ultralytics
+    # and the segmentation script consume it, RF-DETR cannot). Skipped when the
+    # caller passed an explicit --model-path.
+    if not explicit_model_file:
+        onnx_path = chosen["onnx"] if chosen else None
+        want_onnx = use_onnx
+        if not want_onnx and not non_interactive and onnx_path and model_type in _ONNX_TESTABLE:
+            ans = input("\nTestare il modello [1] base (checkpoint) o [2] ONNX? [1]: ").strip()
+            want_onnx = ans == "2"
+        if want_onnx:
+            if not onnx_path:
+                print("[AVVISO] Nessun file ONNX trovato per questo modello; uso il checkpoint.")
+            elif model_type not in _ONNX_TESTABLE:
+                print(f"[AVVISO] Test ONNX non supportato per '{model_type}' (RF-DETR); "
+                      "uso il checkpoint.")
+            else:
+                model_file = onnx_path
+                print(f"[INFO] Inferenza su ONNX: {onnx_path}")
 
     backend = backends.get_backend(model_type)
     if backend is None:
@@ -428,13 +451,14 @@ def cmd_evaluate(commessa: str | None = None, modello: str | None = None,
     model_type = model.get("type")
 
     # Same as `test`: pick which trained model under models/ to evaluate.
-    override_type, override_ckpt = _select_run(commessa, modello, model_type, run, non_interactive)
+    runs = _discover_models(commessa, modello, model_type)
+    chosen = _select_run(runs, modello, run, non_interactive)
     env_hint = model.get("env")
-    if override_type:
-        model_type = override_type
+    if chosen:
+        model_type = chosen["model_type"]
         env_hint = None
         if model_file is None:
-            model_file = override_ckpt
+            model_file = chosen["checkpoint"]
 
     backend = backends.get_backend(model_type)
     if backend is None:
@@ -559,10 +583,12 @@ def _discover_models(commessa: str, modello: str, project_type: str) -> list:
     """List every trained model under the project's ``models/`` dir.
 
     One entry per run sub-directory that holds a checkpoint —
-    ``{run_name, model_type, checkpoint}`` — regardless of whether the run came
-    from a normal training or a ``compare``. Sorted newest checkpoint first.
+    ``{run_name, model_type, checkpoint, onnx}`` (``onnx`` is the matching
+    ``onnx_models/<run>_best.onnx`` or None) — regardless of whether the run
+    came from a normal training or a ``compare``. Sorted newest first.
     """
     models_dir = ARTIFACTS / commessa / modello / "models"
+    onnx_dir = ARTIFACTS / commessa / modello / "onnx_models"
     if not models_dir.is_dir():
         return []
     runs = []
@@ -570,44 +596,59 @@ def _discover_models(commessa: str, modello: str, project_type: str) -> list:
         ckpt = _run_checkpoint(models_dir, run_dir.name)
         if ckpt is None:
             continue
+        onnx = onnx_dir / f"{run_dir.name}_best.onnx"
         runs.append({"run_name": run_dir.name,
                      "model_type": _infer_model_type(project_type, ckpt),
-                     "checkpoint": str(ckpt), "_mtime": ckpt.stat().st_mtime})
+                     "checkpoint": str(ckpt),
+                     "onnx": str(onnx) if onnx.exists() else None,
+                     "_mtime": ckpt.stat().st_mtime})
     runs.sort(key=lambda r: r["_mtime"], reverse=True)
     for r in runs:
         r.pop("_mtime", None)
     return runs
 
 
-def _select_run(commessa: str, modello: str, project_type: str,
-                run_arg: str | None, non_interactive: bool):
-    """Choose which trained model of a project to use for test/evaluate.
+def _select_run(runs: list, modello: str, run_arg: str | None,
+                non_interactive: bool):
+    """Choose which trained model (a ``_discover_models`` entry) to use.
 
-    Returns ``(model_type, checkpoint)`` for the chosen run, or ``(None, None)``
-    to let the task script fall back to its own newest-checkpoint default.
-    ``run_arg`` matches a run by name (exact or substring, so ``rfdetr_nano``
-    finds ``cmp_rfdetr_nano``). With a single model no prompt is shown; with
-    several, the interactive path lists them (newest first, default = newest).
+    Returns the chosen run dict, or None to let the task script fall back to its
+    own newest-checkpoint default. ``run_arg`` matches a run by name (exact or
+    substring, so ``rfdetr_nano`` finds ``cmp_rfdetr_nano``). A single model is
+    returned without a prompt; with several, the interactive path lists them
+    (newest first, default = newest); non-interactive without ``run_arg`` yields
+    None (unchanged default behaviour).
     """
-    runs = _discover_models(commessa, modello, project_type)
+    if not runs:
+        if run_arg:
+            print(f"[AVVISO] Nessun modello '{run_arg}' in models/; uso il default del progetto.")
+        return None
     if run_arg:
         for r in runs:
             if run_arg == r["run_name"] or run_arg in r["run_name"]:
                 print(f"[INFO] Modello: {r['run_name']} ({r['model_type']}).")
-                return r["model_type"], r["checkpoint"]
+                return r
         print(f"[AVVISO] Nessun modello '{run_arg}' in models/; uso il default del progetto.")
-        return None, None
-    if non_interactive or len(runs) <= 1:
-        return None, None  # nothing to disambiguate
+        return None
+    if non_interactive:
+        return None
+    if len(runs) == 1:
+        return runs[0]
     print(f"\nModelli disponibili per '{modello}' (in models/):")
     for i, r in enumerate(runs, 1):
         tag = "  <- piu' recente" if i == 1 else ""
         print(f"  [{i}] {r['run_name']}  ({r['model_type']}){tag}")
-    raw = input(f"Quale modello testare? [1-{len(runs)}, Invio = 1]: ").strip()
+    raw = input(f"Quale modello usare? [1-{len(runs)}, Invio = 1]: ").strip()
     idx = int(raw) if raw.isdigit() and 1 <= int(raw) <= len(runs) else 1
     r = runs[idx - 1]
     print(f"[INFO] Modello: {r['run_name']} ({r['model_type']}).")
-    return r["model_type"], r["checkpoint"]
+    return r
+
+
+# Backends whose test script accepts an ONNX file via --model-path (Ultralytics
+# loads .onnx natively; the segmentation script infers the engine from the
+# extension). RF-DETR's test loads a .pth checkpoint only, so it is excluded.
+_ONNX_TESTABLE = {"object_detection", "yolo_segmentation", "segmentation"}
 
 
 def cmd_compare(commessa: str | None = None, modello: str | None = None,
@@ -1173,6 +1214,9 @@ def main() -> int:
     p_test.add_argument("--run", default=None,
                         help="Test a specific trained model under the project's models/ dir "
                              "(run name, e.g. cmp_rfdetr_nano or a substring like rfdetr_nano).")
+    p_test.add_argument("--onnx", dest="use_onnx", action="store_true",
+                        help="Test the exported ONNX model instead of the base checkpoint "
+                             "(YOLO / segmentation; not available for RF-DETR).")
 
     p_onnx = sub.add_parser("export-onnx", help="Export a model to ONNX")
     p_onnx.add_argument("commessa", nargs="?")
@@ -1253,7 +1297,7 @@ def main() -> int:
     elif args.command == "test":
         cmd_test(args.commessa, args.modello, conf_thres=args.conf_thres,
                  model_file=args.model_file, input_size=args.input_size, mode=args.mode,
-                 run=args.run)
+                 run=args.run, use_onnx=args.use_onnx)
     elif args.command == "export-onnx":
         cmd_export_onnx(args.commessa)
     elif args.command == "export-openvino":

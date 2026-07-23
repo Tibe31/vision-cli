@@ -676,30 +676,37 @@ def test_discover_and_select_models(tmp_path, monkeypatch):
     os.utime(ck_yolo, (now - 20, now - 20))
     os.utime(ck_rf, (now - 10, now - 10))
 
+    # An ONNX next to a run is picked up; runs without one report None.
+    onnx_rf = tmp_path / "1942" / "obj" / "onnx_models" / "cmp_rfdetr_nano_best.onnx"
+    onnx_rf.parent.mkdir(parents=True, exist_ok=True)
+    onnx_rf.write_bytes(b"o")
+
     runs = cli._discover_models("1942", "obj", "object_detection")
     # All three checkpoints found, newest first, backend inferred from extension.
     assert [r["run_name"] for r in runs] == ["cmp_rfdetr_nano", "cmp_yolov5n", "1942_obj"]
     assert runs[0]["model_type"] == "object_detection_rfdetr"
+    assert runs[0]["onnx"] == str(onnx_rf)
     assert runs[1]["model_type"] == "object_detection"
+    assert runs[1]["onnx"] is None
 
-    # --run matches by substring; overrides type + checkpoint.
-    assert cli._select_run("1942", "obj", "object_detection", "rfdetr_nano", True) == \
-        ("object_detection_rfdetr", str(ck_rf))
-    # Unknown run -> fall back to the project default.
-    assert cli._select_run("1942", "obj", "object_detection", "nope", True) == (None, None)
-    # Non-interactive without --run -> no override.
-    assert cli._select_run("1942", "obj", "object_detection", None, True) == (None, None)
+    # --run matches by substring; returns the run dict.
+    sel = cli._select_run(runs, "obj", "rfdetr_nano", True)
+    assert sel["model_type"] == "object_detection_rfdetr" and sel["checkpoint"] == str(ck_rf)
+    # Unknown run, or non-interactive without --run, -> no selection.
+    assert cli._select_run(runs, "obj", "nope", True) is None
+    assert cli._select_run(runs, "obj", None, True) is None
     # A project with no models/ -> nothing to select.
     assert cli._discover_models("1942", "other", "object_detection") == []
+    assert cli._select_run([], "obj", "rfdetr_nano", True) is None
 
     # Interactive: Enter picks the newest (default = 1).
     monkeypatch.setattr("builtins.input", lambda *a, **k: "")
-    assert cli._select_run("1942", "obj", "object_detection", None, False) == \
-        ("object_detection_rfdetr", str(ck_rf))
+    assert cli._select_run(runs, "obj", None, False)["run_name"] == "cmp_rfdetr_nano"
     # Interactive: explicit choice of the 2nd entry.
     monkeypatch.setattr("builtins.input", lambda *a, **k: "2")
-    assert cli._select_run("1942", "obj", "object_detection", None, False) == \
-        ("object_detection", str(ck_yolo))
+    assert cli._select_run(runs, "obj", None, False)["run_name"] == "cmp_yolov5n"
+    # A single model is returned without prompting.
+    assert cli._select_run(runs[:1], "obj", None, False)["run_name"] == "cmp_rfdetr_nano"
 
 
 def test_project_dir_engine_vs_task():

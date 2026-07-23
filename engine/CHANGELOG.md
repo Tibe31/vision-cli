@@ -22,6 +22,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   RF-DETR for the detection / instance-seg families; single-backend families
   keep their type), and its checkpoint is used while the dataset, classes and
   test folder stay the project's. Works for both detection and segmentation.
+- **Test the exported ONNX, not just the base checkpoint**: after choosing which
+  model to `test`, if it has an exported `onnx_models/<run>_best.onnx` you can
+  test that instead — interactively via a "base (checkpoint) or ONNX?" prompt,
+  or non-interactively with `--onnx`. The `.onnx` is passed as `--model-path`,
+  which Ultralytics loads natively (verified end-to-end) and the segmentation
+  script picks up from the extension. RF-DETR is excluded (its test loads a
+  `.pth` checkpoint only) with a clear message. Segmentation already had this via
+  `--mode onnx`; the choice is now uniform and offered for YOLO too.
 - **`convert-masks` command — reuse semantic-seg data for instance seg**: new
   menu entry (13) and subcommand `vision convert-masks <project> [model]
   [--class-values 1,2,3] [--min-area N] [--epsilon F] [--out DIR]`. Converts a
