@@ -252,6 +252,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Fixed
+- **Task subprocesses couldn't find console scripts bundled in their own venv**:
+  the CLI launches each task's interpreter directly instead of *activating* its
+  venv (as the old `.bat` flow did), so a task that shelled out to a console
+  script installed in its environment (`dvc`, `mo`/`ovc`, …) failed with a
+  "file not found" because the venv's `Scripts`/`bin` dir wasn't on `PATH`.
+  `cli_utils._task_env` now prepends the resolved interpreter's directory to
+  `PATH` for every task launched via `run_in_env`/`run_capture` — the same
+  result activation would give — fixing the whole class of failures at the root.
 - **OpenVINO export failed with "file not found" running `mo`**: the ONNX→IR
   export shelled out to the `mo` Model Optimizer CLI. That worked under the old
   `.bat` orchestration (which *activated* the task venv, putting its `Scripts/`

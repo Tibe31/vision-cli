@@ -61,26 +61,45 @@ def resolve_python(env_name: str) -> Optional[Path]:
     return venv_py
 
 
-def _task_env() -> dict:
-    """Return an environment dict with ``scripts/`` prepended to PYTHONPATH."""
+def _task_env(venv_python: Optional[Path] = None) -> dict:
+    """Build the environment for a task subprocess.
+
+    Two adjustments over the inherited environment:
+
+    * ``scripts/`` is prepended to ``PYTHONPATH`` so tasks can import the shared
+      modules (``config_paths`` etc.).
+    * when a task interpreter is given, the directory that contains it — the
+      venv's ``Scripts`` (Windows) / ``bin`` (POSIX) — is prepended to ``PATH``.
+
+    The second point matters because the CLI launches each task's interpreter
+    **directly** rather than *activating* its venv (as the old ``.bat`` flow did).
+    Without it, a task that shells out to a console script bundled in its own venv
+    (``dvc``, ``mo``/``ovc``, …) would not find it on ``PATH``. Prepending the
+    venv's script dir makes those tools resolve to the ones the task was built
+    with — the same result activation would give.
+    """
     env = os.environ.copy()
-    existing = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{SCRIPTS_DIR}{os.pathsep}{existing}" if existing else str(SCRIPTS_DIR)
+    existing_pp = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{SCRIPTS_DIR}{os.pathsep}{existing_pp}" if existing_pp else str(SCRIPTS_DIR)
+    if venv_python is not None:
+        scripts_dir = str(Path(venv_python).parent)
+        existing_path = env.get("PATH", "")
+        env["PATH"] = f"{scripts_dir}{os.pathsep}{existing_path}" if existing_path else scripts_dir
     return env
 
 
 def run_in_env(env_name: str, script: Path, args: Sequence[str], cwd: Optional[Path] = None) -> int:
     """Run ``script`` with ``args`` using the interpreter of ``env_name``.
 
-    Ensures ``scripts/`` is importable (PYTHONPATH) so the task can import the
-    shared modules (``config_paths`` etc.). Returns the subprocess return code
-    (or 1 if the environment could not be resolved).
+    Ensures ``scripts/`` is importable (PYTHONPATH) and the env's console scripts
+    are on PATH (see :func:`_task_env`). Returns the subprocess return code (or 1
+    if the environment could not be resolved).
     """
     python = resolve_python(env_name)
     if python is None:
         return 1
     cmd = [str(python), str(script), *[str(a) for a in args]]
-    return subprocess.run(cmd, env=_task_env(), cwd=str(cwd) if cwd else None).returncode
+    return subprocess.run(cmd, env=_task_env(python), cwd=str(cwd) if cwd else None).returncode
 
 
 def run_capture(env_name: str, script: Path, args: Sequence[str]) -> Optional[str]:
@@ -97,7 +116,7 @@ def run_capture(env_name: str, script: Path, args: Sequence[str]) -> Optional[st
     if python is None:
         return None
     cmd = [str(python), str(script), *[str(a) for a in args]]
-    proc = subprocess.run(cmd, env=_task_env(), stdout=subprocess.PIPE, text=True)
+    proc = subprocess.run(cmd, env=_task_env(python), stdout=subprocess.PIPE, text=True)
     if proc.returncode != 0:
         return None
     return proc.stdout.strip()

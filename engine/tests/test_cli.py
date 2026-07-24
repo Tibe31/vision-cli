@@ -787,3 +787,16 @@ def test_task_env_prepends_scripts_to_pythonpath(monkeypatch):
     first = env["PYTHONPATH"].split(";")[0]
     assert first == str(cli_utils.SCRIPTS_DIR)
     assert "/somewhere/else" in env["PYTHONPATH"]
+
+
+def test_task_env_prepends_venv_scripts_to_path(monkeypatch, tmp_path):
+    import os
+    # With a task interpreter, its dir (the venv Scripts/bin) leads PATH so
+    # console scripts bundled in that venv (dvc, mo, ...) resolve without
+    # activating the venv. Without an interpreter, PATH is left untouched.
+    monkeypatch.setenv("PATH", "/usr/bin")
+    venv_python = tmp_path / ".venv" / "Scripts" / "python.exe"
+    env = cli_utils._task_env(venv_python)
+    assert env["PATH"].split(os.pathsep)[0] == str(venv_python.parent)
+    assert "/usr/bin" in env["PATH"]
+    assert cli_utils._task_env()["PATH"] == "/usr/bin"  # unchanged when no venv

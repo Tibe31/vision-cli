@@ -1,5 +1,4 @@
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -50,18 +49,22 @@ def safe_openvino_env(tmp_path_factory, monkeypatch):
     yield tmp_project_root
 
 def test_export_openvino(safe_openvino_env, monkeypatch):
-    """Testa l'esportazione in OpenVINO."""
+    """Testa l'esportazione in OpenVINO (conversione via API openvino)."""
+    import openvino
 
-    def mock_subprocess_run(command, **kwargs):
-        # Simulate 'mo' command creating the output directory and a dummy model file
-        if command[0] == 'mo':
-            output_dir = Path(command[command.index("--output_dir") + 1])
-            os.makedirs(output_dir, exist_ok=True)
-            (output_dir / (Path(ONNX_MODEL_NAME).stem + ".xml")).touch()
-        return subprocess.CompletedProcess(command, 0, "", "")
+    # The export converts through the OpenVINO Python API; mock those two calls
+    # to write the IR without a real ONNX (the API itself is exercised for real
+    # by test_quantization). convert_model returns a sentinel, save_model writes
+    # the .xml where the exporter expects it.
+    monkeypatch.setattr(openvino, "convert_model", lambda src: object())
 
-    monkeypatch.setattr(subprocess, "run", mock_subprocess_run)
-    monkeypatch.setattr('builtins.input', lambda: "1") # Select the first model
+    def fake_save_model(model, xml_path):
+        p = Path(xml_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.touch()
+
+    monkeypatch.setattr(openvino, "save_model", fake_save_model)
+    monkeypatch.setattr('builtins.input', lambda: "1")  # Select the first model
 
     # Call the main function of the export script
     sys.argv = ["", TEST_COMMESSA, TEST_MODELLO, "--stage", "select_and_export_openvino"]
