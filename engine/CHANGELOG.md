@@ -252,14 +252,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Fixed
-- **OpenVINO export failed with "file not found" (`mo` removed)**: the ONNX→IR
-  export shelled out to the `mo` Model Optimizer CLI, which is deprecated and
-  removed in recent OpenVINO releases (and relying on a CLI on PATH was fragile),
-  so `export-openvino` aborted with `[WinError 2] The system cannot find the file
+- **OpenVINO export failed with "file not found" running `mo`**: the ONNX→IR
+  export shelled out to the `mo` Model Optimizer CLI. That worked under the old
+  `.bat` orchestration (which *activated* the task venv, putting its `Scripts/`
+  on PATH), but the Python CLI launches each task's venv interpreter **directly**
+  without activation, so the bundled `mo.exe` was no longer on PATH and
+  `export-openvino` aborted with `[WinError 2] The system cannot find the file
   specified`. It now converts through the OpenVINO Python API
-  (`openvino.convert_model` + `save_model`, fp16-compressed IR as `mo` produced),
-  which needs no external CLI. Verified end-to-end on a real YOLO ONNX (`.xml` +
-  `.bin` produced).
+  (`openvino.convert_model` + `save_model`, fp16-compressed IR as `mo` produced) —
+  no external CLI, so it is immune to the PATH issue and also future-proof (`mo`
+  is deprecated and slated for removal). Verified end-to-end on a real YOLO ONNX
+  (`.xml` + `.bin` produced).
 - **RF-DETR ONNX export dumped the entire ONNX graph to the console**: the
   export ran with `verbose=True`, printing hundreds of illegible `%node : ...`
   lines. It now passes `verbose=False` (also quiets torch.onnx/export logging to
