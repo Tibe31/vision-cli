@@ -252,6 +252,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Fixed
+- **OpenVINO export failed with "file not found" (`mo` removed)**: the ONNX→IR
+  export shelled out to the `mo` Model Optimizer CLI, which is deprecated and
+  removed in recent OpenVINO releases (and relying on a CLI on PATH was fragile),
+  so `export-openvino` aborted with `[WinError 2] The system cannot find the file
+  specified`. It now converts through the OpenVINO Python API
+  (`openvino.convert_model` + `save_model`, fp16-compressed IR as `mo` produced),
+  which needs no external CLI. Verified end-to-end on a real YOLO ONNX (`.xml` +
+  `.bin` produced).
 - **RF-DETR ONNX export dumped the entire ONNX graph to the console**: the
   export ran with `verbose=True`, printing hundreds of illegible `%node : ...`
   lines. It now passes `verbose=False` (also quiets torch.onnx/export logging to

@@ -1,7 +1,6 @@
 import argparse
 import glob
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -71,19 +70,19 @@ def convert_to_openvino(onnx_file_path):
 
     output_model_path = output_dir / f"{Path(onnx_file_path).stem}.xml"
 
-    command = ["mo", "--input_model", str(onnx_file_path), "--output_dir", str(output_dir)]
-
+    # Convert via the OpenVINO Python API. The former `mo` CLI is deprecated and
+    # removed in recent OpenVINO releases (hence the "file not found" error), and
+    # relying on a CLI on PATH was fragile. `save_model` writes an fp16-compressed
+    # IR (.xml + .bin), matching `mo`'s default.
     try:
-        eprint(f"Eseguo comando: {' '.join(command)}")
-        subprocess.run(command, check=True, capture_output=True, text=True)
+        import openvino as ov
+        eprint("Conversione via API OpenVINO (openvino.convert_model)...")
+        ov.save_model(ov.convert_model(str(onnx_file_path)), str(output_model_path))
         eprint(f"\nConversione in OpenVINO completata. Modello salvato in: {output_dir}")
         return str(output_model_path)
-    except (FileNotFoundError, subprocess.CalledProcessError) as e:
+    except Exception as e:  # noqa: BLE001 — surface any conversion failure
         eprint("--- ERRORE durante la conversione in OpenVINO ---")
-        if isinstance(e, subprocess.CalledProcessError):
-            eprint(f"Return code: {e.returncode}\n--- STDOUT ---\n{e.stdout}\n--- STDERR ---\n{e.stderr}")
-        else:
-            eprint(f"Errore: {e}")
+        eprint(f"Errore: {type(e).__name__}: {e}")
         sys.exit(1)
 
 def main():
