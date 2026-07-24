@@ -158,6 +158,29 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
     logs.append("\n--- Struttura Progetto Creata con Successo! ---")
     return logs
 
+def remove_model_entry(commessa, modello):
+    """Remove a model's entry from the commessa's ml_pipeline.yaml.
+
+    Returns (removed_count, remaining_count). ``removed_count`` is 0 when the
+    file is missing or the model is not listed; ``remaining_count`` is how many
+    models are still registered after the removal.
+    """
+    ml_path = Path(PATHS["data"]) / commessa / "ml_pipeline.yaml"
+    if not ml_path.exists():
+        return 0, 0
+    try:
+        data = yaml.safe_load(ml_path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError:
+        return 0, 0
+    models = data.get("models") or []
+    kept = [m for m in models if m.get("model") != modello]
+    removed = len(models) - len(kept)
+    if removed:
+        data["models"] = kept
+        with open(ml_path, "w") as f:
+            yaml.dump(data, f, default_flow_style=False, sort_keys=False)
+    return removed, len(kept)
+
 def handle_new_classification_project(model_type):
     num_classes = None
     class_names = None

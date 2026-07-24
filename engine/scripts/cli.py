@@ -21,6 +21,7 @@ shown (missing flags fall back to defaults) — scriptable and CI-friendly::
     python cli.py demo  --task detection|segmentation --backend yolo|rfdetr
                         --variant V --images DIR [--conf X]
     python cli.py new   <commessa> <modello> <model_type>
+    python cli.py remove-model <commessa> [modello] [--keep-data] [--yes]
     python cli.py export-onnx <commessa>
     python cli.py export-openvino <commessa>
     python cli.py export-dataset <commessa>
@@ -252,6 +253,77 @@ def cmd_new(commessa: str, modello: str, model_type: str) -> None:
         os.startfile(str(dataset_dir))  # type: ignore[attr-defined]
     except Exception:  # noqa: BLE001
         pass
+
+
+def _dir_size_mb(path: Path) -> float:
+    """Total size (MB) of a directory tree, 0 if missing."""
+    if not path.is_dir():
+        return 0.0
+    total = sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+    return total / (1024 * 1024)
+
+
+def cmd_remove_model(commessa: str | None = None, modello: str | None = None,
+                     keep_data: bool = False, assume_yes: bool = False) -> None:
+    """Remove a model from a project: its ml_pipeline.yaml entry and (by default)
+    its dataset folder and artifacts.
+
+    Destructive — deletes trained checkpoints and, unless ``--keep-data``, the
+    dataset. Shows exactly what will be removed and asks for confirmation
+    (``--yes`` to skip it in scripts). Handles the case where the folders were
+    already deleted by hand: it still cleans the ml_pipeline.yaml entry.
+    """
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+    model_type = model.get("type", "?")
+
+    data_dir = DATA / commessa / modello
+    artifacts_dir = ARTIFACTS / commessa / modello
+    ml_path = DATA / commessa / "ml_pipeline.yaml"
+
+    print(f"\n--- RIMOZIONE MODELLO ---\n Commessa: {commessa}\n Modello: {modello} "
+          f"(tipo: {model_type})\n")
+    print("Verranno rimossi:")
+    print(f"  - la voce in {ml_path.name}")
+    if not keep_data:
+        if data_dir.is_dir():
+            print(f"  - dati:      {data_dir}  ({_dir_size_mb(data_dir):.1f} MB)")
+        if artifacts_dir.is_dir():
+            print(f"  - artefatti: {artifacts_dir}  ({_dir_size_mb(artifacts_dir):.1f} MB)")
+        if not data_dir.is_dir() and not artifacts_dir.is_dir():
+            print("  - (nessuna cartella dati/artefatti trovata: pulisco solo il registro)")
+    else:
+        print("  (--keep-data: cartelle dati e artefatti conservate)")
+
+    if not assume_yes:
+        try:
+            if input("\nConfermi la rimozione? (s/n): ").strip().lower() != "s":
+                print("Operazione annullata.")
+                return
+        except (KeyboardInterrupt, EOFError):
+            print("\nOperazione annullata.")
+            return
+
+    removed, remaining = create_project.remove_model_entry(commessa, modello)
+    print(f"[OK] Voce ml_pipeline rimossa ({removed}); modelli rimanenti: {remaining}.")
+
+    if not keep_data:
+        for target in (data_dir, artifacts_dir):
+            if target.is_dir():
+                shutil.rmtree(target, ignore_errors=True)
+                print(f"[OK] Rimossa cartella: {target}")
+        print("\nNOTA: i dati sono versionati con DVC. Esegui 'Salva Modifiche Dati (DVC)' "
+              "(menu 8) per registrare la rimozione.")
+    if remaining == 0:
+        print(f"\nNessun modello resta nella commessa '{commessa}' "
+              f"(la cartella commessa e ml_pipeline.yaml sono state conservate).")
 
 
 def cmd_train(commessa: str | None = None, modello: str | None = None,
@@ -1181,6 +1253,7 @@ MENU = f"""
  {YELLOW}11. Demo Modello Pre-addestrato (COCO){RESET}
  {YELLOW}12. Confronta Backend (compare){RESET}
  {YELLOW}13. Maschere -> Poligoni YOLO-seg (convert-masks){RESET}
+ {YELLOW}14. Rimuovi Modello da Progetto{RESET}
  {YELLOW}0. Esci{RESET}
 ==============================================="""
 
@@ -1198,6 +1271,7 @@ MENU_ACTIONS = {
     "11": cmd_demo,
     "12": cmd_compare,
     "13": cmd_convert_masks,
+    "14": cmd_remove_model,
 }
 
 
@@ -1205,7 +1279,7 @@ def menu_loop() -> None:
     while True:
         _print_banner()
         print(MENU)
-        choice = input("Digita il numero dell'opzione (0-13): ").strip()
+        choice = input("Digita il numero dell'opzione (0-14): ").strip()
         if choice == "0":
             print("Script terminato.")
             return
@@ -1284,6 +1358,15 @@ def main() -> int:
                         help="Evaluate a specific trained model under the project's models/ dir "
                              "(run name, e.g. cmp_rfdetr_nano or a substring like rfdetr_nano).")
 
+    p_rm = sub.add_parser("remove-model", help="Remove a model from a project (ml_pipeline + files)")
+    p_rm.add_argument("commessa", nargs="?")
+    p_rm.add_argument("modello", nargs="?",
+                      help="Model name from ml_pipeline.yaml; skips the interactive picker.")
+    p_rm.add_argument("--keep-data", action="store_true",
+                      help="Only remove the ml_pipeline entry; keep dataset and artifacts.")
+    p_rm.add_argument("--yes", dest="assume_yes", action="store_true",
+                      help="Skip the confirmation prompt (for scripts).")
+
     p_cmp = sub.add_parser("compare", help="Train and compare backends on the same dataset")
     p_cmp.add_argument("commessa", nargs="?")
     p_cmp.add_argument("modello", nargs="?",
@@ -1356,6 +1439,9 @@ def main() -> int:
                      split=args.split, run=args.run)
     elif args.command == "compare":
         cmd_compare(args.commessa, args.modello, backends_arg=args.backends_arg, epochs=args.epochs)
+    elif args.command == "remove-model":
+        cmd_remove_model(args.commessa, args.modello,
+                         keep_data=args.keep_data, assume_yes=args.assume_yes)
     elif args.command == "demo":
         cmd_demo(images=args.images, backend=args.backend, variant=args.variant,
                  output=args.output, conf=args.conf, task=args.task)
