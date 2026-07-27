@@ -56,9 +56,6 @@ production Computer Vision actually requires:
 | **Modern GPU support** | Native **Blackwell (RTX 50xx / sm_120)** training via pinned CUDA-12.8 wheels on Windows. |
 | **Sustainable evolution** | The git history is the story: **atomic, motivated commits** with counter-tests (e.g. RF-DETR: a 1-epoch checkpoint scores mAP 0.0, a 6-epoch retrain scores 1.0 — proving the metric pipeline actually discriminates). |
 
-If you are a reviewer or interviewer, `git log` is worth a read — it shows the
-*reasoning*, not just the result.
-
 ---
 
 ## Supported tasks
@@ -90,6 +87,10 @@ flowchart TD
     REG --> EXP["export<br/>ONNX → OpenVINO → INT8"]
     DVC["DVC"] --> DATA["data/<br/>datasets (versioned)"]
 ```
+
+The design decisions behind this structure — why one uv env per task, the
+backend registry, model-aware INT8 calibration — are documented in
+**[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
 Full engine documentation, config format and dev workflow:
 **[engine/README.md](engine/README.md)**.
