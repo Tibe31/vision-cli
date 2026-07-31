@@ -868,3 +868,49 @@ def test_task_env_prepends_venv_scripts_to_path(monkeypatch, tmp_path):
     assert env["PATH"].split(os.pathsep)[0] == str(venv_python.parent)
     assert "/usr/bin" in env["PATH"]
     assert cli_utils._task_env()["PATH"] == "/usr/bin"  # unchanged when no venv
+
+
+# ---------------------------------------------------------------------------
+# Command registry (single source of truth for subcommands + interactive menu)
+# ---------------------------------------------------------------------------
+
+def test_command_registry_is_coherent():
+    # Names and menu keys are unique; every command maps to a callable handler.
+    names = [c.name for c in cli.COMMANDS]
+    keys = [c.menu_key for c in cli.COMMANDS]
+    assert len(names) == len(set(names)), "nomi comando duplicati"
+    assert len(keys) == len(set(keys)), "menu key duplicate"
+    for c in cli.COMMANDS:
+        assert callable(c.run) and callable(c.handler)
+        assert callable(c.menu_handler or c.handler)
+
+
+def test_menu_keys_are_contiguous_from_one():
+    keys = sorted(int(c.menu_key) for c in cli.COMMANDS)
+    assert keys == list(range(1, len(keys) + 1))
+
+
+def test_menu_text_lists_every_command():
+    menu = cli._render_menu()
+    for c in cli.COMMANDS:
+        assert f"{c.menu_key}. {c.menu_label}" in menu
+    assert "0. Esci" in menu
+
+
+def test_build_parser_accepts_every_command():
+    # Each command name is a valid subcommand and parses to itself.
+    parser = cli.build_parser()
+    for c in cli.COMMANDS:
+        # `new` is the only command with required positionals.
+        extra = ["x", "y", "classification"] if c.name == "new" else []
+        assert parser.parse_args([c.name, *extra]).command == c.name
+
+
+def test_test_command_parses_its_flags():
+    # Spot-check the richest command: the dest names the dispatch relies on.
+    args = cli.build_parser().parse_args(
+        ["test", "9", "st1", "--threshold", "0.4", "--onnx", "--run", "rfdetr_nano"]
+    )
+    assert args.command == "test"
+    assert args.conf_thres == 0.4 and args.use_onnx is True
+    assert args.run == "rfdetr_nano" and args.modello == "st1"

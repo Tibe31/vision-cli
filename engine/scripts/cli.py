@@ -36,6 +36,8 @@ import argparse
 import os
 import shutil
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
@@ -1264,70 +1266,247 @@ def _new_project_interactive() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Command registry — single source of truth for the CLI
+# ---------------------------------------------------------------------------
+#
+# Each command is declared once, here, with everything the two front-ends need:
+# the argparse wiring (``configure``), the parsed-args dispatch (``run``), and
+# the interactive menu (``menu_key``/``menu_label`` + ``handler`` for the no-arg
+# call). The subparsers, the ``args.command`` dispatch AND the menu text/dispatch
+# are all derived from this list, so a command is added or changed in exactly one
+# place (previously the argparse block, the if/elif dispatch and MENU_ACTIONS all
+# had to be kept in sync).
+
+@dataclass(frozen=True)
+class Command:
+    name: str                                        # subcommand name (e.g. "train")
+    help: str
+    menu_key: str                                    # position in the interactive menu
+    menu_label: str
+    run: Callable[[argparse.Namespace], None]        # dispatch from parsed args
+    handler: Callable[..., None]                      # no-arg call for the menu
+    configure: Callable[[argparse.ArgumentParser], None] = lambda p: None
+    menu_handler: Callable[[], None] | None = None   # overrides the no-arg menu call
+
+    def menu_run(self) -> None:
+        (self.menu_handler or self.handler)()
+
+
+_PICK_HELP = "Model name from ml_pipeline.yaml; skips the interactive picker."
+
+
+def _add_commessa_modello(p: argparse.ArgumentParser, modello: bool = True) -> None:
+    """Add the optional ``commessa [modello]`` positionals shared by most commands."""
+    p.add_argument("commessa", nargs="?")
+    if modello:
+        p.add_argument("modello", nargs="?", help=_PICK_HELP)
+
+
+def _cfg_new(p: argparse.ArgumentParser) -> None:
+    p.add_argument("commessa")
+    p.add_argument("modello")
+    p.add_argument("model_type", choices=create_project.ALGORITHMS)
+
+
+def _cfg_train(p: argparse.ArgumentParser) -> None:
+    _add_commessa_modello(p)
+    p.add_argument("--no-evaluate", action="store_true",
+                   help="Skip the automatic post-training evaluation.")
+
+
+def _cfg_test(p: argparse.ArgumentParser) -> None:
+    _add_commessa_modello(p)
+    p.add_argument("--conf-thres", "--threshold", dest="conf_thres", type=float,
+                   default=None, help="Confidence/threshold (0-1).")
+    p.add_argument("--model-path", dest="model_file", default=None,
+                   help="Checkpoint/model file; skips the interactive model selection.")
+    p.add_argument("--input-size", nargs=2, type=int, metavar=("H", "W"),
+                   default=None, help="Inference input size (segmentation only).")
+    p.add_argument("--mode", choices=["pytorch", "onnx"], default=None,
+                   help="Inference engine (segmentation only).")
+    p.add_argument("--run", default=None,
+                   help="Test a specific trained model under the project's models/ dir "
+                        "(run name, e.g. cmp_rfdetr_nano or a substring like rfdetr_nano).")
+    p.add_argument("--onnx", dest="use_onnx", action="store_true",
+                   help="Test the exported ONNX model instead of the base checkpoint.")
+    p.add_argument("--openvino", dest="use_openvino", action="store_true",
+                   help="Test the exported OpenVINO IR (.xml) instead of the base "
+                        "checkpoint (classification / RF-DETR detection).")
+
+
+def _cfg_commessa_only(p: argparse.ArgumentParser) -> None:
+    p.add_argument("commessa", nargs="?")
+
+
+def _cfg_evaluate(p: argparse.ArgumentParser) -> None:
+    _add_commessa_modello(p)
+    p.add_argument("--model-path", dest="model_file", default=None,
+                   help="Checkpoint to evaluate (default: newest).")
+    p.add_argument("--split", default=None, help="Labelled split (default: val).")
+    p.add_argument("--run", default=None,
+                   help="Evaluate a specific trained model under the project's models/ dir "
+                        "(run name, e.g. cmp_rfdetr_nano or a substring like rfdetr_nano).")
+
+
+def _cfg_remove_model(p: argparse.ArgumentParser) -> None:
+    _add_commessa_modello(p)
+    p.add_argument("--keep-data", action="store_true",
+                   help="Only remove the ml_pipeline entry; keep dataset and artifacts.")
+    p.add_argument("--yes", dest="assume_yes", action="store_true",
+                   help="Skip the confirmation prompt (for scripts).")
+
+
+def _cfg_compare(p: argparse.ArgumentParser) -> None:
+    _add_commessa_modello(p)
+    p.add_argument("--backends", dest="backends_arg", default=None,
+                   help="Comma-separated model strings: any YOLO (yolo11n, yolov8s, "
+                        "yolov5m, ...) and/or rfdetr_nano|small|medium|large. "
+                        "e.g. yolov5n,yolov8n,yolo11n,rfdetr_nano")
+    p.add_argument("--epochs", type=int, default=None,
+                   help=f"Shared epochs for a fair comparison (same for every "
+                        f"backend; default: {DEFAULT_COMPARE_EPOCHS}).")
+
+
+def _cfg_demo(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--task", choices=["detection", "segmentation"], default=None,
+                   help="Object detection or instance segmentation (default: interactive).")
+    p.add_argument("--backend", choices=["yolo", "rfdetr"], default=None,
+                   help="Model family (default: interactive choice).")
+    p.add_argument("--variant", default=None,
+                   help="Model size (yolo11n... / nano|small|medium|large).")
+    p.add_argument("--images", default=None, help="Directory of input images.")
+    p.add_argument("--output", default=None, help="Output directory (default: artifacts/_demo/...).")
+    p.add_argument("--conf", type=float, default=None, help="Confidence threshold (0-1).")
+
+
+def _cfg_convert_masks(p: argparse.ArgumentParser) -> None:
+    _add_commessa_modello(p)
+    p.add_argument("--out", default=None,
+                   help="Output labels dir (default: <project>/dataset/labels).")
+    p.add_argument("--class-values", dest="class_values", default=None,
+                   help="Comma-separated mask pixel values -> classes 0,1,... "
+                        "(multi-class). Default: binary (non-zero -> class 0).")
+    p.add_argument("--min-area", dest="min_area", type=float, default=None,
+                   help="Drop components smaller than this many pixels (default: 10).")
+    p.add_argument("--epsilon", type=float, default=None,
+                   help="Polygon simplification, fraction of perimeter (0 = off).")
+    p.add_argument("--to-project", dest="to_project", default=None,
+                   help="One-shot: scaffold a new instance-seg project with this "
+                        "name, copy images and write labels into it (ready to train/compare).")
+    p.add_argument("--type", dest="project_type", default=None,
+                   choices=["yolo_segmentation", "rfdetr_segmentation"],
+                   help="Type of the --to-project project (default: yolo_segmentation).")
+
+
+COMMANDS: list[Command] = [
+    Command("new", "Scaffold a new project", "1", "Crea Nuovo Progetto",
+            run=lambda a: cmd_new(a.commessa, a.modello, a.model_type),
+            handler=cmd_new, configure=_cfg_new,
+            menu_handler=_new_project_interactive),
+    Command("preprocessing", "Launch the preprocessing tool", "2", "Preprocessing immagini",
+            run=lambda a: cmd_preprocessing(), handler=cmd_preprocessing),
+    Command("train", "Train a model", "3", "Train",
+            run=lambda a: cmd_train(a.commessa, a.modello, evaluate_after=not a.no_evaluate),
+            handler=cmd_train, configure=_cfg_train),
+    Command("test", "Run inference/testing", "4", "Test",
+            run=lambda a: cmd_test(a.commessa, a.modello, conf_thres=a.conf_thres,
+                                   model_file=a.model_file, input_size=a.input_size, mode=a.mode,
+                                   run=a.run, use_onnx=a.use_onnx, use_openvino=a.use_openvino),
+            handler=cmd_test, configure=_cfg_test),
+    Command("labeling", "Launch a labeling tool", "5", "Labeling dei dati",
+            run=lambda a: cmd_labeling(), handler=cmd_labeling),
+    Command("export-onnx", "Export a model to ONNX", "6", "Esporta Modello in ONNX",
+            run=lambda a: cmd_export_onnx(a.commessa),
+            handler=cmd_export_onnx, configure=_cfg_commessa_only),
+    Command("export-openvino", "Export a model to OpenVINO + quantize", "7",
+            "Esporta Modello in Formato Openvino",
+            run=lambda a: cmd_export_openvino(a.commessa),
+            handler=cmd_export_openvino, configure=_cfg_commessa_only),
+    Command("dvc-save", "Version dataset changes with DVC", "8", "Salva Modifiche Dati (DVC)",
+            run=lambda a: cmd_dvc_save(), handler=cmd_dvc_save),
+    Command("export-dataset", "Export a YOLO dataset to COCO", "9", "Esporta Dataset in COCO",
+            run=lambda a: cmd_export_dataset(a.commessa, a.modello),
+            handler=cmd_export_dataset, configure=_add_commessa_modello),
+    Command("evaluate", "Quantitative metrics on a labelled split", "10",
+            "Valuta Modello (metriche)",
+            run=lambda a: cmd_evaluate(a.commessa, a.modello, model_file=a.model_file,
+                                       split=a.split, run=a.run),
+            handler=cmd_evaluate, configure=_cfg_evaluate),
+    Command("demo", "Run a COCO-pretrained model on a folder of images", "11",
+            "Demo Modello Pre-addestrato (COCO)",
+            run=lambda a: cmd_demo(images=a.images, backend=a.backend, variant=a.variant,
+                                   output=a.output, conf=a.conf, task=a.task),
+            handler=cmd_demo, configure=_cfg_demo),
+    Command("compare", "Train and compare backends on the same dataset", "12",
+            "Confronta Backend (compare)",
+            run=lambda a: cmd_compare(a.commessa, a.modello, backends_arg=a.backends_arg,
+                                      epochs=a.epochs),
+            handler=cmd_compare, configure=_cfg_compare),
+    Command("convert-masks",
+            "Convert semantic-seg raster masks to YOLO-seg polygon labels", "13",
+            "Maschere -> Poligoni YOLO-seg (convert-masks)",
+            run=lambda a: cmd_convert_masks(a.commessa, a.modello, out=a.out,
+                                            class_values=a.class_values, min_area=a.min_area,
+                                            epsilon=a.epsilon, to_project=a.to_project,
+                                            project_type=a.project_type),
+            handler=cmd_convert_masks, configure=_cfg_convert_masks),
+    Command("remove-model", "Remove a model from a project (ml_pipeline + files)", "14",
+            "Rimuovi Modello da Progetto",
+            run=lambda a: cmd_remove_model(a.commessa, a.modello,
+                                           keep_data=a.keep_data, assume_yes=a.assume_yes),
+            handler=cmd_remove_model, configure=_cfg_remove_model),
+]
+
+COMMANDS_BY_NAME = {c.name: c for c in COMMANDS}
+_MENU_COMMANDS = sorted(COMMANDS, key=lambda c: int(c.menu_key))
+COMMANDS_BY_MENU = {c.menu_key: c for c in COMMANDS}
+
+
+# ---------------------------------------------------------------------------
 # Menu loop
 # ---------------------------------------------------------------------------
 
-MENU = f"""
-===============================================
- Scegli un task da eseguire:
-===============================================
- {YELLOW}1. Crea Nuovo Progetto{RESET}
- {YELLOW}2. Preprocessing immagini{RESET}
- {YELLOW}3. Train{RESET}
- {YELLOW}4. Test{RESET}
- {YELLOW}5. Labeling dei dati{RESET}
- {YELLOW}6. Esporta Modello in ONNX{RESET}
- {YELLOW}7. Esporta Modello in Formato Openvino{RESET}
- {YELLOW}8. Salva Modifiche Dati (DVC){RESET}
- {YELLOW}9. Esporta Dataset in COCO{RESET}
- {YELLOW}10. Valuta Modello (metriche){RESET}
- {YELLOW}11. Demo Modello Pre-addestrato (COCO){RESET}
- {YELLOW}12. Confronta Backend (compare){RESET}
- {YELLOW}13. Maschere -> Poligoni YOLO-seg (convert-masks){RESET}
- {YELLOW}14. Rimuovi Modello da Progetto{RESET}
- {YELLOW}0. Esci{RESET}
-==============================================="""
-
-MENU_ACTIONS = {
-    "1": _new_project_interactive,
-    "2": cmd_preprocessing,
-    "3": cmd_train,
-    "4": cmd_test,
-    "5": cmd_labeling,
-    "6": cmd_export_onnx,
-    "7": cmd_export_openvino,
-    "8": cmd_dvc_save,
-    "9": cmd_export_dataset,
-    "10": cmd_evaluate,
-    "11": cmd_demo,
-    "12": cmd_compare,
-    "13": cmd_convert_masks,
-    "14": cmd_remove_model,
-}
+def _render_menu() -> str:
+    bar = "=" * 47
+    lines = ["", bar, " Scegli un task da eseguire:", bar]
+    lines += [f" {YELLOW}{c.menu_key}. {c.menu_label}{RESET}" for c in _MENU_COMMANDS]
+    lines.append(f" {YELLOW}0. Esci{RESET}")
+    lines.append(bar)
+    return "\n".join(lines)
 
 
 def menu_loop() -> None:
+    max_key = max(int(c.menu_key) for c in COMMANDS)
     while True:
         _print_banner()
-        print(MENU)
+        print(_render_menu())
         try:
-            choice = input("Digita il numero dell'opzione (0-14): ").strip()
+            choice = input(f"Digita il numero dell'opzione (0-{max_key}): ").strip()
         except EOFError:
             print("\nScript terminato.")
             return
         if choice == "0":
             print("Script terminato.")
             return
-        action = MENU_ACTIONS.get(choice)
-        if action is None:
+        command = COMMANDS_BY_MENU.get(choice)
+        if command is None:
             print("Scelta non valida. Riprova.")
             _pause()
             continue
         try:
-            action()
+            command.menu_run()
         except (KeyboardInterrupt, EOFError):
             print("\nOperazione annullata.")
         _pause()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the argument parser with one subparser per registered command."""
+    parser = argparse.ArgumentParser(prog="vision", description="Vision CLI launcher.")
+    sub = parser.add_subparsers(dest="command")
+    for command in COMMANDS:
+        command.configure(sub.add_parser(command.name, help=command.help))
+    return parser
 
 
 def main() -> int:
@@ -1339,162 +1518,12 @@ def main() -> int:
     # Expose the orchestration env's Scripts dir (dvc, ...) on PATH for subprocesses.
     os.environ["PATH"] = os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")
 
-    parser = argparse.ArgumentParser(prog="vision", description="Vision CLI launcher.")
-    sub = parser.add_subparsers(dest="command")
-
-    p_new = sub.add_parser("new", help="Scaffold a new project")
-    p_new.add_argument("commessa")
-    p_new.add_argument("modello")
-    p_new.add_argument("model_type", choices=create_project.ALGORITHMS)
-
-    p_train = sub.add_parser("train", help="Train a model")
-    p_train.add_argument("commessa", nargs="?")
-    p_train.add_argument("modello", nargs="?",
-                         help="Model name from ml_pipeline.yaml; skips the interactive picker.")
-    p_train.add_argument("--no-evaluate", action="store_true",
-                         help="Skip the automatic post-training evaluation.")
-
-    p_test = sub.add_parser("test", help="Run inference/testing")
-    p_test.add_argument("commessa", nargs="?")
-    p_test.add_argument("modello", nargs="?",
-                        help="Model name from ml_pipeline.yaml; with it, no prompt is shown "
-                             "(missing flags use defaults).")
-    p_test.add_argument("--conf-thres", "--threshold", dest="conf_thres", type=float,
-                        default=None, help="Confidence/threshold (0-1).")
-    p_test.add_argument("--model-path", dest="model_file", default=None,
-                        help="Checkpoint/model file; skips the interactive model selection.")
-    p_test.add_argument("--input-size", nargs=2, type=int, metavar=("H", "W"),
-                        default=None, help="Inference input size (segmentation only).")
-    p_test.add_argument("--mode", choices=["pytorch", "onnx"], default=None,
-                        help="Inference engine (segmentation only).")
-    p_test.add_argument("--run", default=None,
-                        help="Test a specific trained model under the project's models/ dir "
-                             "(run name, e.g. cmp_rfdetr_nano or a substring like rfdetr_nano).")
-    p_test.add_argument("--onnx", dest="use_onnx", action="store_true",
-                        help="Test the exported ONNX model instead of the base checkpoint.")
-    p_test.add_argument("--openvino", dest="use_openvino", action="store_true",
-                        help="Test the exported OpenVINO IR (.xml) instead of the base "
-                             "checkpoint (classification / RF-DETR detection).")
-
-    p_onnx = sub.add_parser("export-onnx", help="Export a model to ONNX")
-    p_onnx.add_argument("commessa", nargs="?")
-
-    p_ov = sub.add_parser("export-openvino", help="Export a model to OpenVINO + quantize")
-    p_ov.add_argument("commessa", nargs="?")
-
-    p_eval = sub.add_parser("evaluate", help="Quantitative metrics on a labelled split")
-    p_eval.add_argument("commessa", nargs="?")
-    p_eval.add_argument("modello", nargs="?",
-                        help="Model name from ml_pipeline.yaml; skips the interactive picker.")
-    p_eval.add_argument("--model-path", dest="model_file", default=None,
-                        help="Checkpoint to evaluate (default: newest).")
-    p_eval.add_argument("--split", default=None, help="Labelled split (default: val).")
-    p_eval.add_argument("--run", default=None,
-                        help="Evaluate a specific trained model under the project's models/ dir "
-                             "(run name, e.g. cmp_rfdetr_nano or a substring like rfdetr_nano).")
-
-    p_rm = sub.add_parser("remove-model", help="Remove a model from a project (ml_pipeline + files)")
-    p_rm.add_argument("commessa", nargs="?")
-    p_rm.add_argument("modello", nargs="?",
-                      help="Model name from ml_pipeline.yaml; skips the interactive picker.")
-    p_rm.add_argument("--keep-data", action="store_true",
-                      help="Only remove the ml_pipeline entry; keep dataset and artifacts.")
-    p_rm.add_argument("--yes", dest="assume_yes", action="store_true",
-                      help="Skip the confirmation prompt (for scripts).")
-
-    p_cmp = sub.add_parser("compare", help="Train and compare backends on the same dataset")
-    p_cmp.add_argument("commessa", nargs="?")
-    p_cmp.add_argument("modello", nargs="?",
-                       help="Model name from ml_pipeline.yaml; skips the interactive picker.")
-    p_cmp.add_argument("--backends", dest="backends_arg", default=None,
-                       help="Comma-separated model strings: any YOLO (yolo11n, yolov8s, "
-                            "yolov5m, ...) and/or rfdetr_nano|small|medium|large. "
-                            "e.g. yolov5n,yolov8n,yolo11n,rfdetr_nano")
-    p_cmp.add_argument("--epochs", type=int, default=None,
-                       help=f"Shared epochs for a fair comparison (same for every "
-                            f"backend; default: {DEFAULT_COMPARE_EPOCHS}).")
-
-    p_demo = sub.add_parser("demo", help="Run a COCO-pretrained model on a folder of images")
-    p_demo.add_argument("--task", choices=["detection", "segmentation"], default=None,
-                        help="Object detection or instance segmentation (default: interactive).")
-    p_demo.add_argument("--backend", choices=["yolo", "rfdetr"], default=None,
-                        help="Model family (default: interactive choice).")
-    p_demo.add_argument("--variant", default=None,
-                        help="Model size (yolo11n... / nano|small|medium|large).")
-    p_demo.add_argument("--images", default=None, help="Directory of input images.")
-    p_demo.add_argument("--output", default=None, help="Output directory (default: artifacts/_demo/...).")
-    p_demo.add_argument("--conf", type=float, default=None, help="Confidence threshold (0-1).")
-
-    p_ds = sub.add_parser("export-dataset", help="Export a YOLO dataset to COCO")
-    p_ds.add_argument("commessa", nargs="?")
-    p_ds.add_argument("modello", nargs="?",
-                      help="Model name from ml_pipeline.yaml; skips the interactive picker.")
-
-    p_cm = sub.add_parser("convert-masks",
-                          help="Convert semantic-seg raster masks to YOLO-seg polygon labels")
-    p_cm.add_argument("commessa", nargs="?")
-    p_cm.add_argument("modello", nargs="?",
-                      help="Model name from ml_pipeline.yaml; skips the interactive picker.")
-    p_cm.add_argument("--out", default=None,
-                      help="Output labels dir (default: <project>/dataset/labels).")
-    p_cm.add_argument("--class-values", dest="class_values", default=None,
-                      help="Comma-separated mask pixel values -> classes 0,1,... "
-                           "(multi-class). Default: binary (non-zero -> class 0).")
-    p_cm.add_argument("--min-area", dest="min_area", type=float, default=None,
-                      help="Drop components smaller than this many pixels (default: 10).")
-    p_cm.add_argument("--epsilon", type=float, default=None,
-                      help="Polygon simplification, fraction of perimeter (0 = off).")
-    p_cm.add_argument("--to-project", dest="to_project", default=None,
-                      help="One-shot: scaffold a new instance-seg project with this "
-                           "name, copy images and write labels into it (ready to train/compare).")
-    p_cm.add_argument("--type", dest="project_type", default=None,
-                      choices=["yolo_segmentation", "rfdetr_segmentation"],
-                      help="Type of the --to-project project (default: yolo_segmentation).")
-
-    sub.add_parser("dvc-save", help="Version dataset changes with DVC")
-    sub.add_parser("preprocessing", help="Launch the preprocessing tool")
-    sub.add_parser("labeling", help="Launch a labeling tool")
-
-    args = parser.parse_args()
-
-    if args.command == "new":
-        cmd_new(args.commessa, args.modello, args.model_type)
-    elif args.command == "train":
-        cmd_train(args.commessa, args.modello, evaluate_after=not args.no_evaluate)
-    elif args.command == "test":
-        cmd_test(args.commessa, args.modello, conf_thres=args.conf_thres,
-                 model_file=args.model_file, input_size=args.input_size, mode=args.mode,
-                 run=args.run, use_onnx=args.use_onnx, use_openvino=args.use_openvino)
-    elif args.command == "export-onnx":
-        cmd_export_onnx(args.commessa)
-    elif args.command == "export-openvino":
-        cmd_export_openvino(args.commessa)
-    elif args.command == "evaluate":
-        cmd_evaluate(args.commessa, args.modello, model_file=args.model_file,
-                     split=args.split, run=args.run)
-    elif args.command == "compare":
-        cmd_compare(args.commessa, args.modello, backends_arg=args.backends_arg, epochs=args.epochs)
-    elif args.command == "remove-model":
-        cmd_remove_model(args.commessa, args.modello,
-                         keep_data=args.keep_data, assume_yes=args.assume_yes)
-    elif args.command == "demo":
-        cmd_demo(images=args.images, backend=args.backend, variant=args.variant,
-                 output=args.output, conf=args.conf, task=args.task)
-    elif args.command == "export-dataset":
-        cmd_export_dataset(args.commessa, args.modello)
-    elif args.command == "convert-masks":
-        cmd_convert_masks(args.commessa, args.modello, out=args.out,
-                          class_values=args.class_values, min_area=args.min_area,
-                          epsilon=args.epsilon, to_project=args.to_project,
-                          project_type=args.project_type)
-    elif args.command == "dvc-save":
-        cmd_dvc_save()
-    elif args.command == "preprocessing":
-        cmd_preprocessing()
-    elif args.command == "labeling":
-        cmd_labeling()
-    else:
+    args = build_parser().parse_args()
+    command = COMMANDS_BY_NAME.get(args.command)
+    if command is None:
         menu_loop()
+    else:
+        command.run(args)
     return 0
 
 
