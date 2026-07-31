@@ -263,6 +263,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Fixed
+- **`export-onnx` now supports RF-DETR**: the standalone ONNX export (menu 6 /
+  `vision export-onnx`) rejected `object_detection_rfdetr` and
+  `rfdetr_segmentation` projects with "tipo non supportato" — RF-DETR only got an
+  ONNX as a side-effect of training, so re-exporting from a `.pth` checkpoint was
+  impossible. It now lists the run checkpoints (`.pth`) and exports via
+  `RFDETR.from_checkpoint(...).export(...)` (the variant is inferred from the
+  checkpoint), naming the result `<run>_best.onnx` so it stays discoverable by
+  the model picker.
+- **INT8 quantization on an empty/missing calibration set no longer scans the CWD**:
+  when a project had no `dataset/val` (or `tmp_split/val`) the OpenVINO export
+  passed an empty `--val_dataset`, and `Path("").rglob(...)` resolved to `.` —
+  silently calibrating INT8 on every image under the working directory. The CLI
+  now skips quantization with a clear message (the FP16 IR is already usable) and
+  the quantizer aborts on an empty/missing path or zero images.
 - **Task subprocesses couldn't find console scripts bundled in their own venv**:
   the CLI launches each task's interpreter directly instead of *activating* its
   venv (as the old `.bat` flow did), so a task that shelled out to a console

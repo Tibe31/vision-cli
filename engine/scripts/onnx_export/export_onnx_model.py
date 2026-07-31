@@ -1,6 +1,7 @@
 import argparse
 import glob
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -89,6 +90,44 @@ def convert_object_detection(commessa, modello, pt_file_path):
         if not exported.exists():
             raise FileNotFoundError(f"File ONNX non trovato in {exported} dopo la conversione.")
         os.replace(exported, final_onnx_path)
+        eprint(f"\nConversione ONNX completata. Modello salvato in: {final_onnx_path}")
+    except Exception as e:  # noqa: BLE001
+        eprint(f"--- ERRORE durante la conversione ONNX ---\nErrore: {e}")
+        sys.exit(1)
+
+def convert_object_detection_rfdetr(commessa, modello, pth_file_path):
+    """Export an RF-DETR ``.pth`` checkpoint to ONNX (runs in the rfdetr env).
+
+    ``RFDETR.from_checkpoint`` infers the correct variant (nano/small/.../seg)
+    from the checkpoint itself, so no config lookup is needed. The produced ONNX
+    is named ``<run>_best.onnx`` (from the run folder) to match the train-time
+    export naming and stay discoverable by the model picker.
+    """
+    eprint(f"Conversione del checkpoint RF-DETR: {Path(pth_file_path).name}")
+    # RF-DETR prints Unicode tables; force UTF-8 so the Windows cp1252 codepage
+    # does not crash the export with UnicodeEncodeError.
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+    onnx_dir = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
+    onnx_dir.mkdir(parents=True, exist_ok=True)
+    run_name = Path(pth_file_path).parent.name or Path(pth_file_path).stem
+    final_onnx_path = onnx_dir / f"{run_name}_best.onnx"
+    export_dir = onnx_dir / f"{run_name}_export"
+    try:
+        from rfdetr import RFDETR
+
+        model = RFDETR.from_checkpoint(str(pth_file_path))
+        # verbose=False: don't dump the whole ONNX graph to the console.
+        model.export(output_dir=str(export_dir), opset_version=17, verbose=False)
+        produced = sorted(export_dir.glob("*.onnx"))
+        if not produced:
+            raise FileNotFoundError(f"Nessun file ONNX prodotto in {export_dir}")
+        os.replace(produced[0], final_onnx_path)
+        shutil.rmtree(export_dir, ignore_errors=True)
         eprint(f"\nConversione ONNX completata. Modello salvato in: {final_onnx_path}")
     except Exception as e:  # noqa: BLE001
         eprint(f"--- ERRORE durante la conversione ONNX ---\nErrore: {e}")
@@ -205,6 +244,9 @@ def main():
             elif model_type == 'yolo_segmentation':
                 item_list = sorted(glob.glob(str(models_path / "**/*.pt"), recursive=True), key=os.path.getctime, reverse=True)
                 item_type_str = "modello (.pt)"
+            elif model_type in ('object_detection_rfdetr', 'rfdetr_segmentation'):
+                item_list = sorted(glob.glob(str(models_path / "**/*.pth"), recursive=True), key=os.path.getctime, reverse=True)
+                item_type_str = "checkpoint (.pth)"
             elif model_type == 'classification':
                 item_list = sorted(glob.glob(str(models_path / "**/*.pt"), recursive=True), key=os.path.getctime, reverse=True)
                 item_type_str = "modello (.pt)"
@@ -219,7 +261,9 @@ def main():
                 sys.exit(1)
             if not item_list:
                 raise FileNotFoundError(f"Nessun file/cartella modello compatibile (tipo: {item_type_str}) trovato in {models_path}")
-            display_base = str(models_path) if model_type in ("object_detection", "yolo_segmentation") else None
+            display_base = str(models_path) if model_type in (
+                "object_detection", "yolo_segmentation",
+                "object_detection_rfdetr", "rfdetr_segmentation") else None
             selected_item = select_item_from_list(item_list, item_type_str, display_base=display_base)
             if not selected_item:
                 sys.exit(0)
@@ -229,6 +273,8 @@ def main():
                 convert_object_detection(commessa, modello, selected_item)
             elif model_type == 'yolo_segmentation':
                 convert_object_detection(commessa, modello, selected_item)
+            elif model_type in ('object_detection_rfdetr', 'rfdetr_segmentation'):
+                convert_object_detection_rfdetr(commessa, modello, selected_item)
             elif model_type == 'segmentation':
                 convert_segmentation(commessa, modello, selected_item)
 
