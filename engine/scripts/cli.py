@@ -51,6 +51,7 @@ import backends
 import cli_utils
 import compare_utils
 import create_project
+import dataset_check
 import model_selector
 from config_paths import PATHS
 
@@ -655,12 +656,6 @@ def _run_checkpoint(models_dir: Path, run_name: str) -> Path | None:
     return max(candidates, key=lambda p: p.stat().st_mtime)
 
 
-def _newest_checkpoint_size_mb(models_dir: Path, run_name: str) -> float | None:
-    """Size (MB) of the trained checkpoint under ``models/<run_name>``."""
-    ckpt = _run_checkpoint(models_dir, run_name)
-    return ckpt.stat().st_size / (1024 * 1024) if ckpt else None
-
-
 def _infer_model_type(project_type: str, ckpt: Path) -> str:
     """Infer a checkpoint's backend from the project family + checkpoint kind.
 
@@ -1106,6 +1101,38 @@ def cmd_convert_masks(commessa: str | None = None, modello: str | None = None,
               "--backends yolo11n-seg,rfdetr_seg_nano")
 
 
+def cmd_check_dataset(commessa: str | None = None, modello: str | None = None) -> None:
+    """Validate a project's dataset for its task before training.
+
+    Reports blocking errors (missing/empty folders, malformed or out-of-range
+    YOLO labels, corrupt images) and non-blocking warnings (images without
+    labels, class-count mismatch, masks without an image), so a broken dataset
+    is caught in seconds instead of after a wasted training run.
+    """
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+    model_type = model.get("type")
+
+    project_dir = DATA / commessa / modello
+    cfg_path = project_dir / "config.yaml"
+    config: dict = {}
+    if cfg_path.exists():
+        try:
+            config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError as exc:
+            print(f"[AVVISO] config.yaml non leggibile ({exc}); proseguo senza num_classes.")
+
+    report = dataset_check.check_dataset(model_type, project_dir, config)
+    print(dataset_check.render(report, f"{commessa}/{modello} ({model_type})"))
+
+
 def cmd_export_onnx(commessa: str | None = None, modello: str | None = None) -> None:
     """Export a trained model to ONNX via the backend's export script.
 
@@ -1483,6 +1510,10 @@ COMMANDS: list[Command] = [
             run=lambda a: cmd_remove_model(a.commessa, a.modello,
                                            keep_data=a.keep_data, assume_yes=a.assume_yes),
             handler=cmd_remove_model, configure=_cfg_remove_model),
+    Command("check-dataset", "Validate a project's dataset before training", "15",
+            "Verifica Dataset (health check)",
+            run=lambda a: cmd_check_dataset(a.commessa, a.modello),
+            handler=cmd_check_dataset, configure=_add_commessa_modello),
 ]
 
 COMMANDS_BY_NAME = {c.name: c for c in COMMANDS}

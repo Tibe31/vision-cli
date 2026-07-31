@@ -32,6 +32,7 @@ PyTorch/SMP, Anomalib) each running in its own isolated environment.
 
 - 🧩 **Pluggable backends** — one declarative registry; adding a model family is one entry. Object detection ships **two** backends (Ultralytics YOLO *and* RF-DETR); instance segmentation ships **three** (YOLO-seg, RF-DETR-seg, PyTorch/SMP).
 - 🔬 **Real metrics, not just training loss** — `evaluate` reports mAP50/mAP50-95 (detection), mask mAP / IoU / Dice (segmentation), accuracy / F1 / ROC-AUC (classification); it also runs **automatically after every training**.
+- 🩺 **Dataset health checks** — `check-dataset` validates the data *before* you spend GPU time: label format, class ids in range, coordinates normalized, image/label (or image/mask) pairing, and — when Pillow is available — corrupt files, per task.
 - 🧪 **Model selection built in** — `compare` trains several backends (YOLO vs RF-DETR, any version/size) on the *same* dataset and reports accuracy **vs** latency **vs** size with a plain-language trade-off verdict, so you pick the right model for *your* data — not a generic benchmark.
 - 🔀 **Format bridging** — `convert-masks` turns a semantic-segmentation dataset (raster masks) into a ready-to-train instance-segmentation project (polygon labels + config) in **one command**, so the same annotated data feeds YOLO-seg / RF-DETR-seg and `compare`.
 - 📦 **Edge-ready export** — ONNX → OpenVINO → **INT8 quantization** with *model-aware* calibration (the input normalization is picked per model family, a detail most "glue-code" pipelines get wrong).
@@ -125,6 +126,7 @@ vision.bat new   1230 st1 object_detection_rfdetr   REM scaffold an RF-DETR proj
 vision.bat train 1230 st1                           REM train (metrics run automatically at the end)
 vision.bat test  1230 st1 --conf-thres 0.4          REM inference → annotated images + labels
 vision.bat evaluate 1230 st1                         REM mAP / IoU / F1 on a labelled split
+vision.bat check-dataset 1230 st1                    REM validate the dataset before training
 
 REM Decide which model to use — train several on your data and compare them:
 vision.bat compare 1230 st1 --backends yolov5n,yolov8n,yolo11n,rfdetr_nano

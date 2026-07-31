@@ -10,6 +10,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`check-dataset` — dataset health check** (menu 15 / `vision check-dataset
+  <commessa> [modello]`): validates a project's dataset for its task *before*
+  training, so a broken dataset is caught in seconds instead of after a wasted
+  GPU run. Reports blocking **errors** (missing/empty folders, malformed or
+  out-of-range YOLO labels, un-normalised coordinates, polygon labels that
+  aren't polygons, corrupt images when Pillow is available) and non-blocking
+  **warnings** (images without labels, orphan labels, class-count vs config
+  mismatch, non-PNG images the segmentation loader would drop, masks without an
+  image). Logic lives in a pure, unit-tested `dataset_check.py`.
 - **Test the exported OpenVINO IR** (`--openvino`, or a third choice in the
   interactive engine prompt): runs a run's `openvino_models/<stem>/<stem>.xml`
   via the OpenVINO runtime, reusing the same postprocessing as the checkpoint so
