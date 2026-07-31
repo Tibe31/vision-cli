@@ -112,3 +112,35 @@ def test_quantization(monkeypatch, tmp_path, normalization):
     quant_openvino.main()
 
     assert (output_dir / f"{TEST_MODELLO}_quantized.xml").is_file()
+
+
+@pytest.mark.parametrize("bad_val", ["", "does_not_exist"])
+def test_quantization_rejects_empty_dataset(monkeypatch, tmp_path, bad_val):
+    """An empty/missing calibration path must abort, not scan the CWD.
+
+    ``Path("").rglob(...)`` resolves to ``.`` and would recursively collect
+    every image under the working directory, silently calibrating INT8 on
+    unrelated data. The guard must turn that into a clean ``SystemExit``.
+    """
+    import openvino as ov
+    import openvino.runtime.opset13 as ops
+
+    param = ops.parameter([1, 3, 224, 224], name="input")
+    model = ov.Model([ops.relu(param)], [param])
+    model_path = tmp_path / "openvino_models" / "tiny.xml"
+    model_path.parent.mkdir(parents=True)
+    ov.save_model(model, str(model_path))
+
+    # Fail loudly if quantization is ever reached with a bogus dataset.
+    monkeypatch.setattr(
+        "nncf.quantize",
+        lambda *a, **k: pytest.fail("quantize() ran despite an invalid dataset"),
+    )
+
+    val_arg = bad_val if bad_val != "does_not_exist" else str(tmp_path / "nope")
+    sys.argv = [
+        "", "--model", str(model_path), "--val_dataset", val_arg,
+        "--output_dir", str(tmp_path / "quantized"), "--model_name", TEST_MODELLO,
+    ]
+    with pytest.raises(SystemExit):
+        quant_openvino.main()

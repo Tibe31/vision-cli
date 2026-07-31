@@ -110,6 +110,16 @@ def main():
     )
     args = parser.parse_args()
 
+    # Guard against an empty/missing calibration path. argparse's required=True
+    # still accepts an empty string, and Path("") resolves to "." — which would
+    # make ImageDataset recursively scan the current working directory and
+    # calibrate on whatever images happen to live there.
+    if not args.val_dataset or not Path(args.val_dataset).is_dir():
+        raise SystemExit(
+            f"Calibration dataset directory not found: {args.val_dataset!r}. "
+            "INT8 quantization needs a folder of real validation images."
+        )
+
     # Instantiate your uncompressed model
     core = ov.Core()
     model = core.read_model(args.model)
@@ -179,6 +189,11 @@ def main():
     transform = transforms.Compose(transform_list)
 
     val_dataset = ImageDataset(args.val_dataset, transform=transform)
+    if len(val_dataset) == 0:
+        raise SystemExit(
+            f"No calibration images found in {args.val_dataset!r}. "
+            "INT8 quantization needs real validation images."
+        )
 
     # Limit the number of validation images if the dataset is too large
     if len(val_dataset) > args.max_val_images:

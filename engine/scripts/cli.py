@@ -1140,6 +1140,22 @@ def cmd_export_openvino(commessa: str | None = None) -> None:
             val_dataset = str(cand)
             break
 
+    # No calibration images → skip INT8 quantization rather than let the
+    # quantizer fall back to scanning the current working directory (an empty
+    # path resolves to ".", which would silently calibrate on unrelated images).
+    # The FP16 IR export above already succeeded, so the model is usable.
+    if not val_dataset:
+        print(
+            "\nATTENZIONE: nessun dataset di calibrazione trovato per "
+            f"{commessa}/{modello} (cercato in 'dataset/val' e 'tmp_split/val').\n"
+            "La quantizzazione INT8 richiede immagini di calibrazione reali ed "
+            "e' stata saltata. L'IR OpenVINO (FP16) e' comunque pronto in:\n"
+            f"  {ov_path}\n"
+            "Aggiungi immagini al dataset (o esegui un auto-split) e riavvia "
+            "l'export per ottenere anche il modello INT8."
+        )
+        return
+
     quant_out = ARTIFACTS / commessa / modello / "quantized_models" / onnx_name
     quant_script = SCRIPTS / "openvino_export" / "quant_openvino.py"
 
