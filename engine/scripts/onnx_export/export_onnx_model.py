@@ -145,7 +145,7 @@ def convert_classification(commessa, modello, ckpt_pt_path):
         import torch
         from model.image_classification_model import ImageClassificationModel
 
-        state = torch.load(str(ckpt_pt_path), map_location="cpu")
+        state = torch.load(str(ckpt_pt_path), map_location="cpu", weights_only=True)
         h, w, c = (int(x) for x in state["input_shape"])
         cfg = {"model": {"input_shape": state["input_shape"], "num_classes": int(state["num_classes"]),
                          "dropout": 0.0, "gaussian_noise": 0.0}}

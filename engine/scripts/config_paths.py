@@ -88,7 +88,6 @@ PATHS: dict[str, str] = {
     "pretrained": os.path.join(AI_DATA_ROOT, "pretrained"),
 
     # --- Shared orchestration scripts ---
-    "model_selector": os.path.join(SCRIPTS_DIR, "model_selector.py"),
     "config_paths": os.path.join(SCRIPTS_DIR, "config_paths.py"),
     "update_model_config": os.path.join(SCRIPTS_DIR, "update_model_config.py"),
 

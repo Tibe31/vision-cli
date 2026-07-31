@@ -74,7 +74,10 @@ DEFAULT_COMPARE_EPOCHS = 50
 
 
 def _pause() -> None:
-    input("\nPremi Invio per tornare al menu principale...")
+    try:
+        input("\nPremi Invio per tornare al menu principale...")
+    except EOFError:
+        pass
 
 
 def _print_banner() -> None:
@@ -467,14 +470,26 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     output_path = ARTIFACTS / commessa / modello / "output"
     model_path = ARTIFACTS / commessa / modello / "models"
 
-    # Auto-populate the test folder from a previous validation split if missing.
-    if backend.needs_test_folder and not test_folder.is_dir():
+    # Auto-populate the test folder from the validation split. A marker file
+    # records that the folder was auto-filled (not hand-populated by the user):
+    # a later re-training can produce a different split, so an auto-filled folder
+    # is refreshed to track the latest one — while a user-provided test folder
+    # (no marker) is never touched.
+    if backend.needs_test_folder:
         val_split = DATA / commessa / modello / "tmp_split" / "val"
-        if val_split.is_dir():
-            print(f"Copio i dati di validazione in {test_folder}...")
+        marker = test_folder / ".auto_from_val_split"
+        if not test_folder.is_dir():
+            if val_split.is_dir():
+                print(f"Copio i dati di validazione in {test_folder}...")
+                shutil.copytree(val_split, test_folder)
+                marker.write_text("", encoding="utf-8")
+            else:
+                print(f"ATTENZIONE: cartella di test non trovata e nessun '{val_split}'.")
+        elif marker.exists() and val_split.is_dir():
+            print(f"Aggiorno i dati di test dallo split di validazione piu' recente ({test_folder})...")
+            shutil.rmtree(test_folder, ignore_errors=True)
             shutil.copytree(val_split, test_folder)
-        else:
-            print(f"ATTENZIONE: cartella di test non trovata e nessun '{val_split}'.")
+            marker.write_text("", encoding="utf-8")
 
     extra: list = []
     if conf_thres is not None:
@@ -1295,7 +1310,11 @@ def menu_loop() -> None:
     while True:
         _print_banner()
         print(MENU)
-        choice = input("Digita il numero dell'opzione (0-14): ").strip()
+        try:
+            choice = input("Digita il numero dell'opzione (0-14): ").strip()
+        except EOFError:
+            print("\nScript terminato.")
+            return
         if choice == "0":
             print("Script terminato.")
             return
@@ -1306,7 +1325,7 @@ def menu_loop() -> None:
             continue
         try:
             action()
-        except KeyboardInterrupt:
+        except (KeyboardInterrupt, EOFError):
             print("\nOperazione annullata.")
         _pause()
 

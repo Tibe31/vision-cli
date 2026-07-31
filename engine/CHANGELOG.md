@@ -263,6 +263,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Fixed
+- **Stale auto-populated test folder**: `test` copies the validation split into
+  `artifacts/<c>/<m>/test_folder` when it is missing, but only then — so after a
+  re-training with a different split, inference silently ran on the *old* images.
+  The auto-fill now drops a marker file and refreshes the folder from the latest
+  split on the next `test`; a user-provided test folder (no marker) is never
+  touched.
+- **OpenVINO YOLO test leaked a temp dir**: wrapping the plain IR into the
+  `*_openvino_model` layout created a `tempfile.mkdtemp()` that was never removed
+  (one per test). It is now cleaned at process exit via `atexit`.
+- **Robustness**: the interactive menu no longer crashes on a closed stdin
+  (EOF is handled as a clean exit), and the classification ONNX export uses
+  `torch.load(..., weights_only=True)` like every other checkpoint load.
 - **`export-onnx` now supports RF-DETR**: the standalone ONNX export (menu 6 /
   `vision export-onnx`) rejected `object_detection_rfdetr` and
   `rfdetr_segmentation` projects with "tipo non supportato" — RF-DETR only got an

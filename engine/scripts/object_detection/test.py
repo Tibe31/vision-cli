@@ -81,11 +81,16 @@ def _openvino_model_dir(xml_path: str, imgsz, names: dict, task: str) -> str:
     it into that layout with a synthesised metadata and let Ultralytics run the
     OpenVINO backend — reusing its decode/NMS. Returns the folder path.
     """
+    import atexit
     import shutil
     import tempfile
 
     xml = Path(xml_path)
-    dst = Path(tempfile.mkdtemp()) / f"{xml.stem}_openvino_model"
+    tmp_root = tempfile.mkdtemp()
+    # The wrapper dir is scratch: remove the whole tree when the process exits
+    # (it was leaking one temp dir per OpenVINO test otherwise).
+    atexit.register(shutil.rmtree, tmp_root, ignore_errors=True)
+    dst = Path(tmp_root) / f"{xml.stem}_openvino_model"
     dst.mkdir(parents=True)
     shutil.copy(xml, dst / xml.name)
     shutil.copy(xml.with_suffix(".bin"), dst / f"{xml.stem}.bin")
