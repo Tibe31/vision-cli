@@ -42,6 +42,10 @@ class Backend:
         evaluate: Quantitative-evaluation script path, relative to ``scripts/``
             (``None`` = the task has no evaluate flow, e.g. anomaly detection
             where anomalib's own test stage reports AUROC/F1).
+        export: Standalone ONNX-export script path, relative to ``scripts/``,
+            invoked as ``python <export> <commessa> <modello> <checkpoint>``
+            (``None`` = the task has no dedicated ONNX export, e.g. anomaly
+            detection where anomalib writes the ONNX during its test stage).
     """
 
     name: str
@@ -53,6 +57,7 @@ class Backend:
     supports_input_size: bool = False
     calib_normalization: str = "imagenet"
     evaluate: str | None = None
+    export: str | None = None
 
     @property
     def train_path(self) -> Path:
@@ -66,6 +71,10 @@ class Backend:
     def evaluate_path(self) -> Path | None:
         return SCRIPTS / self.evaluate if self.evaluate else None
 
+    @property
+    def export_path(self) -> Path | None:
+        return SCRIPTS / self.export if self.export else None
+
 
 REGISTRY: dict[str, Backend] = {
     "classification": Backend(
@@ -73,6 +82,7 @@ REGISTRY: dict[str, Backend] = {
         "classification/train.py", "classification/test.py",
         calib_normalization="zero_one",
         evaluate="classification/evaluate.py",
+        export="classification/export.py",
     ),
     "object_detection": Backend(
         "object_detection", "object_detection",
@@ -80,6 +90,7 @@ REGISTRY: dict[str, Backend] = {
         test_conf_flag="--conf-thres",
         calib_normalization="zero_one",
         evaluate="object_detection/evaluate.py",
+        export="object_detection/export.py",
     ),
     # RF-DETR (Roboflow) — alternative object-detection backend to Ultralytics.
     # Own uv env (rfdetr's dependency tree conflicts with ultralytics' pins).
@@ -90,6 +101,7 @@ REGISTRY: dict[str, Backend] = {
         test_conf_flag="--conf-thres",
         calib_normalization="imagenet",
         evaluate="object_detection_rfdetr/evaluate.py",
+        export="object_detection_rfdetr/export.py",
     ),
     # RF-DETR instance segmentation — shares the same env and scripts; the scripts
     # switch to the RFDETRSeg* variants and mask I/O based on the config `model`
@@ -100,6 +112,7 @@ REGISTRY: dict[str, Backend] = {
         test_conf_flag="--conf-thres",
         calib_normalization="imagenet",
         evaluate="object_detection_rfdetr/evaluate.py",
+        export="object_detection_rfdetr/export.py",
     ),
     # Ultralytics YOLO segmentation — shares the object_detection wrappers/env.
     # Version-neutral: pick any -seg model in config.yaml (yolo11s-seg, yolov8s-seg,
@@ -110,6 +123,7 @@ REGISTRY: dict[str, Backend] = {
         test_conf_flag="--conf-thres",
         calib_normalization="zero_one",
         evaluate="object_detection/evaluate.py",
+        export="object_detection/export.py",
     ),
     "segmentation": Backend(
         "segmentation", "segmentation",
@@ -117,6 +131,7 @@ REGISTRY: dict[str, Backend] = {
         supports_input_size=True,
         calib_normalization="imagenet",
         evaluate="segmentation/evaluate.py",
+        export="segmentation/export.py",
     ),
     "anomaly_detection": Backend(
         "anomaly_detection", "anomaly_detection",

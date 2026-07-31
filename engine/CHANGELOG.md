@@ -262,6 +262,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   (`means=[0.485,0.456,0.406]`, `stds=[0.229,0.224,0.225]`), so INT8 calibration
   is accurate.
 
+### Changed
+- **Single source of truth for CLI commands**: the subcommands, the
+  `args.command` dispatch and the interactive menu (text + actions) were three
+  parallel lists that had to be kept in sync. They are now derived from one
+  `COMMANDS` registry of `Command` records (name, help, menu key/label, argparse
+  `configure`, parsed-args `run`, no-arg menu `handler`). Adding or changing a
+  command touches one place. No behavioural change to the CLI surface.
+- **Unified ONNX export behind the backend registry**: the standalone
+  `export-onnx` no longer goes through a monolithic script and a fragile stdout
+  handshake (`"modello type"` / `"xml;name"`). Each backend now declares an
+  `export.py` (`Backend.export`), and the CLI resolves the model in-process and
+  picks the checkpoint with the **same run discovery used by `test`/`evaluate`**
+  — so a `compare`-produced RF-DETR run inside a YOLO project is exportable too.
+  `export_onnx_model.py` (the monolith) is removed.
+
 ### Fixed
 - **Stale auto-populated test folder**: `test` copies the validation split into
   `artifacts/<c>/<m>/test_folder` when it is missing, but only then — so after a

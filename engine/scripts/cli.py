@@ -1106,23 +1106,51 @@ def cmd_convert_masks(commessa: str | None = None, modello: str | None = None,
               "--backends yolo11n-seg,rfdetr_seg_nano")
 
 
-def cmd_export_onnx(commessa: str | None = None) -> None:
-    """Export a trained model to ONNX (two-stage handshake, as in the BAT)."""
+def cmd_export_onnx(commessa: str | None = None, modello: str | None = None) -> None:
+    """Export a trained model to ONNX via the backend's export script.
+
+    The model is resolved in-process (``model_selector``) and the checkpoint is
+    chosen with the same run discovery used by ``test``/``evaluate`` — so a
+    ``compare``-produced RF-DETR run in a YOLO project is exportable too — then
+    the backend's ``export.py`` is launched in its env with the checkpoint. No
+    stdout handshake: the CLI knows the model type and checkpoint directly.
+    """
+    non_interactive = modello is not None
     if commessa is None:
-        commessa = input("Inserisci il nome della commessa (es. 1230): ").strip()
+        commessa = _select_commessa()
     if not commessa:
+        print("Nessuna commessa selezionata.")
         return
 
-    script = SCRIPTS / "onnx_export" / "export_onnx_model.py"
-    selection = cli_utils.run_capture("engine", script, [commessa, "--stage", "select_modello"])
-    if not selection:
-        print("Selezione annullata o errore.")
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
         return
-    tokens = selection.split()
-    modello, model_type = tokens[0], (tokens[1] if len(tokens) > 1 else "")
-    env = backends.env_for(model_type)
-    print(f"\n Commessa: {commessa}\n Modello: {modello}\n Tipo: {model_type}\n")
-    cli_utils.run_in_env(env, script, [commessa, modello, "--stage", "select_and_export"])
+    modello = model.get("model")
+    project_type = model.get("type")
+
+    project_backend = backends.get_backend(project_type)
+    if project_backend is not None and project_backend.export is None:
+        print(f"Il tipo '{project_type}' non ha un export ONNX dedicato.")
+        if project_type == "anomaly_detection":
+            print("anomalib esporta l'ONNX durante lo stage di test (onnx_models/).")
+        return
+
+    runs = _discover_models(commessa, modello, project_type)
+    if not runs:
+        print(f"[ERRORE] Nessun checkpoint trovato in artifacts/{commessa}/{modello}/models. "
+              "Allena prima un modello.")
+        return
+    chosen = _select_run(runs, modello, None, non_interactive) or runs[0]
+    model_type = chosen["model_type"]
+
+    backend = backends.get_backend(model_type)
+    if backend is None or backend.export_path is None:
+        print(f"ERRORE: nessun export ONNX per il tipo '{model_type}'.")
+        return
+    env = backends.env_for(model_type, model.get("env"))
+    print(f"\n Commessa: {commessa}\n Modello: {modello}\n Tipo: {model_type}\n"
+          f" Checkpoint: {chosen['checkpoint']}\n")
+    cli_utils.run_in_env(env, backend.export_path, [commessa, modello, chosen["checkpoint"]])
 
 
 def cmd_export_openvino(commessa: str | None = None) -> None:
@@ -1416,8 +1444,8 @@ COMMANDS: list[Command] = [
     Command("labeling", "Launch a labeling tool", "5", "Labeling dei dati",
             run=lambda a: cmd_labeling(), handler=cmd_labeling),
     Command("export-onnx", "Export a model to ONNX", "6", "Esporta Modello in ONNX",
-            run=lambda a: cmd_export_onnx(a.commessa),
-            handler=cmd_export_onnx, configure=_cfg_commessa_only),
+            run=lambda a: cmd_export_onnx(a.commessa, a.modello),
+            handler=cmd_export_onnx, configure=_add_commessa_modello),
     Command("export-openvino", "Export a model to OpenVINO + quantize", "7",
             "Esporta Modello in Formato Openvino",
             run=lambda a: cmd_export_openvino(a.commessa),

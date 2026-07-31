@@ -885,6 +885,14 @@ def test_command_registry_is_coherent():
         assert callable(c.menu_handler or c.handler)
 
 
+def test_backend_export_scripts_exist():
+    # Every declared export.py must exist on disk; anomaly has no dedicated export.
+    for name, be in backends.REGISTRY.items():
+        if be.export is not None:
+            assert be.export_path.exists(), f"{name}: export script mancante ({be.export_path})"
+    assert backends.REGISTRY["anomaly_detection"].export is None
+
+
 def test_menu_keys_are_contiguous_from_one():
     keys = sorted(int(c.menu_key) for c in cli.COMMANDS)
     assert keys == list(range(1, len(keys) + 1))
