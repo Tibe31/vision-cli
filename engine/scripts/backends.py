@@ -46,6 +46,9 @@ class Backend:
             invoked as ``python <export> <commessa> <modello> <checkpoint>``
             (``None`` = the task has no dedicated ONNX export, e.g. anomaly
             detection where anomalib writes the ONNX during its test stage).
+        serve: HTTP-serving script path, relative to ``scripts/``, invoked as
+            ``python <serve> <commessa> <modello> <model_file> [--host --port]``
+            (``None`` = serving is not yet wired for this task).
     """
 
     name: str
@@ -58,6 +61,7 @@ class Backend:
     calib_normalization: str = "imagenet"
     evaluate: str | None = None
     export: str | None = None
+    serve: str | None = None
 
     @property
     def train_path(self) -> Path:
@@ -75,6 +79,10 @@ class Backend:
     def export_path(self) -> Path | None:
         return SCRIPTS / self.export if self.export else None
 
+    @property
+    def serve_path(self) -> Path | None:
+        return SCRIPTS / self.serve if self.serve else None
+
 
 REGISTRY: dict[str, Backend] = {
     "classification": Backend(
@@ -83,6 +91,7 @@ REGISTRY: dict[str, Backend] = {
         calib_normalization="zero_one",
         evaluate="classification/evaluate.py",
         export="classification/export.py",
+        serve="classification/serve.py",
     ),
     "object_detection": Backend(
         "object_detection", "object_detection",
@@ -91,6 +100,7 @@ REGISTRY: dict[str, Backend] = {
         calib_normalization="zero_one",
         evaluate="object_detection/evaluate.py",
         export="object_detection/export.py",
+        serve="object_detection/serve.py",
     ),
     # RF-DETR (Roboflow) — alternative object-detection backend to Ultralytics.
     # Own uv env (rfdetr's dependency tree conflicts with ultralytics' pins).
@@ -102,6 +112,7 @@ REGISTRY: dict[str, Backend] = {
         calib_normalization="imagenet",
         evaluate="object_detection_rfdetr/evaluate.py",
         export="object_detection_rfdetr/export.py",
+        serve="object_detection_rfdetr/serve.py",
     ),
     # RF-DETR instance segmentation — shares the same env and scripts; the scripts
     # switch to the RFDETRSeg* variants and mask I/O based on the config `model`

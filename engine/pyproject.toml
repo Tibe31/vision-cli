@@ -68,6 +68,9 @@ ignore = [
 # generics raise TypeError when the models are built, so typing.Optional/Union/
 # Dict/List are required here — the pyupgrade rewrites would break the module.
 "scripts/config_schemas.py" = ["UP006", "UP007", "UP035"]
+# FastAPI resolves annotations at runtime (no future-annotations); on py3.9 the
+# endpoint param needs typing.Optional, which pyupgrade would rewrite to `X | Y`.
+"scripts/serve_utils.py" = ["UP007"]
 
 # ---------------------------------------------------------------------------
 # Mypy — optional static type checking

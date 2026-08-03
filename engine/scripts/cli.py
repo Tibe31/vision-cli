@@ -1133,6 +1133,58 @@ def cmd_check_dataset(commessa: str | None = None, modello: str | None = None) -
     print(dataset_check.render(report, f"{commessa}/{modello} ({model_type})"))
 
 
+def cmd_serve(commessa: str | None = None, modello: str | None = None,
+              host: str = "127.0.0.1", port: int = 8000, run: str | None = None) -> None:
+    """Serve a trained model over HTTP (FastAPI).
+
+    Resolves the model and picks a run with the same discovery as ``test`` /
+    ``export-onnx`` (so a ``compare`` run is servable too), preferring the
+    exported artefact for production — **ONNX**, then **OpenVINO**, then the
+    checkpoint — and launches the backend's ``serve.py`` in its env. The server
+    is blocking: Ctrl+C stops it and returns to the menu.
+    """
+    non_interactive = modello is not None
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        print("Nessuna commessa selezionata.")
+        return
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+    modello = model.get("model")
+    project_type = model.get("type")
+
+    project_backend = backends.get_backend(project_type)
+    if project_backend is not None and project_backend.serve is None:
+        print(f"Il tipo '{project_type}' non è ancora servibile via HTTP "
+              "(fase 1: classification, object detection YOLO e RF-DETR).")
+        return
+
+    runs = _discover_models(commessa, modello, project_type)
+    if not runs:
+        print(f"[ERRORE] Nessun checkpoint trovato in artifacts/{commessa}/{modello}/models. "
+              "Allena prima un modello.")
+        return
+    chosen = _select_run(runs, modello, run, non_interactive) or runs[0]
+    model_type = chosen["model_type"]
+
+    backend = backends.get_backend(model_type)
+    if backend is None or backend.serve_path is None:
+        print(f"Il tipo '{model_type}' non è ancora servibile via HTTP.")
+        return
+
+    # Prefer the exported artefact (what production uses); fall back to checkpoint.
+    model_file = chosen.get("onnx") or chosen.get("openvino") or chosen["checkpoint"]
+    env = backends.env_for(model_type, model.get("env"))
+    print(f"\n Commessa: {commessa}\n Modello: {modello}\n Tipo: {model_type}\n"
+          f" Modello servito: {model_file}\n Endpoint: http://{host}:{port}  (Swagger: /docs)\n")
+    cli_utils.run_in_env(
+        env, backend.serve_path,
+        [commessa, modello, model_file, "--host", host, "--port", str(port)],
+    )
+
+
 def cmd_export_onnx(commessa: str | None = None, modello: str | None = None) -> None:
     """Export a trained model to ONNX via the backend's export script.
 
@@ -1434,6 +1486,14 @@ def _cfg_demo(p: argparse.ArgumentParser) -> None:
     p.add_argument("--conf", type=float, default=None, help="Confidence threshold (0-1).")
 
 
+def _cfg_serve(p: argparse.ArgumentParser) -> None:
+    _add_commessa_modello(p)
+    p.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
+    p.add_argument("--port", type=int, default=8000, help="Bind port (default: 8000).")
+    p.add_argument("--run", default=None,
+                   help="Serve a specific trained run (name or substring, e.g. rfdetr_nano).")
+
+
 def _cfg_convert_masks(p: argparse.ArgumentParser) -> None:
     _add_commessa_modello(p)
     p.add_argument("--out", default=None,
@@ -1514,6 +1574,9 @@ COMMANDS: list[Command] = [
             "Verifica Dataset (health check)",
             run=lambda a: cmd_check_dataset(a.commessa, a.modello),
             handler=cmd_check_dataset, configure=_add_commessa_modello),
+    Command("serve", "Serve a model over HTTP (FastAPI)", "16", "Servi Modello (HTTP)",
+            run=lambda a: cmd_serve(a.commessa, a.modello, host=a.host, port=a.port, run=a.run),
+            handler=cmd_serve, configure=_cfg_serve),
 ]
 
 COMMANDS_BY_NAME = {c.name: c for c in COMMANDS}

@@ -10,6 +10,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`serve` — HTTP inference endpoint** (menu 16 / `vision serve <commessa>
+  [modello] [--host --port --run]`): turns a trained model into a local FastAPI
+  service. Uniform contract across tasks — `POST /predict` (multipart image,
+  optional `?conf=`) → JSON, `GET /health`, `GET /` info, and an interactive
+  Swagger UI at `/docs`. It resolves the model and picks the run with the same
+  discovery as `test`/`export-onnx` (a `compare` run is servable too), preferring
+  the exported artefact for production (ONNX → OpenVINO → checkpoint), and runs
+  the backend's `serve.py` in its env — reusing that backend's exact
+  preprocessing/postprocessing so the served output matches `test`. Phase 1
+  covers **classification** and **object detection** (YOLO & RF-DETR); the HTTP
+  layer lives in a shared, unit-tested `serve_utils.py`, and `Backend.serve`
+  declares the per-backend script in the registry. FastAPI/uvicorn were added to
+  those envs. (Server is blocking; Ctrl+C returns to the menu.)
 - **`check-dataset` — dataset health check** (menu 15 / `vision check-dataset
   <commessa> [modello]`): validates a project's dataset for its task *before*
   training, so a broken dataset is caught in seconds instead of after a wasted

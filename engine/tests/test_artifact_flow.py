@@ -123,6 +123,18 @@ def test_dvc_add_flow(created_project):
     # its dir on PATH, mirroring what cli.py does in production.
     env = os.environ.copy()
     env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
+
+    # This test needs a *runnable* dvc executable. On some machines a fresh dvc
+    # install is blocked by a Windows Application Control policy (os error 4551),
+    # or dvc may be absent — that's an environment limitation, not a code bug, so
+    # skip rather than fail (CI installs dvc fresh and runs it fine).
+    try:
+        probe = subprocess.run(["dvc", "--version"], capture_output=True, text=True, env=env)
+        if probe.returncode != 0:
+            pytest.skip(f"dvc non eseguibile in questo ambiente: {probe.stderr.strip()}")
+    except OSError as exc:
+        pytest.skip(f"dvc non eseguibile in questo ambiente: {exc}")
+
     process = subprocess.run(
         [sys.executable, str(dvc_script), str(data_folder_to_add)],
         cwd=tmp_ai_data, capture_output=True, text=True, env=env,

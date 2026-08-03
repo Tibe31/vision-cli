@@ -893,6 +893,15 @@ def test_backend_export_scripts_exist():
     assert backends.REGISTRY["anomaly_detection"].export is None
 
 
+def test_backend_serve_scripts_exist():
+    # Phase 1 serves classification + object detection (YOLO & RF-DETR).
+    for name, be in backends.REGISTRY.items():
+        if be.serve is not None:
+            assert be.serve_path.exists(), f"{name}: serve script mancante ({be.serve_path})"
+    served = {n for n, be in backends.REGISTRY.items() if be.serve}
+    assert served == {"classification", "object_detection", "object_detection_rfdetr"}
+
+
 def test_menu_keys_are_contiguous_from_one():
     keys = sorted(int(c.menu_key) for c in cli.COMMANDS)
     assert keys == list(range(1, len(keys) + 1))
