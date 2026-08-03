@@ -36,7 +36,7 @@ PyTorch/SMP, Anomalib) each running in its own isolated environment.
 - 🧪 **Model selection built in** — `compare` trains several backends (YOLO vs RF-DETR, any version/size) on the *same* dataset and reports accuracy **vs** latency **vs** size with a plain-language trade-off verdict, so you pick the right model for *your* data — not a generic benchmark.
 - 🔀 **Format bridging** — `convert-masks` turns a semantic-segmentation dataset (raster masks) into a ready-to-train instance-segmentation project (polygon labels + config) in **one command**, so the same annotated data feeds YOLO-seg / RF-DETR-seg and `compare`.
 - 📦 **Edge-ready export** — ONNX → OpenVINO → **INT8 quantization** with *model-aware* calibration (the input normalization is picked per model family, a detail most "glue-code" pipelines get wrong).
-- 🌐 **Serve over HTTP** — `serve` turns a trained model into a local **FastAPI** endpoint (`POST /predict` → JSON, plus an interactive Swagger UI at `/docs`), reusing each backend's exact postprocessing and serving the exported ONNX/OpenVINO by default (classification and object detection — YOLO & RF-DETR).
+- 🌐 **Serve over HTTP** — `serve` turns a trained model into a local **FastAPI** endpoint (`POST /predict` → JSON, plus an interactive Swagger UI at `/docs`), reusing each backend's exact postprocessing and serving the exported ONNX/OpenVINO by default. Covers **classification**, **object detection** (YOLO & RF-DETR) and **segmentation** — semantic (foreground mask as a base64 PNG) and instance (per-object polygons).
 - 🔁 **Reproducible by construction** — every task runs in its own [uv](https://github.com/astral-sh/uv) environment with a committed lockfile; datasets are versioned with [DVC](https://dvc.org/). Clone → `uv sync` → identical environment, bit for bit.
 - 🖱️ **Interactive *and* scriptable** — a guided menu for humans, plus fully non-interactive subcommands for CI/automation (the CI drives a real train → export → inference cycle end to end).
 - 🎮 **Instant playground** — `demo` runs a COCO-pretrained detector/segmenter on any folder of images with **no project and no training**.
@@ -196,7 +196,7 @@ to version dataset changes.
 
 - [x] Multi-backend `compare` command (train several backends on one dataset → side-by-side metrics/speed/size)
 - [ ] Linux/macOS support
-- [x] Model serving (FastAPI `serve` endpoint — classification + object detection; segmentation next)
+- [x] Model serving (FastAPI `serve` endpoint — classification, object detection & segmentation)
 - [ ] Anomaly detection on GPU (Anomalib Engine-API upgrade)
 
 ---

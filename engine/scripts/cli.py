@@ -1157,8 +1157,9 @@ def cmd_serve(commessa: str | None = None, modello: str | None = None,
 
     project_backend = backends.get_backend(project_type)
     if project_backend is not None and project_backend.serve is None:
-        print(f"Il tipo '{project_type}' non è ancora servibile via HTTP "
-              "(fase 1: classification, object detection YOLO e RF-DETR).")
+        print(f"Il tipo '{project_type}' non ha un endpoint HTTP dedicato.")
+        if project_type == "anomaly_detection":
+            print("(l'anomaly detection riporta AUROC/F1 dallo stage di test di anomalib.)")
         return
 
     runs = _discover_models(commessa, modello, project_type)
@@ -1175,7 +1176,12 @@ def cmd_serve(commessa: str | None = None, modello: str | None = None,
         return
 
     # Prefer the exported artefact (what production uses); fall back to checkpoint.
-    model_file = chosen.get("onnx") or chosen.get("openvino") or chosen["checkpoint"]
+    # Exception: RF-DETR segmentation masks aren't in the exported ONNX/IR, so
+    # serve the checkpoint for it.
+    if model_type == "rfdetr_segmentation":
+        model_file = chosen["checkpoint"]
+    else:
+        model_file = chosen.get("onnx") or chosen.get("openvino") or chosen["checkpoint"]
     env = backends.env_for(model_type, model.get("env"))
     print(f"\n Commessa: {commessa}\n Modello: {modello}\n Tipo: {model_type}\n"
           f" Modello servito: {model_file}\n Endpoint: http://{host}:{port}  (Swagger: /docs)\n")

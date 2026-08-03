@@ -27,11 +27,12 @@ from ultralytics import YOLO  # noqa: E402
 
 
 def build_predictor(commessa: str, modello: str, model_file: str, device):
+    cfg = _read_config(commessa, modello)
+    is_seg = "seg" in str(cfg.get("model", "")).lower()
     lower = model_file.lower()
     weights = model_file
     if lower.endswith(".xml"):
-        cfg = _read_config(commessa, modello)
-        task = "segment" if "seg" in str(cfg.get("model", "")).lower() else "detect"
+        task = "segment" if is_seg else "detect"
         weights = _openvino_model_dir(
             model_file, _imgsz_from_config(commessa, modello), cfg.get("names", {}), task)
         engine_label = "OpenVINO"
@@ -51,21 +52,29 @@ def build_predictor(commessa: str, modello: str, model_file: str, device):
             kwargs["imgsz"] = imgsz
         result = model.predict(image, **kwargs)[0]
         names = result.names
+        # For -seg models Ultralytics also returns per-instance polygons (pixels),
+        # aligned by index with the boxes.
+        polygons = result.masks.xy if getattr(result, "masks", None) is not None else None
         detections = []
         if result.boxes is not None:
-            for box in result.boxes:
+            for i, box in enumerate(result.boxes):
                 cls = int(box.cls[0])
                 x1, y1, x2, y2 = (float(v) for v in box.xyxy[0])
-                detections.append({
+                det = {
                     "class": cls,
                     "class_name": names.get(cls, str(cls)),
                     "confidence": float(box.conf[0]),
                     "bbox_xyxy": [x1, y1, x2, y2],
-                })
+                }
+                if polygons is not None and i < len(polygons):
+                    det["polygon"] = [[float(x), float(y)] for x, y in polygons[i]]
+                detections.append(det)
         return {"detections": detections, "count": len(detections)}
 
-    meta = {"title": f"object detection (YOLO) — {commessa}/{modello}",
-            "task": "detection", "backend": "object_detection",
+    task_label = "instance_segmentation" if is_seg else "detection"
+    title_kind = "YOLO-seg" if is_seg else "YOLO"
+    meta = {"title": f"object detection ({title_kind}) — {commessa}/{modello}",
+            "task": task_label, "backend": "object_detection",
             "engine": engine_label, "device": str(device)}
     return predict, meta
 

@@ -18,11 +18,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   discovery as `test`/`export-onnx` (a `compare` run is servable too), preferring
   the exported artefact for production (ONNX → OpenVINO → checkpoint), and runs
   the backend's `serve.py` in its env — reusing that backend's exact
-  preprocessing/postprocessing so the served output matches `test`. Phase 1
-  covers **classification** and **object detection** (YOLO & RF-DETR); the HTTP
-  layer lives in a shared, unit-tested `serve_utils.py`, and `Backend.serve`
-  declares the per-backend script in the registry. FastAPI/uvicorn were added to
-  those envs. (Server is blocking; Ctrl+C returns to the menu.)
+  preprocessing/postprocessing so the served output matches `test`. Covers
+  **classification**, **object detection** (YOLO & RF-DETR) and **segmentation**
+  — semantic (foreground mask as a base64 PNG + coverage stats) and instance
+  (per-object polygons); RF-DETR-seg is served from the `.pth` checkpoint since
+  masks aren't in the exported ONNX/IR. The HTTP layer lives in a shared,
+  unit-tested `serve_utils.py`, and `Backend.serve` declares the per-backend
+  script in the registry. FastAPI/uvicorn were added to the task envs. (Server is
+  blocking; Ctrl+C returns to the menu.)
 - **`check-dataset` — dataset health check** (menu 15 / `vision check-dataset
   <commessa> [modello]`): validates a project's dataset for its task *before*
   training, so a broken dataset is caught in seconds instead of after a wasted

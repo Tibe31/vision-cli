@@ -894,12 +894,12 @@ def test_backend_export_scripts_exist():
 
 
 def test_backend_serve_scripts_exist():
-    # Phase 1 serves classification + object detection (YOLO & RF-DETR).
+    # Every task is servable except anomaly detection (no per-image endpoint).
     for name, be in backends.REGISTRY.items():
         if be.serve is not None:
             assert be.serve_path.exists(), f"{name}: serve script mancante ({be.serve_path})"
     served = {n for n, be in backends.REGISTRY.items() if be.serve}
-    assert served == {"classification", "object_detection", "object_detection_rfdetr"}
+    assert served == set(backends.REGISTRY) - {"anomaly_detection"}
 
 
 def test_menu_keys_are_contiguous_from_one():

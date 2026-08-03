@@ -32,18 +32,35 @@ import serve_utils
 from object_detection_rfdetr.yolo_coco import is_segmentation
 
 
+def _mask_to_polygon(mask):
+    """Largest external contour of a boolean mask as a list of [x, y] pixel points."""
+    import cv2
+
+    contours, _ = cv2.findContours(
+        (mask.astype("uint8") * 255), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contours:
+        return None
+    poly = max(contours, key=cv2.contourArea).reshape(-1, 2)
+    if len(poly) < 3:
+        return None
+    return [[float(x), float(y)] for x, y in poly]
+
+
 def build_predictor(commessa: str, modello: str, model_file: str, device: str):
     config = _read_config(commessa, modello)
     names = config.get("names", {}) or {}
-    if is_segmentation(config.get("model", "")):
-        raise SystemExit("[serve] RF-DETR segmentation non è ancora servibile (solo detection). "
-                         "Usa il checkpoint con 'test'.")
+    seg = is_segmentation(config.get("model", ""))
 
     lower = model_file.lower()
-    if lower.endswith(".onnx"):
-        engine, model = "ONNX", _OnnxRFDETR(model_file, device=device)
-    elif lower.endswith(".xml"):
-        engine, model = "OpenVINO", _OpenvinoRFDETR(model_file, device=device)
+    if lower.endswith((".onnx", ".xml")):
+        # The exported RF-DETR formats produce boxes only — masks aren't exported.
+        if seg:
+            raise SystemExit("[serve] RF-DETR segmentation non è servibile da ONNX/OpenVINO "
+                             "(le maschere non sono esportate). Usa il checkpoint .pth.")
+        if lower.endswith(".onnx"):
+            engine, model = "ONNX", _OnnxRFDETR(model_file, device=device)
+        else:
+            engine, model = "OpenVINO", _OpenvinoRFDETR(model_file, device=device)
     else:
         from rfdetr import RFDETR
         engine, model = "PyTorch", RFDETR.from_checkpoint(model_file, device=device)
@@ -53,19 +70,27 @@ def build_predictor(commessa: str, modello: str, model_file: str, device: str):
         dets = model.predict(image, threshold=threshold)
         class_ids = dets.class_id if dets.class_id is not None else []
         confs = dets.confidence if dets.confidence is not None else []
+        masks = dets.mask if (seg and dets.mask is not None) else None
         detections = []
-        for (x1, y1, x2, y2), cls, cf in zip(dets.xyxy, class_ids, confs):
+        for i, ((x1, y1, x2, y2), cls, cf) in enumerate(zip(dets.xyxy, class_ids, confs)):
             yolo_cls = _to_yolo_class(cls)
-            detections.append({
+            det = {
                 "class": yolo_cls,
                 "class_name": str(_class_name(names, yolo_cls)),
                 "confidence": float(cf),
                 "bbox_xyxy": [float(x1), float(y1), float(x2), float(y2)],
-            })
+            }
+            if masks is not None and i < len(masks):
+                poly = _mask_to_polygon(masks[i])
+                if poly is not None:
+                    det["polygon"] = poly
+            detections.append(det)
         return {"detections": detections, "count": len(detections)}
 
-    meta = {"title": f"object detection (RF-DETR) — {commessa}/{modello}",
-            "task": "detection", "backend": "object_detection_rfdetr",
+    kind = "RF-DETR-seg" if seg else "RF-DETR"
+    task_label = "instance_segmentation" if seg else "detection"
+    meta = {"title": f"object detection ({kind}) — {commessa}/{modello}",
+            "task": task_label, "backend": "object_detection_rfdetr",
             "engine": engine, "device": str(device)}
     return predict, meta
 
