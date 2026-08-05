@@ -12,6 +12,7 @@ Args (after ``--``): ``--predictor <path> --commessa <c> --modello <m>
 import argparse
 import importlib.util
 import sys
+import time
 from pathlib import Path
 
 import streamlit as st
@@ -114,9 +115,12 @@ def main():
     col_in, col_out = st.columns(2)
     col_in.image(image, caption="Input", use_container_width=True)
     with st.spinner("Inferenza in corso…"):
+        t0 = time.perf_counter()
         result = predict(image, conf)
+        elapsed_ms = (time.perf_counter() - t0) * 1000
     with col_out:
         _render(image, result, meta)
+        st.caption(f"⏱️ Inferenza: {elapsed_ms:.0f} ms (end-to-end; la 1ª immagine include il warm-up)")
     with st.expander("Output JSON"):
         st.json({k: v for k, v in result.items() if not str(k).endswith("_base64")})
 
