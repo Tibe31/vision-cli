@@ -810,7 +810,9 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
 
     if not backends_arg:
         backends_arg = input(
-            "\nBackend da confrontare, separati da virgola.\n"
+            "\nNOTA: 'compare' ADDESTRA da zero ogni backend, in sequenza (una GPU), "
+            "e poi li confronta — puo' richiedere molto tempo.\n"
+            "Backend da confrontare, separati da virgola.\n"
             "  YOLO:  yolo11n / yolov8s / yolov5m / yolov9c ...  "
             "(v5/v8/v9/v10/v11, taglia n<s<m<l<x; -seg SOLO v8/v11: yolo11n-seg, yolov8s-seg)\n"
             "  RF-DETR:  rfdetr_nano|small|medium|large  "
@@ -878,7 +880,8 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
             epochs = DEFAULT_COMPARE_EPOCHS
 
     print(f"\n--- CONFRONTO {task} — {epochs} epoche/backend: {', '.join(backend_list)} ---")
-    print("Esecuzione SEQUENZIALE (una GPU: il parallelo causerebbe OOM e timing falsati).\n")
+    print("ADDESTRAMENTO SEQUENZIALE di ogni backend, poi confronto (una GPU: il "
+          "parallelo causerebbe OOM e timing falsati).\n")
 
     results: list = []
     try:
@@ -1562,7 +1565,7 @@ COMMANDS: list[Command] = [
                                    output=a.output, conf=a.conf, task=a.task),
             handler=cmd_demo, configure=_cfg_demo),
     Command("compare", "Train and compare backends on the same dataset", "12",
-            "Confronta Backend (compare)",
+            "Confronta Backend (compare: allena in sequenza + confronta)",
             run=lambda a: cmd_compare(a.commessa, a.modello, backends_arg=a.backends_arg,
                                       epochs=a.epochs),
             handler=cmd_compare, configure=_cfg_compare),
