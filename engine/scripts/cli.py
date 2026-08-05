@@ -1133,15 +1133,16 @@ def cmd_check_dataset(commessa: str | None = None, modello: str | None = None) -
     print(dataset_check.render(report, f"{commessa}/{modello} ({model_type})"))
 
 
-def cmd_serve(commessa: str | None = None, modello: str | None = None,
-              host: str = "127.0.0.1", port: int = 8000, run: str | None = None) -> None:
-    """Serve a trained model over HTTP (FastAPI).
+def cmd_ui(commessa: str | None = None, modello: str | None = None,
+           port: int = 8501, run: str | None = None) -> None:
+    """Launch the Streamlit UI for a trained model (upload image -> visual output).
 
     Resolves the model and picks a run with the same discovery as ``test`` /
-    ``export-onnx`` (so a ``compare`` run is servable too), preferring the
-    exported artefact for production — **ONNX**, then **OpenVINO**, then the
-    checkpoint — and launches the backend's ``serve.py`` in its env. The server
-    is blocking: Ctrl+C stops it and returns to the menu.
+    ``export-onnx`` (so a ``compare`` run works too), preferring the exported
+    artefact (ONNX -> OpenVINO -> checkpoint), and launches the backend's
+    Streamlit app (``ui_app.py`` + the backend's ``predictor.py``) in its env.
+    Anomaly detection is served from its exported ONNX + metadata. The UI is
+    blocking: Ctrl+C stops it and returns to the menu.
     """
     non_interactive = modello is not None
     if commessa is None:
@@ -1155,39 +1156,42 @@ def cmd_serve(commessa: str | None = None, modello: str | None = None,
     modello = model.get("model")
     project_type = model.get("type")
 
-    project_backend = backends.get_backend(project_type)
-    if project_backend is not None and project_backend.serve is None:
-        print(f"Il tipo '{project_type}' non ha un endpoint HTTP dedicato.")
-        if project_type == "anomaly_detection":
-            print("(l'anomaly detection riporta AUROC/F1 dallo stage di test di anomalib.)")
-        return
-
-    runs = _discover_models(commessa, modello, project_type)
-    if not runs:
-        print(f"[ERRORE] Nessun checkpoint trovato in artifacts/{commessa}/{modello}/models. "
-              "Allena prima un modello.")
-        return
-    chosen = _select_run(runs, modello, run, non_interactive) or runs[0]
-    model_type = chosen["model_type"]
+    if project_type == "anomaly_detection":
+        # Anomaly runs on the exported ONNX + metadata.json (no models/ discovery).
+        model_type = project_type
+        onnx = ARTIFACTS / commessa / modello / "onnx_models" / f"{modello}.onnx"
+        if not onnx.exists():
+            print(f"[ERRORE] ONNX anomaly non trovato: {onnx}\n"
+                  "  Esporta prima il modello (train con 'optimization.export_mode: onnx').")
+            return
+        model_file = str(onnx)
+    else:
+        runs = _discover_models(commessa, modello, project_type)
+        if not runs:
+            print(f"[ERRORE] Nessun checkpoint trovato in artifacts/{commessa}/{modello}/models. "
+                  "Allena prima un modello.")
+            return
+        chosen = _select_run(runs, modello, run, non_interactive) or runs[0]
+        model_type = chosen["model_type"]
+        # Prefer the exported artefact; RF-DETR-seg needs the checkpoint (no exported masks).
+        if model_type == "rfdetr_segmentation":
+            model_file = chosen["checkpoint"]
+        else:
+            model_file = chosen.get("onnx") or chosen.get("openvino") or chosen["checkpoint"]
 
     backend = backends.get_backend(model_type)
-    if backend is None or backend.serve_path is None:
-        print(f"Il tipo '{model_type}' non è ancora servibile via HTTP.")
+    if backend is None or backend.predictor_path is None:
+        print(f"Il tipo '{model_type}' non ha una UI dedicata.")
         return
-
-    # Prefer the exported artefact (what production uses); fall back to checkpoint.
-    # Exception: RF-DETR segmentation masks aren't in the exported ONNX/IR, so
-    # serve the checkpoint for it.
-    if model_type == "rfdetr_segmentation":
-        model_file = chosen["checkpoint"]
-    else:
-        model_file = chosen.get("onnx") or chosen.get("openvino") or chosen["checkpoint"]
     env = backends.env_for(model_type, model.get("env"))
+    ui_app = SCRIPTS / "ui_app.py"
     print(f"\n Commessa: {commessa}\n Modello: {modello}\n Tipo: {model_type}\n"
-          f" Modello servito: {model_file}\n Endpoint: http://{host}:{port}  (Swagger: /docs)\n")
-    cli_utils.run_in_env(
-        env, backend.serve_path,
-        [commessa, modello, model_file, "--host", host, "--port", str(port)],
+          f" Modello: {model_file}\n UI: http://127.0.0.1:{port}  (Ctrl+C per fermare)\n")
+    cli_utils.run_streamlit(
+        env, ui_app,
+        ["--predictor", str(backend.predictor_path), "--commessa", commessa,
+         "--modello", modello, "--model-file", model_file],
+        port=port,
     )
 
 
@@ -1492,12 +1496,11 @@ def _cfg_demo(p: argparse.ArgumentParser) -> None:
     p.add_argument("--conf", type=float, default=None, help="Confidence threshold (0-1).")
 
 
-def _cfg_serve(p: argparse.ArgumentParser) -> None:
+def _cfg_ui(p: argparse.ArgumentParser) -> None:
     _add_commessa_modello(p)
-    p.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
-    p.add_argument("--port", type=int, default=8000, help="Bind port (default: 8000).")
+    p.add_argument("--port", type=int, default=8501, help="Streamlit port (default: 8501).")
     p.add_argument("--run", default=None,
-                   help="Serve a specific trained run (name or substring, e.g. rfdetr_nano).")
+                   help="Use a specific trained run (name or substring, e.g. rfdetr_nano).")
 
 
 def _cfg_convert_masks(p: argparse.ArgumentParser) -> None:
@@ -1580,9 +1583,10 @@ COMMANDS: list[Command] = [
             "Verifica Dataset (health check)",
             run=lambda a: cmd_check_dataset(a.commessa, a.modello),
             handler=cmd_check_dataset, configure=_add_commessa_modello),
-    Command("serve", "Serve a model over HTTP (FastAPI)", "16", "Servi Modello (HTTP)",
-            run=lambda a: cmd_serve(a.commessa, a.modello, host=a.host, port=a.port, run=a.run),
-            handler=cmd_serve, configure=_cfg_serve),
+    Command("ui", "Launch the Streamlit UI for a trained model", "16",
+            "Interfaccia grafica (Streamlit)",
+            run=lambda a: cmd_ui(a.commessa, a.modello, port=a.port, run=a.run),
+            handler=cmd_ui, configure=_cfg_ui),
 ]
 
 COMMANDS_BY_NAME = {c.name: c for c in COMMANDS}

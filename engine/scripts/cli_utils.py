@@ -102,6 +102,26 @@ def run_in_env(env_name: str, script: Path, args: Sequence[str], cwd: Optional[P
     return subprocess.run(cmd, env=_task_env(python), cwd=str(cwd) if cwd else None).returncode
 
 
+def run_streamlit(env_name: str, app_path: Path, args: Sequence[str], port: int = 8501) -> int:
+    """Launch a Streamlit app (``streamlit run``) with the interpreter of ``env_name``.
+
+    Runs ``python -m streamlit run <app> --server.port <port> -- <args>`` so the
+    app loads in the task's env (where the model's deps live). Blocking until the
+    user stops it (Ctrl+C). Returns the subprocess return code (or 1 if the
+    environment could not be resolved).
+    """
+    python = resolve_python(env_name)
+    if python is None:
+        return 1
+    cmd = [
+        str(python), "-m", "streamlit", "run", str(app_path),
+        "--server.port", str(port), "--server.address", "127.0.0.1",
+        "--browser.gatherUsageStats", "false",
+        "--", *[str(a) for a in args],
+    ]
+    return subprocess.run(cmd, env=_task_env(python)).returncode
+
+
 def run_capture(env_name: str, script: Path, args: Sequence[str]) -> Optional[str]:
     """Run a script and capture its stdout (stripped), or ``None`` on failure.
 

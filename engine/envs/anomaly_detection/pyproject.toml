@@ -27,6 +27,7 @@ dependencies = [
     "pillow",
     "onnx",
     "setuptools<81",
+    "streamlit>=1.50.0",
 ]
 
 [tool.uv]

@@ -46,9 +46,10 @@ class Backend:
             invoked as ``python <export> <commessa> <modello> <checkpoint>``
             (``None`` = the task has no dedicated ONNX export, e.g. anomaly
             detection where anomalib writes the ONNX during its test stage).
-        serve: HTTP-serving script path, relative to ``scripts/``, invoked as
-            ``python <serve> <commessa> <modello> <model_file> [--host --port]``
-            (``None`` = serving is not yet wired for this task).
+        predictor: Path (relative to ``scripts/``) of the backend's ``predictor.py``,
+            which exposes ``build_predictor(commessa, modello, model_file, device)
+            -> (predict, meta)``. Loaded by the Streamlit UI (``vision ui``).
+            (``None`` = no interactive UI for this task.)
     """
 
     name: str
@@ -61,7 +62,7 @@ class Backend:
     calib_normalization: str = "imagenet"
     evaluate: str | None = None
     export: str | None = None
-    serve: str | None = None
+    predictor: str | None = None
 
     @property
     def train_path(self) -> Path:
@@ -80,8 +81,8 @@ class Backend:
         return SCRIPTS / self.export if self.export else None
 
     @property
-    def serve_path(self) -> Path | None:
-        return SCRIPTS / self.serve if self.serve else None
+    def predictor_path(self) -> Path | None:
+        return SCRIPTS / self.predictor if self.predictor else None
 
 
 REGISTRY: dict[str, Backend] = {
@@ -91,7 +92,7 @@ REGISTRY: dict[str, Backend] = {
         calib_normalization="zero_one",
         evaluate="classification/evaluate.py",
         export="classification/export.py",
-        serve="classification/serve.py",
+        predictor="classification/predictor.py",
     ),
     "object_detection": Backend(
         "object_detection", "object_detection",
@@ -100,7 +101,7 @@ REGISTRY: dict[str, Backend] = {
         calib_normalization="zero_one",
         evaluate="object_detection/evaluate.py",
         export="object_detection/export.py",
-        serve="object_detection/serve.py",
+        predictor="object_detection/predictor.py",
     ),
     # RF-DETR (Roboflow) — alternative object-detection backend to Ultralytics.
     # Own uv env (rfdetr's dependency tree conflicts with ultralytics' pins).
@@ -112,7 +113,7 @@ REGISTRY: dict[str, Backend] = {
         calib_normalization="imagenet",
         evaluate="object_detection_rfdetr/evaluate.py",
         export="object_detection_rfdetr/export.py",
-        serve="object_detection_rfdetr/serve.py",
+        predictor="object_detection_rfdetr/predictor.py",
     ),
     # RF-DETR instance segmentation — shares the same env and scripts; the scripts
     # switch to the RFDETRSeg* variants and mask I/O based on the config `model`
@@ -125,7 +126,7 @@ REGISTRY: dict[str, Backend] = {
         calib_normalization="imagenet",
         evaluate="object_detection_rfdetr/evaluate.py",
         export="object_detection_rfdetr/export.py",
-        serve="object_detection_rfdetr/serve.py",
+        predictor="object_detection_rfdetr/predictor.py",
     ),
     # Ultralytics YOLO segmentation — shares the object_detection wrappers/env.
     # Version-neutral: pick any -seg model in config.yaml (yolo11s-seg, yolov8s-seg,
@@ -137,7 +138,7 @@ REGISTRY: dict[str, Backend] = {
         calib_normalization="zero_one",
         evaluate="object_detection/evaluate.py",
         export="object_detection/export.py",
-        serve="object_detection/serve.py",
+        predictor="object_detection/predictor.py",
     ),
     "segmentation": Backend(
         "segmentation", "segmentation",
@@ -146,12 +147,13 @@ REGISTRY: dict[str, Backend] = {
         calib_normalization="imagenet",
         evaluate="segmentation/evaluate.py",
         export="segmentation/export.py",
-        serve="segmentation/serve.py",
+        predictor="segmentation/predictor.py",
     ),
     "anomaly_detection": Backend(
         "anomaly_detection", "anomaly_detection",
         "anomaly_detection/train.py", "anomaly_detection/test.py",
         needs_test_folder=False,
+        predictor="anomaly_detection/predictor.py",
     ),
 }
 

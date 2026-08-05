@@ -26,9 +26,7 @@ dependencies = [
     "onnxslim",
     "onnxruntime",
     "openvino>=2026.2.1",
-    "fastapi>=0.141.1",
-    "uvicorn>=0.52.1",
-    "python-multipart>=0.0.32",
+    "streamlit>=1.61.1",
 ]
 
 [tool.uv]

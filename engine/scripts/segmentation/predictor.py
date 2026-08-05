@@ -1,16 +1,11 @@
-"""Serve a trained semantic-segmentation model over HTTP (FastAPI).
+"""Semantic-segmentation predictor — ``predict(image, conf) -> dict``.
 
 Reuses ``test.py``'s inference (PyTorch / ONNX / OpenVINO, picked from the model
-file's extension) so the served mask matches ``test``. ``POST /predict`` returns
-the binary foreground mask as a base64 PNG at the original image resolution,
-plus coverage stats.
-
-Usage::
-
-    python serve.py <commessa> <modello> <model_file> [--host H] [--port P]
+file's extension) so the mask matches ``test``. ``predict`` returns the binary
+foreground mask as a base64 PNG at the original resolution + coverage stats.
+Consumed by the Streamlit UI.
 """
 
-import argparse
 import base64
 import io
 import os
@@ -31,7 +26,6 @@ from test import (
 )
 
 import numpy as np
-import serve_utils
 import yaml
 from config_paths import PATHS
 from PIL import Image
@@ -96,6 +90,7 @@ def build_predictor(commessa: str, modello: str, model_file: str, device: str):
         mask = ((prob_orig > threshold).astype("uint8")) * 255
         positive = int((mask > 0).sum())
         return {
+            "task": "segmentation",
             "width": orig_w,
             "height": orig_h,
             "threshold": threshold,
@@ -107,30 +102,3 @@ def build_predictor(commessa: str, modello: str, model_file: str, device: str):
     meta = {"title": f"segmentation — {commessa}/{modello}", "task": "segmentation",
             "backend": "segmentation", "engine": engine_label, "device": device}
     return predict, meta
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Serve a segmentation model over HTTP.")
-    parser.add_argument("commessa")
-    parser.add_argument("modello")
-    parser.add_argument("model_file", help="Checkpoint (.ckpt) / ONNX (.onnx) / OpenVINO (.xml).")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--device", default=None)
-    args = parser.parse_args()
-
-    def _cuda():
-        try:
-            import torch
-            return torch.cuda.is_available()
-        except Exception:  # noqa: BLE001
-            return False
-
-    device = args.device or ("cuda" if _cuda() else "cpu")
-    predict, meta = build_predictor(args.commessa, args.modello, args.model_file, device)
-    serve_utils.serve(predict, meta=meta, host=args.host, port=args.port)
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

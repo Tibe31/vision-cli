@@ -10,22 +10,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- **`serve` — HTTP inference endpoint** (menu 16 / `vision serve <commessa>
-  [modello] [--host --port --run]`): turns a trained model into a local FastAPI
-  service. Uniform contract across tasks — `POST /predict` (multipart image,
-  optional `?conf=`) → JSON, `GET /health`, `GET /` info, and an interactive
-  Swagger UI at `/docs`. It resolves the model and picks the run with the same
-  discovery as `test`/`export-onnx` (a `compare` run is servable too), preferring
-  the exported artefact for production (ONNX → OpenVINO → checkpoint), and runs
-  the backend's `serve.py` in its env — reusing that backend's exact
-  preprocessing/postprocessing so the served output matches `test`. Covers
-  **classification**, **object detection** (YOLO & RF-DETR) and **segmentation**
-  — semantic (foreground mask as a base64 PNG + coverage stats) and instance
-  (per-object polygons); RF-DETR-seg is served from the `.pth` checkpoint since
-  masks aren't in the exported ONNX/IR. The HTTP layer lives in a shared,
-  unit-tested `serve_utils.py`, and `Backend.serve` declares the per-backend
-  script in the registry. FastAPI/uvicorn were added to the task envs. (Server is
-  blocking; Ctrl+C returns to the menu.)
+- **`ui` — Streamlit inference GUI** (menu 16 / `vision ui <commessa> [modello]
+  [--port --run]`): upload an image and see the result visually — bounding boxes,
+  instance polygons, a semantic mask overlay, the predicted class + probabilities,
+  or the anomaly heat-map + score, depending on the task. It resolves the model
+  and picks the run with the same discovery as `test`/`export-onnx` (a `compare`
+  run works too), prefers the exported artefact (ONNX → OpenVINO → checkpoint),
+  and launches `streamlit run` in the backend's env. The per-backend inference
+  lives in a neutral `predictor.py` (`build_predictor` → `predict(image, conf)`,
+  reusing that backend's `test.py` pre/postprocessing); the shared, unit-tested
+  `ui_utils.py` does the drawing and `ui_app.py` is the thin Streamlit front-end.
+  Covers **classification**, **object detection** (YOLO & RF-DETR), **segmentation**
+  (semantic + instance) and **anomaly detection** (from the exported ONNX +
+  metadata). `Backend.predictor` declares the per-backend module; Streamlit was
+  added to the task envs. (Blocking; Ctrl+C returns to the menu.)
 - **`check-dataset` — dataset health check** (menu 15 / `vision check-dataset
   <commessa> [modello]`): validates a project's dataset for its task *before*
   training, so a broken dataset is caught in seconds instead of after a wasted

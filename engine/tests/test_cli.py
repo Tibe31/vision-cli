@@ -893,13 +893,11 @@ def test_backend_export_scripts_exist():
     assert backends.REGISTRY["anomaly_detection"].export is None
 
 
-def test_backend_serve_scripts_exist():
-    # Every task is servable except anomaly detection (no per-image endpoint).
+def test_backend_predictor_scripts_exist():
+    # Every task (including anomaly) has a predictor.py backing the Streamlit UI.
     for name, be in backends.REGISTRY.items():
-        if be.serve is not None:
-            assert be.serve_path.exists(), f"{name}: serve script mancante ({be.serve_path})"
-    served = {n for n, be in backends.REGISTRY.items() if be.serve}
-    assert served == set(backends.REGISTRY) - {"anomaly_detection"}
+        assert be.predictor is not None, f"{name}: manca il predictor"
+        assert be.predictor_path.exists(), f"{name}: predictor mancante ({be.predictor_path})"
 
 
 def test_menu_keys_are_contiguous_from_one():
