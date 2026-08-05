@@ -66,8 +66,19 @@ def serve(predict_fn: Callable, *, meta: dict, host: str = "127.0.0.1", port: in
     print(f"\n[serve] {title}")
     print(f"[serve] In ascolto su http://{host}:{port}   (Swagger UI: /docs)")
     print("[serve] Premi Ctrl+C per fermare il server.\n")
-    # ws="none": we expose no WebSocket endpoints, so disable the protocol. This
-    # silences uvicorn's "No supported WebSocket library" warnings when a stray
-    # client (e.g. a browser tab left open from another app on the same port)
-    # sends WebSocket upgrade requests.
+    # We expose no WebSocket endpoints. uvicorn still logs a warning for every
+    # stray WebSocket upgrade request it receives (e.g. a browser tab left open
+    # from another app on the same port), and — with no ws library installed —
+    # a second "No supported WebSocket library" warning. ws="none" disables the
+    # protocol; the log filter drops the two cosmetic warnings so they don't look
+    # like errors. (Using a different --port avoids the stray client entirely.)
+    import logging
+
+    class _DropWsNoise(logging.Filter):
+        _NOISE = ("Unsupported upgrade request", "No supported WebSocket library")
+
+        def filter(self, record: logging.LogRecord) -> bool:
+            return not any(n in record.getMessage() for n in self._NOISE)
+
+    logging.getLogger("uvicorn.error").addFilter(_DropWsNoise())
     uvicorn.run(app, host=host, port=port, log_level="info", ws="none")
