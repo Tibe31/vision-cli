@@ -66,4 +66,8 @@ def serve(predict_fn: Callable, *, meta: dict, host: str = "127.0.0.1", port: in
     print(f"\n[serve] {title}")
     print(f"[serve] In ascolto su http://{host}:{port}   (Swagger UI: /docs)")
     print("[serve] Premi Ctrl+C per fermare il server.\n")
-    uvicorn.run(app, host=host, port=port, log_level="info")
+    # ws="none": we expose no WebSocket endpoints, so disable the protocol. This
+    # silences uvicorn's "No supported WebSocket library" warnings when a stray
+    # client (e.g. a browser tab left open from another app on the same port)
+    # sends WebSocket upgrade requests.
+    uvicorn.run(app, host=host, port=port, log_level="info", ws="none")
