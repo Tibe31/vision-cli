@@ -28,10 +28,15 @@ Record one tight, legible flow. Good options (pick one):
   then show a couple of annotated outputs.
 
 ## 2. Screenshots
-- `docs/ui_detection.png` — the Streamlit UI showing an image with boxes/labels
-  (from `vision.bat ui ...`). A segmentation or anomaly example works well too.
-- `docs/compare.png` — the `compare` trade-off table (terminal or the written
-  `artifacts/<c>/<m>/compare/comparison.md`).
+Easiest first — a single screenshot of the CLI menu is the most representative
+asset (it shows the whole feature set at a glance) and needs no model or data:
+- `docs/cli_menu.png` — **start here.** Run `vision.bat`, then `Win`+`Shift`+`S`
+  around the numbered menu.
+- `docs/ui_detection.png` *(optional)* — the Streamlit UI showing an image with
+  boxes/labels (from `vision.bat ui ...`); a segmentation or anomaly example
+  works well too.
+- `docs/compare.png` *(optional)* — the `compare` trade-off table (terminal or
+  the written `artifacts/<c>/<m>/compare/comparison.md`).
 
 ## 3. Results table (README)
 Run `compare` on a **public** dataset (e.g. a small COCO subset) so the numbers

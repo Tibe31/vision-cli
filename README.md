@@ -27,9 +27,9 @@ PyTorch/SMP, Anomalib) each running in its own isolated environment.
   ![Vision CLI demo](docs/demo.gif)
 
   ### Screenshots
-  | Streamlit UI (detection) | compare — trade-off table |
+  | Interactive CLI menu | Streamlit UI (inference) |
   |---|---|
-  | ![UI](docs/ui_detection.png) | ![compare](docs/compare.png) |
+  | ![CLI menu](docs/cli_menu.png) | ![UI](docs/ui_detection.png) |
 -->
 
 ---
