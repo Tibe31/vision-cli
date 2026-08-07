@@ -289,6 +289,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Changed
+- **Runtime UX is now in English** (English-only; no i18n infrastructure): the
+  interactive menu, every prompt, all `print`/error messages across the CLI and
+  the task scripts, and the Streamlit UI labels were translated from Italian, so
+  the tool is usable by non-Italian speakers (the README and docs already were).
+  `commessa`/`modello` remain as internal identifiers (variable names, CLI
+  positional names, path segments) — only display text changed; user-facing
+  wording now says "project"/"model".
 - **Single source of truth for CLI commands**: the subcommands, the
   `args.command` dispatch and the interactive menu (text + actions) were three
   parallel lists that had to be kept in sync. They are now derived from one
