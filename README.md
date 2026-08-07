@@ -19,11 +19,17 @@ PyTorch/SMP, Anomalib) each running in its own isolated environment.
 
 <!--
   ┌──────────────────────────────────────────────────────────────────────┐
-  │ TODO (author): add a hero GIF here — it is the single highest-impact  │
-  │ addition. Record the interactive menu → train → metrics table, or a   │
-  │ before/after detection. Save it as docs/demo.gif and uncomment:       │
+  │ TODO (author): add the demo assets — the single highest-impact        │
+  │ addition for open-source appeal. Step-by-step capture guide (commands,│
+  │ filenames, recommended tools) in docs/DEMO.md. Once the files exist    │
+  │ under docs/, uncomment the lines below.                                │
   └──────────────────────────────────────────────────────────────────────┘
   ![Vision CLI demo](docs/demo.gif)
+
+  ### Screenshots
+  | Streamlit UI (detection) | compare — trade-off table |
+  |---|---|
+  | ![UI](docs/ui_detection.png) | ![compare](docs/compare.png) |
 -->
 
 ---
