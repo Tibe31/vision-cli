@@ -150,22 +150,24 @@ vision.bat demo --task segmentation --backend rfdetr --variant nano    --images 
 
 ## Results
 
-`compare` produces this table for you — it trains each backend on the same
-dataset and writes `comparison.{md,json}` (accuracy, latency, size + a verdict).
+`compare` is a **decision tool, not a fixed benchmark**: it trains each backend on
+**your** labelled dataset (same seeded split, same epochs), then writes
+`artifacts/<project>/<model>/compare/comparison.{md,json}` with the numbers that
+actually drive the choice — accuracy, latency and size — plus a plain-language
+verdict. The table is therefore produced *on your data*, in this shape:
 
-<!--
-  TODO (author): replace the placeholder row with a real run on a PUBLIC
-  dataset (e.g. a COCO subset for detection, MVTec-AD for anomaly) and paste
-  the numbers from artifacts/<project>/<model>/compare/comparison.md — it turns
-  "it works" into "here are the numbers".
--->
+| Backend      | mAP50 | mAP50-95 | ms/img | size (MB) |
+|--------------|:-----:|:--------:|:------:|:---------:|
+| yolo11n      |  …    |    …     |   …    |    …      |
+| rfdetr_nano  |  …    |    …     |   …    |    …      |
 
-| Backend | mAP50 | mAP50-95 | ms/img (RTX 5060) | size (MB) |
-|---|---|---|---|---|
-| yolo11n | — | — | — | — |
-| rfdetr_nano | — | — | — | — |
+```bash
+vision.bat compare <project> <model> --backends yolo11n,rfdetr_nano --epochs 50
+```
 
-*(placeholder — run `compare` on a public dataset and paste the real numbers.)*
+> Off-the-shelf COCO scores are published by the model authors; `compare` instead
+> answers the question that matters for a real project — *which backend is best on
+> **my** data?* — so the numbers are yours to generate, not a generic leaderboard.
 
 ---
 
