@@ -77,10 +77,10 @@ def _unreadable_images(images) -> list | None:
 def _add_image_integrity(report: DatasetReport, images) -> None:
     unreadable = _unreadable_images(images)
     if unreadable is None:
-        report.stats["check corruzione"] = "saltato (Pillow assente)"
+        report.stats["corruption check"] = "skipped (Pillow not available)"
     elif unreadable:
         report.errors.append(
-            f"{len(unreadable)} immagini illeggibili/corrotte. Es: {_sample(unreadable)}")
+            f"{len(unreadable)} unreadable/corrupt images. E.g.: {_sample(unreadable)}")
 
 
 def _cls_num_classes(config: dict):
@@ -108,20 +108,20 @@ def _validate_label_line(line: str, num_classes, segmentation: bool):
     try:
         cls = int(float(parts[0]))
     except ValueError:
-        return "classe non numerica"
+        return "non-numeric class"
     if num_classes is not None and not (0 <= cls < num_classes):
-        return f"classe {cls} fuori range [0,{num_classes - 1}]"
+        return f"class {cls} out of range [0,{num_classes - 1}]"
     try:
         vals = [float(x) for x in parts[1:]]
     except ValueError:
-        return "coordinate non numeriche"
+        return "non-numeric coordinates"
     if segmentation:
         if len(vals) < 6 or len(vals) % 2 != 0:
-            return f"poligono con {len(vals)} coordinate (attese >=6 e in numero pari)"
+            return f"polygon with {len(vals)} coordinates (expected >=6 and even)"
     elif len(vals) != 4:
-        return f"attesi 4 valori (cx cy w h), trovati {len(vals)}"
+        return f"expected 4 values (cx cy w h), found {len(vals)}"
     if any(v < 0 or v > 1 for v in vals):
-        return "coordinate non normalizzate in [0,1]"
+        return "coordinates not normalized to [0,1]"
     return None
 
 
@@ -134,20 +134,20 @@ def check_yolo_dataset(images_dir, labels_dir, num_classes, segmentation: bool) 
     r = DatasetReport()
     images_dir, labels_dir = Path(images_dir), Path(labels_dir)
     if not images_dir.is_dir():
-        r.errors.append(f"Cartella immagini mancante: {images_dir}")
+        r.errors.append(f"Images folder missing: {images_dir}")
         return r
     images = _list_images(images_dir)
-    r.stats["immagini"] = len(images)
-    r.stats["classi (config)"] = num_classes if num_classes is not None else "n/d"
+    r.stats["images"] = len(images)
+    r.stats["classes (config)"] = num_classes if num_classes is not None else "n/a"
     if not images:
-        r.errors.append(f"Nessuna immagine in {images_dir}.")
+        r.errors.append(f"No image in {images_dir}.")
     _add_image_integrity(r, images)
 
     if not labels_dir.is_dir():
-        r.errors.append(f"Cartella label mancante: {labels_dir}")
+        r.errors.append(f"Labels folder missing: {labels_dir}")
         return r
     label_files = sorted(labels_dir.glob("*.txt"))
-    r.stats["label"] = len(label_files)
+    r.stats["labels"] = len(label_files)
 
     image_stems = {p.stem for p in images}
     label_stems = {p.stem for p in label_files}
@@ -155,10 +155,10 @@ def check_yolo_dataset(images_dir, labels_dir, num_classes, segmentation: bool) 
     orphan = label_stems - image_stems
     if missing:
         r.warnings.append(
-            f"{len(missing)} immagini senza label (trattate come sfondo). Es: {_sample(missing)}")
+            f"{len(missing)} images without a label (treated as background). E.g.: {_sample(missing)}")
     if orphan:
         r.warnings.append(
-            f"{len(orphan)} label senza immagine corrispondente. Es: {_sample(orphan)}")
+            f"{len(orphan)} labels without a matching image. E.g.: {_sample(orphan)}")
 
     bad_lines: list[str] = []
     empty = 0
@@ -174,9 +174,9 @@ def check_yolo_dataset(images_dir, labels_dir, num_classes, segmentation: bool) 
         if len(bad_lines) >= _MAX_LINE_ERRORS:
             break
     if empty:
-        r.warnings.append(f"{empty} file label vuoti (immagini senza oggetti).")
+        r.warnings.append(f"{empty} empty label files (images with no objects).")
     if bad_lines:
-        r.errors.append(f"Righe label non valide ({len(bad_lines)}{'+' if len(bad_lines) >= _MAX_LINE_ERRORS else ''}):")
+        r.errors.append(f"Invalid label lines ({len(bad_lines)}{'+' if len(bad_lines) >= _MAX_LINE_ERRORS else ''}):")
         r.errors.extend(f"  {b}" for b in bad_lines[:_MAX_LINE_ERRORS])
     return r
 
@@ -186,16 +186,16 @@ def check_classification_dataset(dataset_dir, num_classes) -> DatasetReport:
     r = DatasetReport()
     dataset_dir = Path(dataset_dir)
     if not dataset_dir.is_dir():
-        r.errors.append(f"Cartella dataset mancante: {dataset_dir}")
+        r.errors.append(f"Dataset folder missing: {dataset_dir}")
         return r
     class_dirs = sorted(
         d for d in dataset_dir.iterdir()
         if d.is_dir() and not d.name.startswith(".") and d.name != "tmp_split"
     )
-    r.stats["classi (cartelle)"] = len(class_dirs)
-    r.stats["classi (config)"] = num_classes if num_classes is not None else "n/d"
+    r.stats["classes (folders)"] = len(class_dirs)
+    r.stats["classes (config)"] = num_classes if num_classes is not None else "n/a"
     if len(class_dirs) < 2:
-        r.errors.append("Servono almeno 2 cartelle-classe in dataset/.")
+        r.errors.append("Need at least 2 class folders in dataset/.")
 
     total = 0
     all_images: list = []
@@ -204,13 +204,13 @@ def check_classification_dataset(dataset_dir, num_classes) -> DatasetReport:
         total += len(imgs)
         all_images.extend(imgs)
         if not imgs:
-            r.warnings.append(f"Classe '{d.name}' senza immagini.")
-    r.stats["immagini totali"] = total
+            r.warnings.append(f"Class '{d.name}' has no images.")
+    r.stats["total images"] = total
     _add_image_integrity(r, all_images)
 
     if num_classes is not None and class_dirs and num_classes != len(class_dirs):
         r.warnings.append(
-            f"num_classes={num_classes} nel config ma {len(class_dirs)} cartelle-classe.")
+            f"num_classes={num_classes} in config but {len(class_dirs)} class folders.")
     return r
 
 
@@ -219,33 +219,33 @@ def check_segmentation_dataset(images_dir, masks_dir) -> DatasetReport:
     r = DatasetReport()
     images_dir, masks_dir = Path(images_dir), Path(masks_dir)
     if not images_dir.is_dir():
-        r.errors.append(f"Cartella immagini mancante: {images_dir}")
+        r.errors.append(f"Images folder missing: {images_dir}")
         return r
     images = _list_images(images_dir)
-    r.stats["immagini"] = len(images)
+    r.stats["images"] = len(images)
     if not images:
-        r.errors.append(f"Nessuna immagine in {images_dir}.")
+        r.errors.append(f"No image in {images_dir}.")
     _add_image_integrity(r, images)
 
     non_png = [p.name for p in images if p.suffix.lower() != ".png"]
     if non_png:
         r.warnings.append(
-            f"{len(non_png)} immagini non-PNG: il datamodule carica solo .png, "
-            f"verrebbero ignorate. Es: {_sample(non_png)}")
+            f"{len(non_png)} non-PNG images: the datamodule loads only .png, "
+            f"they would be ignored. E.g.: {_sample(non_png)}")
 
     if not masks_dir.is_dir():
-        r.errors.append(f"Cartella maschere mancante: {masks_dir}")
+        r.errors.append(f"Masks folder missing: {masks_dir}")
         return r
     mask_names = {p.name for p in _list_images(masks_dir)}
-    r.stats["maschere"] = len(mask_names)
+    r.stats["masks"] = len(mask_names)
     missing = [p.name for p in images if p.name not in mask_names]
     if missing:
         r.warnings.append(
-            f"{len(missing)} immagini senza maschera (trattate come vuote). Es: {_sample(missing)}")
+            f"{len(missing)} images without a mask (treated as empty). E.g.: {_sample(missing)}")
     image_names = {p.name for p in images}
     orphan = [m for m in mask_names if m not in image_names]
     if orphan:
-        r.warnings.append(f"{len(orphan)} maschere senza immagine. Es: {_sample(orphan)}")
+        r.warnings.append(f"{len(orphan)} masks without an image. E.g.: {_sample(orphan)}")
     return r
 
 
@@ -255,9 +255,9 @@ def check_anomaly_dataset(dataset_dir) -> DatasetReport:
     dataset_dir = Path(dataset_dir)
     train_imgs = _list_images(dataset_dir / "train")
     if not train_imgs:
-        r.errors.append(f"Cartella 'train' (immagini normali) mancante o vuota: {dataset_dir / 'train'}")
+        r.errors.append(f"'train' folder (normal images) missing or empty: {dataset_dir / 'train'}")
     else:
-        r.stats["train (normali)"] = len(train_imgs)
+        r.stats["train (normal)"] = len(train_imgs)
         _add_image_integrity(r, train_imgs)
     for sub in ("abnormal", "test"):
         imgs = _list_images(dataset_dir / sub)
@@ -281,7 +281,7 @@ def check_dataset(model_type: str, project_dir, config: dict) -> DatasetReport:
     if model_type == "anomaly_detection":
         return check_anomaly_dataset(dataset)
     r = DatasetReport()
-    r.warnings.append(f"Nessun controllo dataset definito per il tipo '{model_type}'.")
+    r.warnings.append(f"No dataset check defined for type '{model_type}'.")
     return r
 
 
@@ -292,17 +292,17 @@ def render(report: DatasetReport, title: str) -> str:
     for key, value in report.stats.items():
         lines.append(f"  {key}: {value}")
     if report.errors:
-        lines.append(f"\n[ERRORI] {len(report.errors)}:")
+        lines.append(f"\n[ERRORS] {len(report.errors)}:")
         lines += [f"  - {e}" for e in report.errors]
     if report.warnings:
-        lines.append(f"\n[AVVISI] {len(report.warnings)}:")
+        lines.append(f"\n[WARNINGS] {len(report.warnings)}:")
         lines += [f"  - {w}" for w in report.warnings]
     lines.append("")
     if not report.errors and not report.warnings:
-        lines.append("OK: nessun problema rilevato.")
+        lines.append("OK: no issues found.")
     elif report.ok:
-        lines.append("Nessun errore bloccante (solo avvisi).")
+        lines.append("No blocking errors (warnings only).")
     else:
-        lines.append("Errori bloccanti presenti: correggili prima del training.")
+        lines.append("Blocking errors present: fix them before training.")
     lines.append(bar)
     return "\n".join(lines)

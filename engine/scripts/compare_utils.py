@@ -57,8 +57,8 @@ def invalid_backend_reason(model_string: str) -> str | None:
         return None
     if "seg" in s and not s.startswith(YOLO_SEG_FAMILIES):
         family = s.split("-")[0] or s
-        return (f"'{model_string}': la segmentation YOLO esiste solo per v8 e v11 "
-                f"(es. yolov8n-seg, yolo11n-seg) — non per '{family}'.")
+        return (f"'{model_string}': YOLO segmentation exists only for v8 and v11 "
+                f"(e.g. yolov8n-seg, yolo11n-seg) - not for '{family}'.")
     return None
 
 
@@ -131,7 +131,7 @@ def render_table(task: str, project: str, model: str, results: list[dict]) -> st
         return "  ".join(c.ljust(widths[i]) for i, c in enumerate(cells))
 
     sep = "=" * (sum(widths) + 2 * (len(widths) - 1))
-    out = [sep, f" CONFRONTO — {project}/{model} ({task})", sep,
+    out = [sep, f" COMPARISON - {project}/{model} ({task})", sep,
            line(headers), "-" * len(sep)]
     out += [line(row) for row in rows]
     out.append(sep)
@@ -142,8 +142,8 @@ def verdict(results: list[dict]) -> str:
     """Produce a plain-language trade-off verdict from the collected metrics."""
     scored = [r for r in results if r.get("mAP50_95") is not None]
     if len(scored) < 2:
-        return ("Confronto incompleto: servono almeno due backend con metriche "
-                "valide per un verdetto.")
+        return ("Incomplete comparison: at least two backends with valid metrics "
+                "are needed for a verdict.")
 
     best_acc = max(scored, key=lambda r: r["mAP50_95"])
     timed = [r for r in scored if r.get("ms_per_image")]
@@ -151,11 +151,11 @@ def verdict(results: list[dict]) -> str:
     fastest = min(timed, key=lambda r: r["ms_per_image"]) if timed else None
     smallest = min(sized, key=lambda r: r["size_mb"]) if sized else None
 
-    lines = [f"Piu' accurato:  {best_acc['backend']} (mAP50-95 {best_acc['mAP50_95']:.3f})"]
+    lines = [f"Most accurate:  {best_acc['backend']} (mAP50-95 {best_acc['mAP50_95']:.3f})"]
     if fastest:
-        lines.append(f"Piu' veloce:    {fastest['backend']} ({fastest['ms_per_image']:.1f} ms/img)")
+        lines.append(f"Fastest:        {fastest['backend']} ({fastest['ms_per_image']:.1f} ms/img)")
     if smallest:
-        lines.append(f"Piu' leggero:   {smallest['backend']} ({smallest['size_mb']:.1f} MB)")
+        lines.append(f"Smallest:       {smallest['backend']} ({smallest['size_mb']:.1f} MB)")
 
     # Two-backend trade-off sentence (the common case).
     if len(scored) == 2 and fastest and smallest:
@@ -166,16 +166,16 @@ def verdict(results: list[dict]) -> str:
             size_ratio = a["size_mb"] / b["size_mb"] if b.get("size_mb") else None
             trade = []
             if speed_ratio:
-                trade.append(f"{speed_ratio:.1f}x piu' lento")
+                trade.append(f"{speed_ratio:.1f}x slower")
             if size_ratio:
-                trade.append(f"{size_ratio:.1f}x piu' grande")
-            tail = (" ma " + " e ".join(trade)) if trade else ""
+                trade.append(f"{size_ratio:.1f}x larger")
+            tail = (" but " + " and ".join(trade)) if trade else ""
             lines.append("")
-            lines.append(f"-> {a['backend']}: +{d_acc:.1f} punti di mAP{tail} di {b['backend']}.")
-            lines.append(f"   Scegli {a['backend']} se conta l'accuratezza; "
-                         f"{b['backend']} per latenza/dimensione (edge, real-time).")
+            lines.append(f"-> {a['backend']}: +{d_acc:.1f} mAP points{tail} than {b['backend']}.")
+            lines.append(f"   Choose {a['backend']} if accuracy matters; "
+                         f"{b['backend']} for latency/size (edge, real-time).")
 
     lines.append("")
-    lines.append("NB: valido su QUESTO dataset, con questi iperparametri e n. di epoche. "
-                 "Con piu' epoche o tuning diverso il quadro puo' cambiare.")
+    lines.append("NB: valid on THIS dataset, with these hyperparameters and epoch count. "
+                 "With more epochs or different tuning the picture may change.")
     return "\n".join(lines)

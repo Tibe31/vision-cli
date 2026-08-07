@@ -175,25 +175,25 @@ def main(args: argparse.Namespace) -> int:
     labels_dir = Path(args.out) if args.out else dataset_root / "labels"
 
     if not images_dir.is_dir():
-        print(f"[ERRORE] Cartella immagini non trovata: {images_dir}", file=sys.stderr)
+        print(f"[ERROR] Images folder not found: {images_dir}", file=sys.stderr)
         return 1
     if not masks_dir.is_dir():
-        print(f"[ERRORE] Cartella maschere non trovata: {masks_dir}\n"
-              "  Questo comando converte le maschere raster (progetto 'segmentation') "
-              "in label a poligoni.", file=sys.stderr)
+        print(f"[ERROR] Masks folder not found: {masks_dir}\n"
+              "  This command converts raster masks (a 'segmentation' project) "
+              "into polygon labels.", file=sys.stderr)
         return 1
 
     class_values = ([int(v) for v in args.class_values.split(",")]
                     if args.class_values else None)
-    mode = ("multi-classe " + str(class_values)) if class_values else "binaria (non-zero -> classe 0)"
-    print(f"[CONVERT] {masks_dir}  ->  {labels_dir}  (modalità: {mode})")
+    mode = ("multi-class " + str(class_values)) if class_values else "binary (non-zero -> class 0)"
+    print(f"[CONVERT] {masks_dir}  ->  {labels_dir}  (mode: {mode})")
 
     stats = convert_dataset(images_dir, masks_dir, labels_dir, class_values,
                             args.threshold, args.min_area, args.epsilon)
-    print(f"[OK] {stats['written']} label scritte ({stats['polygons']} poligoni, "
-          f"{stats['empty']} vuote/negativi) su {stats['images']} immagini.")
-    print(f"  Ora '{labels_dir.parent.name}/{{images,labels}}' è un dataset YOLO-seg: "
-          "copialo in un progetto yolo_segmentation o rfdetr_segmentation per il train/compare.")
+    print(f"[OK] {stats['written']} labels written ({stats['polygons']} polygons, "
+          f"{stats['empty']} empty/background) over {stats['images']} images.")
+    print(f"  '{labels_dir.parent.name}/{{images,labels}}' is now a YOLO-seg dataset: "
+          "copy it into a yolo_segmentation or rfdetr_segmentation project to train/compare.")
     return 0
 
 

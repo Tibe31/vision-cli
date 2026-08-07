@@ -67,7 +67,7 @@ def save_report(task: str, commessa: str, modello: str, model_file: str,
 
     width = max((len(k) for k in metrics), default=10)
     print("\n" + "=" * (width + 14))
-    print(f" METRICHE — {task} ({num_images} immagini)")
+    print(f" METRICS - {task} ({num_images} images)")
     print("=" * (width + 14))
     for key, value in metrics.items():
         if isinstance(value, float):

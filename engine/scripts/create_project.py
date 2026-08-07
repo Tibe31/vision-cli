@@ -47,7 +47,7 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
     templates_path = Path(PATHS["templates"])
 
     # Create Directories
-    logs.append("\n[INFO] Creazione albero cartelle...")
+    logs.append("\n[INFO] Creating folder tree...")
     try:
         dataset_path = modello_data_path / "dataset"
         os.makedirs(dataset_path, exist_ok=True)
@@ -60,19 +60,19 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
         if model_type.lower() in ('object_detection', 'object_detection_rfdetr', 'yolo_segmentation', 'rfdetr_segmentation'):
             os.makedirs(dataset_path / "images", exist_ok=True)
             os.makedirs(dataset_path / "labels", exist_ok=True)
-            logs.append(f"[OK]   Cartelle 'images' e 'labels' create per {model_type}.")
+            logs.append(f"[OK]   'images' and 'labels' folders created for {model_type}.")
         elif model_type.lower() == 'segmentation':
             os.makedirs(dataset_path / "images", exist_ok=True)
             os.makedirs(dataset_path / "masks", exist_ok=True)
-            logs.append("[OK]   Cartelle 'images' e 'masks' create per segmentation.")
+            logs.append("[OK]   'images' and 'masks' folders created for segmentation.")
 
-        logs.append("[OK]   Cartelle create con successo.")
+        logs.append("[OK]   Folders created successfully.")
     except OSError as e:
-        logs.append(f"[ERRORE] Impossibile creare le cartelle: {e}")
+        logs.append(f"[ERROR] Could not create folders: {e}")
         return logs
 
     # Handle config.yaml
-    logs.append(f"[INFO] Gestione di config.yaml per '{model_type}'...")
+    logs.append(f"[INFO] Handling config.yaml for '{model_type}'...")
     template_config_path = templates_path / model_type / "config.yaml"
     new_config_path = modello_data_path / "config.yaml"
     if template_config_path.exists():
@@ -82,9 +82,9 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
             config_content = config_content.replace(placeholder, value)
         with open(new_config_path, 'w') as f:
             f.write(config_content)
-        logs.append("[OK]   config.yaml creato e personalizzato dal template.")
+        logs.append("[OK]   config.yaml created and customized from the template.")
 
-        # Se il tipo di modello è 'classification' e sono stati forniti i dettagli delle classi
+        # If the model type is 'classification' and the class details were provided
         if model_type.lower() == 'classification' and num_classes is not None and class_names is not None:
             try:
                 with open(new_config_path) as f:
@@ -101,23 +101,23 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
 
                 for i in range(0, num_classes):
                     os.makedirs(modello_data_path / "dataset" / class_names[i], exist_ok=True)
-                    logs.append(f"[OK] Creata cartella per la classe {class_names[i]}.")
+                    logs.append(f"[OK] Created folder for class {class_names[i]}.")
 
-                logs.append(f"[OK] config.yaml aggiornato con {num_classes} classi e i loro nomi.")
+                logs.append(f"[OK] config.yaml updated with {num_classes} classes and their names.")
             except Exception as e:
-                logs.append(f"[ERRORE] Impossibile aggiornare config.yaml: {e}")
+                logs.append(f"[ERROR] Could not update config.yaml: {e}")
 
     else:
         with open(new_config_path, 'w') as f:
-            f.write(f"# ATTENZIONE: Nessun template trovato in templates/{model_type}/, compilare manualmente!\n")
-        logs.append("[WARN] Nessun template trovato. Creato un config.yaml vuoto.")
+            f.write(f"# WARNING: no template found in templates/{model_type}/, fill it in manually!\n")
+        logs.append("[WARN] No template found. Created an empty config.yaml.")
 
     # Handle ml_pipeline.yaml
-    logs.append("[INFO] Gestione di ml_pipeline.yaml...")
+    logs.append("[INFO] Handling ml_pipeline.yaml...")
     dest_ml_pipeline_path = commessa_data_path / "ml_pipeline.yaml"
     template_ml_path = templates_path / "ml_pipeline.yaml"
     if not template_ml_path.exists():
-        logs.append(f"[ERRORE] Template master non trovato: {template_ml_path}.")
+        logs.append(f"[ERROR] Master template not found: {template_ml_path}.")
         return logs
 
     with open(template_ml_path) as f:
@@ -125,13 +125,13 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
 
     model_blueprint = next((bp.copy() for bp in template_data.get('models', []) if bp.get('type') == model_type), None)
     if not model_blueprint:
-        logs.append(f"[ERRORE] Impossibile trovare un modello di tipo '{model_type}' nel template.")
+        logs.append(f"[ERROR] Could not find a model of type '{model_type}' in the template.")
         return logs
 
     new_model_entry = substitute_placeholders(model_blueprint, substitutions)
 
     if not dest_ml_pipeline_path.exists():
-        logs.append("[INFO] Commessa nuova. Creo ml_pipeline.yaml dal template.")
+        logs.append("[INFO] New project. Creating ml_pipeline.yaml from the template.")
         processed_template = substitute_placeholders(template_data, substitutions)
         new_pipeline_data = {k: v for k, v in processed_template.items() if k != 'models'}
         new_pipeline_data['models'] = [new_model_entry]
@@ -139,7 +139,7 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
             yaml.dump(new_pipeline_data, f, default_flow_style=False, sort_keys=False)
         logs.append("[OK] Nuovo file ml_pipeline.yaml creato.")
     else:
-        logs.append("[INFO] Commessa esistente. Aggiorno ml_pipeline.yaml...")
+        logs.append("[INFO] Existing project. Updating ml_pipeline.yaml...")
         with open(dest_ml_pipeline_path) as f:
             try:
                 pipeline_data = yaml.safe_load(f)
@@ -151,11 +151,11 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
             pipeline_data['models'].append(new_model_entry)
             with open(dest_ml_pipeline_path, 'w') as f:
                 yaml.dump(pipeline_data, f, default_flow_style=False, sort_keys=False)
-            logs.append(f"[OK]   Modello '{modello}' aggiunto.")
+            logs.append(f"[OK]   Model '{modello}' added.")
         else:
-            logs.append(f"[INFO] Il modello '{modello}' esiste gia. Nessuna modifica.")
+            logs.append(f"[INFO] Model '{modello}' already exists. No change.")
 
-    logs.append("\n--- Struttura Progetto Creata con Successo! ---")
+    logs.append("\n--- Project Structure Created Successfully! ---")
     return logs
 
 def remove_model_entry(commessa, modello):
@@ -187,41 +187,41 @@ def handle_new_classification_project(model_type):
     if model_type.lower() == 'classification':
         while True:
             try:
-                num_classes_str = input("Quante classi vuoi analizzare? (es. 2, 3, ...): ")
+                num_classes_str = input("How many classes? (e.g. 2, 3, ...): ")
                 num_classes = int(num_classes_str)
                 if num_classes > 1:
                     break
                 else:
-                    print("[ERRORE] Inserisci un numero maggiore di 1.")
+                    print("[ERROR] Enter a number greater than 1.")
             except ValueError:
-                print("[ERRORE] Inserisci un numero intero valido.")
+                print("[ERROR] Enter a valid integer.")
 
         class_names = []
         for i in range(num_classes):
             while True:
-                name = input(f"Inserisci il nome per la classe {i + 1}: ")
+                name = input(f"Enter the name for class {i + 1}: ")
                 if name.strip():
                     class_names.append(name.strip())
                     break
                 else:
-                    print("[ERRORE] Il nome della classe non può essere vuoto.")
+                    print("[ERROR] The class name cannot be empty.")
         return num_classes, class_names
 
 
 def interactive_cli_handler():
-    """Gestisce l'interazione da riga di comando per la creazione del progetto."""
-    print("--- Creazione Nuovo Progetto ---")
+    """Handle the command-line interaction for project creation."""
+    print("--- Create New Project ---")
     try:
-        commessa = input("Numero della nuova commessa: ")
-        modello = input("Nome del nuovo modello: ")
-        print("\nScegli il tipo di algoritmo:")
+        commessa = input("New project number: ")
+        modello = input("New model name: ")
+        print("\nChoose the algorithm type:")
         for i, algo in enumerate(ALGORITHMS, 1):
             print(f"  {i}. {algo}")
-        choice = input(f"Inserisci il numero (1-{len(ALGORITHMS)}): ")
+        choice = input(f"Enter the number (1-{len(ALGORITHMS)}): ")
         model_type = ALGORITHMS[int(choice) - 1]
 
         if not all([commessa.strip(), modello.strip(), model_type.strip()]):
-             print("\n[ERRORE] Tutti i campi sono obbligatori.")
+             print("\n[ERROR] All fields are required.")
              return
 
         num_classes, class_names = None, None
@@ -232,23 +232,23 @@ def interactive_cli_handler():
         for log_line in logs:
             print(log_line)
     except (ValueError, IndexError):
-        print("\n[ERRORE] Scelta non valida.")
+        print("\n[ERROR] Invalid choice.")
     except KeyboardInterrupt:
-        print("\nOperazione annullata.")
+        print("\nOperation cancelled.")
 
 if __name__ == "__main__":
     if len(sys.argv) == 1:
-        # Modalità interattiva se non vengono forniti argomenti
+        # Interactive mode when no arguments are provided
         interactive_cli_handler()
     elif len(sys.argv) == 4:
-        # Modalità con argomenti da riga di comando
+        # Command-line arguments mode
         commessa_arg = sys.argv[1]
         modello_arg = sys.argv[2]
         model_type_arg = sys.argv[3]
 
         if model_type_arg not in ALGORITHMS:
-            print(f"[ERRORE] Tipo di modello non valido: {model_type_arg}", file=sys.stderr)
-            print(f"Tipi validi: {ALGORITHMS}", file=sys.stderr)
+            print(f"[ERROR] Invalid model type: {model_type_arg}", file=sys.stderr)
+            print(f"Valid types: {ALGORITHMS}", file=sys.stderr)
             sys.exit(1)
 
         num_classes, class_names = None, None
@@ -258,6 +258,6 @@ if __name__ == "__main__":
         for log_line in logs:
             print(log_line)
     else:
-        print("[ERRORE] Usage: python create_project.py [commessa modello model_type]", file=sys.stderr)
-        print("Esegui senza argomenti per la modalità interattiva.", file=sys.stderr)
+        print("[ERROR] Usage: python create_project.py [commessa modello model_type]", file=sys.stderr)
+        print("Run without arguments for interactive mode.", file=sys.stderr)
         sys.exit(1)

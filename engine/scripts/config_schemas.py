@@ -74,7 +74,7 @@ class _ClsModel(BaseModel):
     @classmethod
     def _shape_hwc(cls, v):
         if len(v) != 3 or any(x <= 0 for x in v):
-            raise ValueError("input_shape deve essere [H, W, C] con 3 valori positivi")
+            raise ValueError("input_shape must be [H, W, C] with 3 positive values")
         return v
 
 
@@ -149,7 +149,7 @@ class ODConfig(BaseModel):
     def _nc_matches_names(cls, v, info):
         n = _names_count(info.data.get("names"))
         if v is not None and n is not None and v != n:
-            raise ValueError(f"nc={v} ma 'names' contiene {n} classi")
+            raise ValueError(f"nc={v} but 'names' contains {n} classes")
         return v
 
 
@@ -188,7 +188,7 @@ class RFDETRConfig(BaseModel):
     def _known_variant(cls, v):
         if str(v).strip().lower() not in _RFDETR_VARIANTS:
             raise ValueError(
-                f"variante RF-DETR sconosciuta '{v}' — valide: "
+                f"unknown RF-DETR variant '{v}' - valid: "
                 f"{', '.join(sorted(_RFDETR_VARIANTS))}"
             )
         return v
@@ -204,7 +204,7 @@ class RFDETRConfig(BaseModel):
     def _nc_matches_names(cls, v, info):
         n = _names_count(info.data.get("names"))
         if v is not None and n is not None and v != n:
-            raise ValueError(f"nc={v} ma 'names' contiene {n} classi")
+            raise ValueError(f"nc={v} but 'names' contains {n} classes")
         return v
 
 
@@ -225,11 +225,11 @@ class _SegModel(BaseModel):
     @classmethod
     def _size_div_32(cls, v):
         if len(v) != 2 or any(x <= 0 for x in v):
-            raise ValueError("input_size deve essere [H, W] con 2 valori positivi")
+            raise ValueError("input_size must be [H, W] with 2 positive values")
         if any(x % 32 != 0 for x in v):
             raise ValueError(
-                f"input_size={v}: H e W devono essere multipli di 32 "
-                f"(l'encoder ha 5 stadi di downsampling)"
+                f"input_size={v}: H and W must be multiples of 32 "
+                f"(the encoder has 5 downsampling stages)"
             )
         return v
 
@@ -264,7 +264,7 @@ class _SplitRatios(BaseModel):
     @classmethod
     def _val_test_budget(cls, v, info):
         if info.data.get("val", 0) + v >= 1:
-            raise ValueError("val + test devono lasciare spazio al train (< 1)")
+            raise ValueError("val + test must leave room for train (< 1)")
         return v
 
 
@@ -289,7 +289,7 @@ class SegmentationConfig(BaseModel):
         if v is not None:
             for i, entry in enumerate(v):
                 if "name" not in entry:
-                    raise ValueError(f"augmentation[{i}]: manca la chiave 'name'")
+                    raise ValueError(f"augmentation[{i}]: missing 'name' key")
         return v
 
 
@@ -345,8 +345,8 @@ def validate_config(model_type: str, config: dict) -> List[str]:
             if err["type"] == "extra_forbidden":
                 unknown = str(err["loc"][-1])
                 hint = difflib.get_close_matches(unknown, known, n=1)
-                suggestion = f" — forse intendevi '{hint[0]}'?" if hint else ""
-                errors.append(f"{path}: chiave sconosciuta{suggestion}")
+                suggestion = f" - did you mean '{hint[0]}'?" if hint else ""
+                errors.append(f"{path}: unknown key{suggestion}")
             else:
                 errors.append(f"{path}: {err['msg']}")
         return errors

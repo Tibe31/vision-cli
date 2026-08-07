@@ -266,7 +266,7 @@ def test_check_model_config_schema_invalid(tmp_path, monkeypatch, capsys):
     assert ok is False
     out = capsys.readouterr().out
     assert "invalid config.yaml" in out
-    assert "epoch" in out and "forse intendevi" in out  # detail from config_schemas (Phase 2)
+    assert "epoch" in out and "did you mean" in out
 
 
 def test_check_model_config_schema_valid(tmp_path, monkeypatch):
@@ -571,7 +571,7 @@ def test_compare_table_and_verdict():
     v = compare_utils.verdict(results)
     # rfdetr is more accurate but slower/larger -> trade-off sentence names both
     assert "rfdetr_nano" in v and "yolo11n" in v
-    assert "3.0x piu' lento" in v and "22.0x piu' grande" in v
+    assert "3.0x slower" in v and "22.0x larger" in v
 
 
 def test_mask_class_binary_masks_binary():

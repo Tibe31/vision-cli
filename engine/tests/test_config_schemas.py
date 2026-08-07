@@ -49,7 +49,7 @@ def test_typo_key_is_rejected_with_suggestion():
     assert len(errors) == 2  # unknown 'epoch' + missing 'epochs'
     joined = " | ".join(errors)
     assert "epoch" in joined and "epochs" in joined
-    assert "forse intendevi" in joined
+    assert "did you mean" in joined
 
 
 def test_wrong_type_is_rejected():
@@ -70,14 +70,14 @@ def test_segmentation_input_size_multiple_of_32():
     cfg = _load_template("segmentation")
     cfg["model"]["input_size"] = [100, 128]
     errors = validate_config("segmentation", cfg)
-    assert any("multipli di 32" in e for e in errors)
+    assert any("multiples of 32" in e for e in errors)
 
 
 def test_rfdetr_unknown_variant():
     cfg = _load_template("object_detection_rfdetr")
     cfg["model"] = "rfdetr_gigantic"
     errors = validate_config("object_detection_rfdetr", cfg)
-    assert any("variante RF-DETR sconosciuta" in e for e in errors)
+    assert any("unknown RF-DETR variant" in e for e in errors)
     # resolution divisibility is validated by RF-DETR at train time (the divisor
     # is variant-specific), not by the schema — a positive value passes here.
     cfg = _load_template("object_detection_rfdetr")
@@ -98,7 +98,7 @@ def test_od_nc_names_mismatch():
     cfg["names"] = {0: "a", 1: "b"}
     cfg["nc"] = 3
     errors = validate_config("object_detection", cfg)
-    assert any("'names' contiene 2" in e for e in errors)
+    assert any("'names' contains 2" in e for e in errors)
 
 
 def test_negative_values_rejected():

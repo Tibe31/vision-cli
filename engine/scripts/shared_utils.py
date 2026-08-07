@@ -62,7 +62,7 @@ def select_model_interactively(
     else:
         separator = "=" * 47
         print(separator)
-        print("Modelli disponibili. Scegli quale usare:")
+        print("Available models - pick one:")
         print(separator)
         for i, f_path in enumerate(model_files):
             print(f"  [{i+1}] {os.path.basename(f_path)}")
@@ -70,10 +70,10 @@ def select_model_interactively(
 
         while True:
             try:
-                print(f"Inserisci il numero (1-{len(model_files)}) o premi Invio per annullare: ", end="")
+                print(f"Enter the number (1-{len(model_files)}) or press Enter to cancel: ", end="")
                 choice_str = input()
                 if not choice_str:
-                    print("\nSelezione annullata.")
+                    print("\nSelection cancelled.")
                     return None
                 choice = int(choice_str)
                 if 1 <= choice <= len(model_files):
@@ -81,9 +81,9 @@ def select_model_interactively(
                     print(f"Loading model from: {os.path.basename(selected_model_path)}")
                     return selected_model_path
                 else:
-                    print(f"Numero non valido. Inserisci un numero tra 1 e {len(model_files)}.")
+                    print(f"Invalid number. Enter a number between 1 and {len(model_files)}.")
             except ValueError:
-                print("Input non valido. Inserisci un numero.")
+                print("Invalid input. Enter a number.")
             except (KeyboardInterrupt, EOFError):
-                print("\nSelezione annullata.")
+                print("\nSelection cancelled.")
                 return None
