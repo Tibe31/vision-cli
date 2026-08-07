@@ -78,7 +78,7 @@ DEFAULT_COMPARE_EPOCHS = 50
 
 def _pause() -> None:
     try:
-        input("\nPremi Invio per tornare al menu principale...")
+        input("\nPress Enter to return to the main menu...")
     except EOFError:
         pass
 
@@ -106,16 +106,16 @@ def _select_commessa() -> str | None:
     """Prompt for a commessa, accepting either a list index or a raw name."""
     commesse = _list_commesse()
     print("\n" + "=" * 47)
-    print(" Commesse disponibili. Scegli quale usare:")
+    print(" Available projects — pick one:")
     print("=" * 47)
     if commesse:
         for i, c in enumerate(commesse, 1):
             print(f"  [{i}] {c}")
     else:
-        print("  [ATTENZIONE] Nessuna commessa trovata.")
+        print("  [WARN] No project found.")
     print("=" * 47)
 
-    raw = input("Digita il numero (indice) o il nome della commessa: ").strip()
+    raw = input("Enter the number (index) or the project name: ").strip()
     if not raw:
         return None
     if raw.isdigit() and 1 <= int(raw) <= len(commesse):
@@ -162,25 +162,25 @@ def _validate_config_schema(cfg_path: Path, model_type: str) -> bool:
     try:
         from config_schemas import validate_config
     except ImportError:
-        print("[AVVISO] pydantic non disponibile: salto la validazione del config "
-              "(esegui 'uv sync --project engine').")
+        print("[WARN] pydantic not available: skipping config validation "
+              "(run 'uv sync --project engine').")
         return True
 
     try:
         with open(cfg_path, encoding="utf-8") as f:
             config = yaml.safe_load(f) or {}
     except yaml.YAMLError as exc:
-        print(f"\n[ERRORE] config.yaml non e' YAML valido: {exc}")
+        print(f"\n[ERROR] config.yaml is not valid YAML: {exc}")
         return False
 
     errors = validate_config(model_type, config)
     if not errors:
         return True
 
-    print(f"\n[ERRORE] config.yaml non valido per il tipo '{model_type}' ({cfg_path}):")
+    print(f"\n[ERROR] invalid config.yaml for type '{model_type}' ({cfg_path}):")
     for err in errors:
         print(f"  - {err}")
-    print("  Correggi il file e rilancia.")
+    print("  Fix the file and retry.")
     return False
 
 
@@ -198,21 +198,21 @@ def _check_model_config(commessa: str, model: dict) -> bool:
     if cfg.exists():
         return _validate_config_schema(cfg, model.get("type"))
 
-    print(f"\n[ERRORE] config.yaml non trovato per il modello '{modello}'.")
-    print(f"  Atteso in: {cfg}")
+    print(f"\n[ERROR] config.yaml not found for model '{modello}'.")
+    print(f"  Expected at: {cfg}")
 
     folder = _config_file_folder(model.get("config_file"))
     if folder and folder != modello:
-        print(f"  ATTENZIONE: in ml_pipeline.yaml il campo 'model' e' '{modello}', ma 'config_file'")
-        print(f"  punta alla cartella '{folder}'. Il campo 'model' DEVE coincidere con il nome")
-        print("  della cartella del modello (i path della pipeline si costruiscono da 'model').")
-        print(f"  -> imposta 'model: {folder}' oppure rinomina la cartella in '{modello}'.")
+        print(f"  WARN: in ml_pipeline.yaml the 'model' field is '{modello}', but 'config_file'")
+        print(f"  points to folder '{folder}'. The 'model' field MUST match the model folder")
+        print("  name (the pipeline paths are built from 'model').")
+        print(f"  -> set 'model: {folder}' or rename the folder to '{modello}'.")
 
     commessa_dir = DATA / commessa
     if commessa_dir.is_dir():
         folders = sorted(d.name for d in commessa_dir.iterdir() if d.is_dir())
         if folders:
-            print(f"  Cartelle modello presenti in data/data/{commessa}: {', '.join(folders)}")
+            print(f"  Model folders under data/data/{commessa}: {', '.join(folders)}")
     return False
 
 
@@ -226,35 +226,35 @@ def cmd_new(commessa: str, modello: str, model_type: str) -> None:
     if model_type == "classification":
         num_classes, class_names = create_project.handle_new_classification_project(model_type)
 
-    print("\nCreazione della struttura del progetto...")
+    print("\nCreating the project structure...")
     logs = create_project.scaffold_project(
         commessa, modello, model_type, num_classes=num_classes, class_names=class_names
     )
     for line in logs:
         print(line)
 
-    # Register the new commessa with DVC (cwd = data root, as the BAT did).
-    print("\nAggiunta della nuova commessa a DVC...")
+    # Register the new project with DVC (cwd = data root, as the BAT did).
+    print("\nRegistering the new project with DVC...")
     data_root = Path(PATHS["ai_data_root"])
     cli_utils.run_in_env(
         "engine", SCRIPTS / "dvc_add_safe.py", [f"data/{commessa}"], cwd=data_root
     )
-    print(f"Commessa {commessa} aggiunta a DVC.")
+    print(f"Project {commessa} registered with DVC.")
 
     dataset_dir = DATA / commessa / modello / "dataset"
-    print(f"\nLe immagini per il training vanno posizionate in:\n  {dataset_dir}")
+    print(f"\nPut the training images in:\n  {dataset_dir}")
     if model_type in ("object_detection", "object_detection_rfdetr", "yolo_segmentation", "rfdetr_segmentation"):
         seg_types = ("yolo_segmentation", "rfdetr_segmentation")
-        fmt = "poligoni YOLO-seg" if model_type in seg_types else "box YOLO"
-        print(f"  -> TUTTE le immagini in 'images', label {fmt} (.txt) in 'labels'.")
+        fmt = "YOLO-seg polygon" if model_type in seg_types else "YOLO box"
+        print(f"  -> ALL images in 'images', {fmt} labels (.txt) in 'labels'.")
     elif model_type == "segmentation":
-        print("  -> TUTTE le immagini in 'images', maschere binarie in 'masks' (stesso nome file).")
+        print("  -> ALL images in 'images', binary masks in 'masks' (same filename).")
     elif model_type == "anomaly_detection":
-        print("  -> immagini NORMALI in 'train', difetti in 'abnormal', normali in 'test'.")
+        print("  -> NORMAL images in 'train', defects in 'abnormal', normals in 'test'.")
     if model_type != "anomaly_detection":
-        print("  NOTA: niente cartelle train/val/test manuali — lo split avviene in automatico")
-        print("  al training (auto_split nel config.yaml, rapporti configurabili). Per split")
-        print("  manuali: disabilita auto_split e crea tu dataset/train e dataset/val.")
+        print("  NOTE: no manual train/val/test folders — the split runs automatically")
+        print("  at training time (auto_split in config.yaml, ratios configurable). For a")
+        print("  manual split: disable auto_split and create dataset/train and dataset/val.")
     try:
         os.startfile(str(dataset_dir))  # type: ignore[attr-defined]
     except Exception:  # noqa: BLE001
@@ -282,7 +282,7 @@ def cmd_remove_model(commessa: str | None = None, modello: str | None = None,
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
-        print("Nessuna commessa selezionata.")
+        print("No project selected.")
         return
     model = model_selector.choose_model(commessa, modello)
     if not model:
@@ -294,42 +294,42 @@ def cmd_remove_model(commessa: str | None = None, modello: str | None = None,
     artifacts_dir = ARTIFACTS / commessa / modello
     ml_path = DATA / commessa / "ml_pipeline.yaml"
 
-    print(f"\n--- RIMOZIONE MODELLO ---\n Commessa: {commessa}\n Modello: {modello} "
-          f"(tipo: {model_type})\n")
-    print("Verranno rimossi:")
-    print(f"  - la voce in {ml_path.name}")
+    print(f"\n--- REMOVE MODEL ---\n Project: {commessa}\n Model: {modello} "
+          f"(type: {model_type})\n")
+    print("The following will be removed:")
+    print(f"  - the entry in {ml_path.name}")
     if not keep_data:
         if data_dir.is_dir():
-            print(f"  - dati:      {data_dir}  ({_dir_size_mb(data_dir):.1f} MB)")
+            print(f"  - data:      {data_dir}  ({_dir_size_mb(data_dir):.1f} MB)")
         if artifacts_dir.is_dir():
-            print(f"  - artefatti: {artifacts_dir}  ({_dir_size_mb(artifacts_dir):.1f} MB)")
+            print(f"  - artifacts: {artifacts_dir}  ({_dir_size_mb(artifacts_dir):.1f} MB)")
         if not data_dir.is_dir() and not artifacts_dir.is_dir():
-            print("  - (nessuna cartella dati/artefatti trovata: pulisco solo il registro)")
+            print("  - (no data/artifacts folder found: cleaning only the registry)")
     else:
-        print("  (--keep-data: cartelle dati e artefatti conservate)")
+        print("  (--keep-data: data and artifacts folders kept)")
 
     if not assume_yes:
         try:
-            if input("\nConfermi la rimozione? (s/n): ").strip().lower() != "s":
-                print("Operazione annullata.")
+            if input("\nConfirm removal? (y/n): ").strip().lower() != "y":
+                print("Operation cancelled.")
                 return
         except (KeyboardInterrupt, EOFError):
-            print("\nOperazione annullata.")
+            print("\nOperation cancelled.")
             return
 
     removed, remaining = create_project.remove_model_entry(commessa, modello)
-    print(f"[OK] Voce ml_pipeline rimossa ({removed}); modelli rimanenti: {remaining}.")
+    print(f"[OK] ml_pipeline entry removed ({removed}); remaining models: {remaining}.")
 
     if not keep_data:
         for target in (data_dir, artifacts_dir):
             if target.is_dir():
                 shutil.rmtree(target, ignore_errors=True)
-                print(f"[OK] Rimossa cartella: {target}")
-        print("\nNOTA: i dati sono versionati con DVC. Esegui 'Salva Modifiche Dati (DVC)' "
-              "(menu 8) per registrare la rimozione.")
+                print(f"[OK] Removed folder: {target}")
+        print("\nNOTE: data is versioned with DVC. Run 'Save Data Changes (DVC)' "
+              "(menu 8) to record the removal.")
     if remaining == 0:
-        print(f"\nNessun modello resta nella commessa '{commessa}' "
-              f"(la cartella commessa e ml_pipeline.yaml sono state conservate).")
+        print(f"\nNo model left in project '{commessa}' "
+              f"(the project folder and ml_pipeline.yaml were kept).")
 
 
 def cmd_train(commessa: str | None = None, modello: str | None = None,
@@ -347,7 +347,7 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
-        print("Nessuna commessa selezionata.")
+        print("No project selected.")
         return
 
     model = model_selector.choose_model(commessa, modello)
@@ -359,17 +359,17 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
     env = backends.env_for(model_type, model.get("env"))
 
     script = backend.train_path if backend else None
-    print(f"\n--- RIEPILOGO ---\n Commessa: {commessa}\n Modello: {modello}\n"
-          f" Tipo: {model_type}\n Env: {env}\n Script: {script}\n")
+    print(f"\n--- SUMMARY ---\n Project: {commessa}\n Model: {modello}\n"
+          f" Type: {model_type}\n Env: {env}\n Script: {script}\n")
     if script is None or not script.exists():
-        print(f"ERRORE: script di training non trovato per '{model_type}'.")
+        print(f"ERROR: training script not found for '{model_type}'.")
         return
     if not _check_model_config(commessa, model):
         return
 
     rc = cli_utils.run_in_env(env, script, [commessa, modello])
     if rc != 0:
-        print(f"[AVVISO] Training terminato con codice {rc}; salto la valutazione.")
+        print(f"[WARN] Training exited with code {rc}; skipping evaluation.")
         return
 
     # Automatic post-training evaluation: the freshly saved checkpoint is the
@@ -378,7 +378,7 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
     # after every run without extra steps (skippable with --no-evaluate).
     eval_script = backend.evaluate_path
     if evaluate_after and eval_script is not None and eval_script.exists():
-        print("\n--- Valutazione automatica sul validation split ---")
+        print("\n--- Automatic evaluation on the validation split ---")
         cli_utils.run_in_env(env, eval_script, [commessa, modello])
 
 
@@ -406,7 +406,7 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
-        print("Nessuna commessa selezionata.")
+        print("No project selected.")
         return
 
     model = model_selector.choose_model(commessa, modello)
@@ -443,10 +443,10 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         picked = "openvino" if use_openvino else "onnx" if use_onnx else None
         if picked is None and not non_interactive and len(engines) > 1:
             labels = {"base": "base (checkpoint)", "onnx": "ONNX", "openvino": "OpenVINO"}
-            print("\nEngine di inferenza:")
+            print("\nInference engine:")
             for i, (name, _) in enumerate(engines, 1):
                 print(f"  [{i}] {labels[name]}")
-            raw = input(f"Quale engine? [1-{len(engines)}, Invio = 1]: ").strip()
+            raw = input(f"Which engine? [1-{len(engines)}, Enter = 1]: ").strip()
             idx = int(raw) if raw.isdigit() and 1 <= int(raw) <= len(engines) else 1
             picked = engines[idx - 1][0]
         if picked and picked != "base":
@@ -455,12 +455,12 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
                 model_file = avail[picked]
                 print(f"[INFO] Engine: {picked} -> {model_file}")
             else:
-                print(f"[AVVISO] Engine '{picked}' non disponibile per questo modello; "
-                      "uso il checkpoint.")
+                print(f"[WARN] Engine '{picked}' not available for this model; "
+                      "using the checkpoint.")
 
     backend = backends.get_backend(model_type)
     if backend is None:
-        print(f"ERRORE: tipo di modello sconosciuto '{model_type}'.")
+        print(f"ERROR: unknown model type '{model_type}'.")
         return
     env = backends.env_for(model_type, env_hint)
 
@@ -483,13 +483,13 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         marker = test_folder / ".auto_from_val_split"
         if not test_folder.is_dir():
             if val_split.is_dir():
-                print(f"Copio i dati di validazione in {test_folder}...")
+                print(f"Copying validation data into {test_folder}...")
                 shutil.copytree(val_split, test_folder)
                 marker.write_text("", encoding="utf-8")
             else:
-                print(f"ATTENZIONE: cartella di test non trovata e nessun '{val_split}'.")
+                print(f"[WARN] test folder not found and no '{val_split}'.")
         elif marker.exists() and val_split.is_dir():
-            print(f"Aggiorno i dati di test dallo split di validazione piu' recente ({test_folder})...")
+            print(f"Refreshing test data from the latest validation split ({test_folder})...")
             shutil.rmtree(test_folder, ignore_errors=True)
             shutil.copytree(val_split, test_folder)
             marker.write_text("", encoding="utf-8")
@@ -498,14 +498,14 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     if conf_thres is not None:
         extra += [backend.test_conf_flag, str(conf_thres)]
     elif not non_interactive:
-        conf = input("\nInserisci la confidence/threshold (0-1) o premi Invio per i default: ").strip()
+        conf = input("\nEnter the confidence/threshold (0-1) or press Enter for defaults: ").strip()
         if conf:
             extra += [backend.test_conf_flag, conf]
     if backend.supports_input_size:
         if input_size:
             extra += ["--input-size", *[str(v) for v in input_size]]
         elif not non_interactive:
-            size = input("Input size per l'inferenza 'H W' (es. 1024 1024) o Invio per il default: ").strip()
+            size = input("Inference input size 'H W' (e.g. 1024 1024) or Enter for default: ").strip()
             if size:
                 extra += ["--input-size", *size.split()]
     if model_file:
@@ -514,11 +514,11 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         if model_type == "segmentation":
             extra += ["--mode", mode]
         else:
-            print(f"ATTENZIONE: --mode e' supportato solo dalla segmentation; ignorato per '{model_type}'.")
+            print(f"[WARN] --mode is only supported by segmentation; ignored for '{model_type}'.")
 
     script = backend.test_path
     if not script.exists():
-        print(f"ERRORE: script di test non trovato per '{model_type}'.")
+        print(f"ERROR: test script not found for '{model_type}'.")
         return
 
     cli_utils.run_in_env(
@@ -541,7 +541,7 @@ def cmd_evaluate(commessa: str | None = None, modello: str | None = None,
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
-        print("Nessuna commessa selezionata.")
+        print("No project selected.")
         return
 
     model = model_selector.choose_model(commessa, modello)
@@ -562,16 +562,16 @@ def cmd_evaluate(commessa: str | None = None, modello: str | None = None,
 
     backend = backends.get_backend(model_type)
     if backend is None:
-        print(f"ERRORE: tipo di modello sconosciuto '{model_type}'.")
+        print(f"ERROR: unknown model type '{model_type}'.")
         return
     script = backend.evaluate_path
     if script is None:
-        print(f"Il tipo '{model_type}' non ha una valutazione quantitativa dedicata.")
+        print(f"Type '{model_type}' has no dedicated quantitative evaluation.")
         if model_type == "anomaly_detection":
-            print("Le metriche (AUROC/F1) sono riportate dallo stage di test di anomalib.")
+            print("Metrics (AUROC/F1) are reported by anomalib's test stage.")
         return
     if not script.exists():
-        print(f"ERRORE: script di valutazione non trovato per '{model_type}'.")
+        print(f"ERROR: evaluation script not found for '{model_type}'.")
         return
     if not _check_model_config(commessa, model):
         return
@@ -604,33 +604,33 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
     auto-downloaded on first use.
     """
     if task is None:
-        print("\nScegli il task:")
-        print("  1. Object detection (box)\n  2. Instance segmentation (maschere)")
-        task = {"1": "detection", "2": "segmentation"}.get(input("Inserisci il numero (1-2): ").strip())
+        print("\nChoose the task:")
+        print("  1. Object detection (boxes)\n  2. Instance segmentation (masks)")
+        task = {"1": "detection", "2": "segmentation"}.get(input("Enter the number (1-2): ").strip())
     if task not in ("detection", "segmentation"):
-        print("[ERRORE] Task non valido.")
+        print("[ERROR] Invalid task.")
         return
 
     if backend is None:
-        print("\nScegli il modello pre-addestrato (COCO):")
+        print("\nChoose the pretrained model (COCO):")
         print("  1. Ultralytics YOLO\n  2. RF-DETR (Roboflow)")
-        choice = input("Inserisci il numero (1-2): ").strip()
+        choice = input("Enter the number (1-2): ").strip()
         backend = {"1": "yolo", "2": "rfdetr"}.get(choice)
     if backend not in DEMO_BACKENDS:
-        print("[ERRORE] Backend non valido.")
+        print("[ERROR] Invalid backend.")
         return
 
     if not images:
-        images = input("Cartella con le immagini da analizzare: ").strip().strip('"')
+        images = input("Folder with the images to analyze: ").strip().strip('"')
     if not images or not Path(images).is_dir():
-        print(f"[ERRORE] Cartella immagini non valida: {images}")
+        print(f"[ERROR] Invalid images folder: {images}")
         return
 
     if not variant:
         default = "yolo11n" if backend == "yolo" else "nano"
         hint = ("yolo11n/s/m, yolov8n, ..." if backend == "yolo"
                 else "nano/small/medium/large")
-        variant = input(f"Variante/taglia [{hint}] (Invio = {default}): ").strip() or default
+        variant = input(f"Variant/size [{hint}] (Enter = {default}): ").strip() or default
 
     env, script_rel = DEMO_BACKENDS[backend]
     if output is None:
@@ -640,8 +640,8 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
                    "--variant", variant, "--task", task]
     if conf is not None:
         extra += ["--conf", str(conf)]
-    print(f"\n Task: {task}\n Backend: {backend}\n Variante: {variant}\n"
-          f" Immagini: {images}\n Output: {output}\n")
+    print(f"\n Task: {task}\n Backend: {backend}\n Variant: {variant}\n"
+          f" Images: {images}\n Output: {output}\n")
     cli_utils.run_in_env(env, SCRIPTS / script_rel, extra)
 
 
@@ -743,27 +743,27 @@ def _select_run(runs: list, modello: str, run_arg: str | None,
     """
     if not runs:
         if run_arg:
-            print(f"[AVVISO] Nessun modello '{run_arg}' in models/; uso il default del progetto.")
+            print(f"[WARN] No model '{run_arg}' in models/; using the project default.")
         return None
     if run_arg:
         for r in runs:
             if run_arg == r["run_name"] or run_arg in r["run_name"]:
-                print(f"[INFO] Modello: {r['run_name']} ({r['model_type']}).")
+                print(f"[INFO] Model: {r['run_name']} ({r['model_type']}).")
                 return r
-        print(f"[AVVISO] Nessun modello '{run_arg}' in models/; uso il default del progetto.")
+        print(f"[WARN] No model '{run_arg}' in models/; using the project default.")
         return None
     if non_interactive:
         return None
     if len(runs) == 1:
         return runs[0]
-    print(f"\nModelli disponibili per '{modello}' (in models/):")
+    print(f"\nAvailable models for '{modello}' (in models/):")
     for i, r in enumerate(runs, 1):
-        tag = "  <- piu' recente" if i == 1 else ""
+        tag = "  <- newest" if i == 1 else ""
         print(f"  [{i}] {r['run_name']}  ({r['model_type']}){tag}")
-    raw = input(f"Quale modello usare? [1-{len(runs)}, Invio = 1]: ").strip()
+    raw = input(f"Which model? [1-{len(runs)}, Enter = 1]: ").strip()
     idx = int(raw) if raw.isdigit() and 1 <= int(raw) <= len(runs) else 1
     r = runs[idx - 1]
-    print(f"[INFO] Modello: {r['run_name']} ({r['model_type']}).")
+    print(f"[INFO] Model: {r['run_name']} ({r['model_type']}).")
     return r
 
 
@@ -801,7 +801,7 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
-        print("Nessuna commessa selezionata.")
+        print("No project selected.")
         return
     model = model_selector.choose_model(commessa, modello)
     if not model:
@@ -810,28 +810,28 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
 
     if not backends_arg:
         backends_arg = input(
-            "\nNOTA: 'compare' ADDESTRA da zero ogni backend, in sequenza (una GPU), "
-            "e poi li confronta — puo' richiedere molto tempo.\n"
-            "Backend da confrontare, separati da virgola.\n"
+            "\nNOTE: 'compare' TRAINS every backend from scratch, sequentially (one GPU), "
+            "then compares them — it can take a long time.\n"
+            "Backends to compare, comma-separated.\n"
             "  YOLO:  yolo11n / yolov8s / yolov5m / yolov9c ...  "
-            "(v5/v8/v9/v10/v11, taglia n<s<m<l<x; -seg SOLO v8/v11: yolo11n-seg, yolov8s-seg)\n"
+            "(v5/v8/v9/v10/v11, size n<s<m<l<x; -seg ONLY v8/v11: yolo11n-seg, yolov8s-seg)\n"
             "  RF-DETR:  rfdetr_nano|small|medium|large  "
-            "(rfdetr_seg_* per la segmentation)\n"
-            "  es. detection:    yolo11n,yolov8n,rfdetr_nano\n"
-            "  es. segmentation: yolo11n-seg,rfdetr_seg_nano\n> "
+            "(rfdetr_seg_* for segmentation)\n"
+            "  e.g. detection:    yolo11n,yolov8n,rfdetr_nano\n"
+            "  e.g. segmentation: yolo11n-seg,rfdetr_seg_nano\n> "
         ).strip()
     backend_list = [b.strip() for b in backends_arg.split(",") if b.strip()]
     ok, task = compare_utils.is_comparable_set(backend_list)
     if not ok:
-        print("[ERRORE] Servono >=2 backend della stessa famiglia (tutti detection "
-              "oppure tutti segmentation). Es: yolo11n,rfdetr_nano")
+        print("[ERROR] Need >=2 backends of the same family (all detection "
+              "or all segmentation). E.g.: yolo11n,rfdetr_nano")
         return
 
     # Pre-flight 1 — catch unusable model strings before the long GPU run
     # (e.g. yolov5n-seg: YOLO segmentation is v8/v11 only).
     bad = [msg for b in backend_list if (msg := compare_utils.invalid_backend_reason(b))]
     if bad:
-        print("[ERRORE] Backend non validi:")
+        print("[ERROR] Invalid backends:")
         for msg in bad:
             print(f"  - {msg}")
         return
@@ -842,19 +842,19 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
     dataset_dir = DATA / commessa / modello / "dataset"
     labels_dir = dataset_dir / "labels"
     if not (labels_dir.is_dir() and any(labels_dir.glob("*.txt"))):
-        print(f"[ERRORE] Nessuna label YOLO (.txt) trovata in {labels_dir}.")
+        print(f"[ERROR] No YOLO labels (.txt) found in {labels_dir}.")
         if (dataset_dir / "masks").is_dir():
-            print("  Questo progetto usa MASCHERE raster (segmentation semantica PyTorch),")
-            print("  un formato diverso. La instance segmentation YOLO/RF-DETR richiede label")
-            print("  a POLIGONI in dataset/labels/ — i due formati non sono confrontabili.")
+            print("  This project uses raster MASKS (PyTorch semantic segmentation),")
+            print("  a different format. YOLO/RF-DETR instance segmentation needs POLYGON")
+            print("  labels in dataset/labels/ — the two formats are not comparable.")
         else:
-            print("  compare richiede un dataset con label YOLO in dataset/labels/ "
-                  "(box per detection, poligoni per segmentation).")
+            print("  compare needs a dataset with YOLO labels in dataset/labels/ "
+                  "(boxes for detection, polygons for segmentation).")
         return
 
     cfg_path = DATA / commessa / modello / "config.yaml"
     if not cfg_path.exists():
-        print(f"[ERRORE] config.yaml non trovato: {cfg_path}")
+        print(f"[ERROR] config.yaml not found: {cfg_path}")
         return
     base_config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
     original_cfg_text = cfg_path.read_text(encoding="utf-8")
@@ -873,15 +873,15 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
     # (each template default differs). Prompt in the menu; default when scripted.
     if epochs is None:
         if interactive:
-            raw = input(f"\nEpoche per OGNI backend (confronto equo) "
+            raw = input(f"\nEpochs per EACH backend (fair comparison) "
                         f"[{DEFAULT_COMPARE_EPOCHS}]: ").strip()
             epochs = int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_COMPARE_EPOCHS
         else:
             epochs = DEFAULT_COMPARE_EPOCHS
 
-    print(f"\n--- CONFRONTO {task} — {epochs} epoche/backend: {', '.join(backend_list)} ---")
-    print("ADDESTRAMENTO SEQUENZIALE di ogni backend, poi confronto (una GPU: il "
-          "parallelo causerebbe OOM e timing falsati).\n")
+    print(f"\n--- COMPARISON {task} — {epochs} epochs/backend: {', '.join(backend_list)} ---")
+    print("SEQUENTIAL TRAINING of each backend, then comparison (one GPU: parallel "
+          "would OOM and skew the timing).\n")
 
     results: list = []
     try:
@@ -889,7 +889,7 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
             model_type = compare_utils.model_type_for_backend(backend)
             be = backends.get_backend(model_type)
             if be is None:
-                print(f"[WARN] backend '{backend}' -> tipo sconosciuto '{model_type}', salto.")
+                print(f"[WARN] backend '{backend}' -> unknown type '{model_type}', skipping.")
                 continue
             env = backends.env_for(model_type, None)
             run_name = f"cmp_{backend}".replace("/", "_").replace(".", "_")
@@ -902,10 +902,10 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
             )
             cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
 
-            print(f"\n=== [{backend}] tipo={model_type} env={env} run={run_name} ===")
+            print(f"\n=== [{backend}] type={model_type} env={env} run={run_name} ===")
             rc = cli_utils.run_in_env(env, be.train_path, [commessa, modello])
             if rc != 0:
-                print(f"[WARN] training di '{backend}' fallito (rc={rc}); salto.")
+                print(f"[WARN] training of '{backend}' failed (rc={rc}); skipping.")
                 results.append({"backend": backend})
                 continue
             # Remove any prior metrics.json so a failed evaluate can't leave the
@@ -942,7 +942,7 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
             shutil.rmtree(val_run, ignore_errors=True)
 
     if not results:
-        print("[ERRORE] Nessun risultato raccolto.")
+        print("[ERROR] No results collected.")
         return
 
     table = compare_utils.render_table(task, commessa, modello, results)
@@ -957,7 +957,7 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
         json.dumps({"task": task, "commessa": commessa, "modello": modello,
                     "results": results}, indent=2), encoding="utf-8")
     (out_dir / "comparison.md").write_text(
-        f"# Confronto {commessa}/{modello} ({task})\n\n```\n{table}\n```\n\n{verdict}\n",
+        f"# Comparison {commessa}/{modello} ({task})\n\n```\n{table}\n```\n\n{verdict}\n",
         encoding="utf-8")
     print(f"\nReport: {out_dir / 'comparison.md'}")
 
@@ -967,7 +967,7 @@ def cmd_export_dataset(commessa: str | None = None, modello: str | None = None) 
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
-        print("Nessuna commessa selezionata.")
+        print("No project selected.")
         return
 
     model = model_selector.choose_model(commessa, modello)
@@ -1005,10 +1005,10 @@ def _scaffold_iseg_project(commessa: str, source: str, target: str,
     """
     src_images = DATA / commessa / source / "dataset" / "images"
     if not src_images.is_dir():
-        print(f"[ERRORE] Immagini sorgente non trovate: {src_images}")
+        print(f"[ERROR] Source images not found: {src_images}")
         return None
 
-    print(f"[SCAFFOLD] Nuovo progetto instance-seg '{target}' (tipo {project_type})...")
+    print(f"[SCAFFOLD] New instance-seg project '{target}' (type {project_type})...")
     for log in create_project.scaffold_project(commessa, target, project_type):
         print(log)
 
@@ -1020,10 +1020,10 @@ def _scaffold_iseg_project(commessa: str, source: str, target: str,
         if img.suffix.lower() in (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"):
             shutil.copy2(img, dst_images / img.name)
             copied += 1
-    print(f"[SCAFFOLD] Copiate {copied} immagini in {dst_images}")
+    print(f"[SCAFFOLD] Copied {copied} images into {dst_images}")
 
-    names = ({0: "oggetto"} if n_classes == 1
-             else {i: f"classe_{i}" for i in range(n_classes)})
+    names = ({0: "object"} if n_classes == 1
+             else {i: f"class_{i}" for i in range(n_classes)})
     _set_names_nc(DATA / commessa / target / "config.yaml", names)
     return dst_dataset / "labels"
 
@@ -1049,7 +1049,7 @@ def cmd_convert_masks(commessa: str | None = None, modello: str | None = None,
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
-        print("Nessuna commessa selezionata.")
+        print("No project selected.")
         return
 
     model = model_selector.choose_model(commessa, modello)
@@ -1061,24 +1061,24 @@ def cmd_convert_masks(commessa: str | None = None, modello: str | None = None,
     # project) instead of just writing labels in place.
     if interactive and not to_project:
         ans = input(
-            "\nCreare un NUOVO progetto instance-seg con immagini+label convertite?\n"
-            "  Nome nuovo progetto (Invio = scrivi solo le label in-place): "
+            "\nCreate a NEW instance-seg project with the converted images+labels?\n"
+            "  New project name (Enter = only write labels in-place): "
         ).strip()
         if ans:
             to_project = ans
-            t = input("  Tipo [1=yolo_segmentation (default), 2=rfdetr_segmentation]: ").strip()
+            t = input("  Type [1=yolo_segmentation (default), 2=rfdetr_segmentation]: ").strip()
             project_type = "rfdetr_segmentation" if t == "2" else "yolo_segmentation"
 
     # One-shot mode: build the destination instance-seg project first, then aim
     # the converter's --out at its labels folder.
     if to_project:
         if to_project == modello:
-            print("[ERRORE] --to-project deve avere un nome diverso dalla sorgente.")
+            print("[ERROR] --to-project must have a different name from the source.")
             return
         ptype = project_type or "yolo_segmentation"
         if ptype not in ("yolo_segmentation", "rfdetr_segmentation"):
-            print(f"[ERRORE] --type non valido: {ptype} "
-                  "(usa yolo_segmentation o rfdetr_segmentation).")
+            print(f"[ERROR] invalid --type: {ptype} "
+                  "(use yolo_segmentation or rfdetr_segmentation).")
             return
         n_classes = len([v for v in class_values.split(",") if v.strip()]) if class_values else 1
         labels_dir = _scaffold_iseg_project(commessa, modello, to_project, ptype, n_classes)
@@ -1099,8 +1099,8 @@ def cmd_convert_masks(commessa: str | None = None, modello: str | None = None,
     rc = cli_utils.run_in_env("segmentation", script, extra)
 
     if to_project and rc == 0:
-        print(f"\n[OK] Progetto instance-seg pronto: {commessa}/{to_project}")
-        print(f"  Confronta i backend seg con:  vision compare {commessa} {to_project} "
+        print(f"\n[OK] Instance-seg project ready: {commessa}/{to_project}")
+        print(f"  Compare the seg backends with:  vision compare {commessa} {to_project} "
               "--backends yolo11n-seg,rfdetr_seg_nano")
 
 
@@ -1115,7 +1115,7 @@ def cmd_check_dataset(commessa: str | None = None, modello: str | None = None) -
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
-        print("Nessuna commessa selezionata.")
+        print("No project selected.")
         return
     model = model_selector.choose_model(commessa, modello)
     if not model:
@@ -1130,7 +1130,7 @@ def cmd_check_dataset(commessa: str | None = None, modello: str | None = None) -
         try:
             config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
         except yaml.YAMLError as exc:
-            print(f"[AVVISO] config.yaml non leggibile ({exc}); proseguo senza num_classes.")
+            print(f"[WARN] config.yaml not readable ({exc}); proceeding without num_classes.")
 
     report = dataset_check.check_dataset(model_type, project_dir, config)
     print(dataset_check.render(report, f"{commessa}/{modello} ({model_type})"))
@@ -1147,23 +1147,23 @@ def _cmd_ui_demo(backend: str | None, variant: str | None, task: str, port: int)
     """Launch the UI on a COCO-pretrained model (no project/training)."""
     interactive = backend is None
     if backend is None:
-        b = input("\nModello pre-addestrato (COCO):\n  [1] YOLO (default)\n  [2] RF-DETR\n"
-                  "Numero [1-2, Invio = 1]: ").strip()
+        b = input("\nPretrained model (COCO):\n  [1] YOLO (default)\n  [2] RF-DETR\n"
+                  "Number [1-2, Enter = 1]: ").strip()
         backend = "rfdetr" if b == "2" else "yolo"
     if backend not in _UI_DEMO_BACKENDS:
-        print(f"[ERRORE] Backend demo non valido: {backend} (usa yolo o rfdetr).")
+        print(f"[ERROR] Invalid demo backend: {backend} (use yolo or rfdetr).")
         return
     if interactive:
         t = input("Task:\n  [1] detection (default)\n  [2] segmentation\n"
-                  "Numero [1-2, Invio = 1]: ").strip()
+                  "Number [1-2, Enter = 1]: ").strip()
         task = "segmentation" if t == "2" else "detection"
     if task not in ("detection", "segmentation"):
         task = "detection"
     env, predictor_rel, default_variant = _UI_DEMO_BACKENDS[backend]
     variant = variant or default_variant
     ui_app = SCRIPTS / "ui_app.py"
-    print(f"\n DEMO COCO — backend: {backend} | variante: {variant} | task: {task}\n"
-          f" UI: http://127.0.0.1:{port}  (Ctrl+C per fermare)\n")
+    print(f"\n COCO DEMO — backend: {backend} | variant: {variant} | task: {task}\n"
+          f" UI: http://127.0.0.1:{port}  (Ctrl+C to stop)\n")
     cli_utils.run_streamlit(
         env, ui_app,
         ["--predictor", str(SCRIPTS / predictor_rel), "--demo",
@@ -1185,10 +1185,10 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
     """
     # Offer project vs COCO demo up front (interactive, when nothing is preset).
     if not demo and commessa is None and backend is None:
-        choice = input("\nCosa vuoi testare nella UI?\n"
-                       "  [1] un modello di un tuo progetto (default)\n"
-                       "  [2] un modello pre-addestrato su COCO (demo, senza progetto)\n"
-                       "Numero [1-2, Invio = 1]: ").strip()
+        choice = input("\nWhat do you want to test in the UI?\n"
+                       "  [1] a model from one of your projects (default)\n"
+                       "  [2] a COCO-pretrained model (demo, no project)\n"
+                       "Number [1-2, Enter = 1]: ").strip()
         demo = choice == "2"
     if demo:
         _cmd_ui_demo(backend, variant, task, port)
@@ -1198,7 +1198,7 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
-        print("Nessuna commessa selezionata.")
+        print("No project selected.")
         return
     model = model_selector.choose_model(commessa, modello)
     if not model:
@@ -1211,15 +1211,15 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
         model_type = project_type
         onnx = ARTIFACTS / commessa / modello / "onnx_models" / f"{modello}.onnx"
         if not onnx.exists():
-            print(f"[ERRORE] ONNX anomaly non trovato: {onnx}\n"
-                  "  Esporta prima il modello (train con 'optimization.export_mode: onnx').")
+            print(f"[ERROR] anomaly ONNX not found: {onnx}\n"
+                  "  Export the model first (train with 'optimization.export_mode: onnx').")
             return
         model_file = str(onnx)
     else:
         runs = _discover_models(commessa, modello, project_type)
         if not runs:
-            print(f"[ERRORE] Nessun checkpoint trovato in artifacts/{commessa}/{modello}/models. "
-                  "Allena prima un modello.")
+            print(f"[ERROR] No checkpoint found in artifacts/{commessa}/{modello}/models. "
+                  "Train a model first.")
             return
         chosen = _select_run(runs, modello, run, non_interactive) or runs[0]
         model_type = chosen["model_type"]
@@ -1231,12 +1231,12 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
 
     backend = backends.get_backend(model_type)
     if backend is None or backend.predictor_path is None:
-        print(f"Il tipo '{model_type}' non ha una UI dedicata.")
+        print(f"Type '{model_type}' has no dedicated UI.")
         return
     env = backends.env_for(model_type, model.get("env"))
     ui_app = SCRIPTS / "ui_app.py"
-    print(f"\n Commessa: {commessa}\n Modello: {modello}\n Tipo: {model_type}\n"
-          f" Modello: {model_file}\n UI: http://127.0.0.1:{port}  (Ctrl+C per fermare)\n")
+    print(f"\n Project: {commessa}\n Model: {modello}\n Type: {model_type}\n"
+          f" Model file: {model_file}\n UI: http://127.0.0.1:{port}  (Ctrl+C to stop)\n")
     cli_utils.run_streamlit(
         env, ui_app,
         ["--predictor", str(backend.predictor_path), "--commessa", commessa,
@@ -1258,7 +1258,7 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None) -> 
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
-        print("Nessuna commessa selezionata.")
+        print("No project selected.")
         return
 
     model = model_selector.choose_model(commessa, modello)
@@ -1269,25 +1269,25 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None) -> 
 
     project_backend = backends.get_backend(project_type)
     if project_backend is not None and project_backend.export is None:
-        print(f"Il tipo '{project_type}' non ha un export ONNX dedicato.")
+        print(f"Type '{project_type}' has no dedicated ONNX export.")
         if project_type == "anomaly_detection":
-            print("anomalib esporta l'ONNX durante lo stage di test (onnx_models/).")
+            print("anomalib exports the ONNX during its test stage (onnx_models/).")
         return
 
     runs = _discover_models(commessa, modello, project_type)
     if not runs:
-        print(f"[ERRORE] Nessun checkpoint trovato in artifacts/{commessa}/{modello}/models. "
-              "Allena prima un modello.")
+        print(f"[ERROR] No checkpoint found in artifacts/{commessa}/{modello}/models. "
+              "Train a model first.")
         return
     chosen = _select_run(runs, modello, None, non_interactive) or runs[0]
     model_type = chosen["model_type"]
 
     backend = backends.get_backend(model_type)
     if backend is None or backend.export_path is None:
-        print(f"ERRORE: nessun export ONNX per il tipo '{model_type}'.")
+        print(f"ERROR: no ONNX export for type '{model_type}'.")
         return
     env = backends.env_for(model_type, model.get("env"))
-    print(f"\n Commessa: {commessa}\n Modello: {modello}\n Tipo: {model_type}\n"
+    print(f"\n Project: {commessa}\n Model: {modello}\n Type: {model_type}\n"
           f" Checkpoint: {chosen['checkpoint']}\n")
     cli_utils.run_in_env(env, backend.export_path, [commessa, modello, chosen["checkpoint"]])
 
@@ -1295,26 +1295,26 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None) -> 
 def cmd_export_openvino(commessa: str | None = None) -> None:
     """Export to OpenVINO and quantize (three-stage flow, as in the BAT)."""
     if commessa is None:
-        commessa = input("Inserisci il nome della commessa (es. 1230): ").strip()
+        commessa = input("Enter the project name (e.g. 1230): ").strip()
     if not commessa:
         return
 
     script = SCRIPTS / "openvino_export" / "export_openvino_model.py"
     modello = cli_utils.run_capture("engine", script, [commessa, "--stage", "select_modello"])
     if not modello:
-        print("Selezione annullata o errore.")
+        print("Selection cancelled or error.")
         return
     modello = modello.split()[0]
-    print(f"\n Commessa: {commessa}\n Modello: {modello}\n")
+    print(f"\n Project: {commessa}\n Model: {modello}\n")
 
     result = cli_utils.run_capture(
         "openvino_env", script, [commessa, modello, "--stage", "select_and_export_openvino"]
     )
     if not result or ";" not in result:
-        print("ATTENZIONE: export OpenVINO non ha restituito un percorso valido.")
+        print("[WARN] OpenVINO export did not return a valid path.")
         return
     ov_path, onnx_name = result.split(";", 1)
-    print(f"--- Export OpenVINO completato: {ov_path}")
+    print(f"--- OpenVINO export complete: {ov_path}")
 
     # Locate a non-empty validation dataset for quantization calibration.
     val_dataset = ""
@@ -1330,13 +1330,13 @@ def cmd_export_openvino(commessa: str | None = None) -> None:
     # The FP16 IR export above already succeeded, so the model is usable.
     if not val_dataset:
         print(
-            "\nATTENZIONE: nessun dataset di calibrazione trovato per "
-            f"{commessa}/{modello} (cercato in 'dataset/val' e 'tmp_split/val').\n"
-            "La quantizzazione INT8 richiede immagini di calibrazione reali ed "
-            "e' stata saltata. L'IR OpenVINO (FP16) e' comunque pronto in:\n"
+            "\n[WARN] No calibration dataset found for "
+            f"{commessa}/{modello} (looked in 'dataset/val' and 'tmp_split/val').\n"
+            "INT8 quantization needs real calibration images and was skipped. "
+            "The OpenVINO IR (FP16) is ready anyway at:\n"
             f"  {ov_path}\n"
-            "Aggiungi immagini al dataset (o esegui un auto-split) e riavvia "
-            "l'export per ottenere anche il modello INT8."
+            "Add images to the dataset (or run an auto-split) and re-run the "
+            "export to also get the INT8 model."
         )
         return
 
@@ -1349,7 +1349,7 @@ def cmd_export_openvino(commessa: str | None = None) -> None:
     backend = backends.get_backend(model_type) if model_type else None
     normalization = backend.calib_normalization if backend else "imagenet"
 
-    print("\n--- Inizio Quantizzazione Modello ---")
+    print("\n--- Starting model quantization ---")
     cli_utils.run_in_env(
         "openvino_quant", quant_script,
         ["--model", ov_path, "--val_dataset", val_dataset,
@@ -1360,7 +1360,7 @@ def cmd_export_openvino(commessa: str | None = None) -> None:
 
 def cmd_dvc_save() -> None:
     """Version dataset changes via dvc_manager.py."""
-    print("Salvataggio modifiche dati con DVC...")
+    print("Saving data changes with DVC...")
     cli_utils.run_in_env("engine", SCRIPTS / "dvc_manager.py", [], cwd=Path(PATHS["ai_engine_root"]))
 
 
@@ -1372,11 +1372,11 @@ def cmd_preprocessing() -> None:
 
 def cmd_labeling() -> None:
     print("\n" + "=" * 47)
-    print(" Scegli il tipo di labeling:")
+    print(" Choose the labeling type:")
     print("=" * 47)
     print("  1. Object Detection (labelImg)")
     print("  2. Segmentation (Mask Painter)")
-    choice = input("Numero (1-2) o Invio per annullare: ").strip()
+    choice = input("Number (1-2) or Enter to cancel: ").strip()
     if choice == "1":
         cli_utils.run_in_env("labelimg", SCRIPTS / "launch_labelimg.py", [])
     elif choice == "2":
@@ -1389,44 +1389,44 @@ def cmd_labeling() -> None:
 # ---------------------------------------------------------------------------
 
 def _new_project_interactive() -> None:
-    print("\n--- Creazione Nuovo Progetto ---")
-    commessa = input("Numero della nuova commessa: ").strip()
+    print("\n--- Create New Project ---")
+    commessa = input("New project number: ").strip()
     if not commessa:
-        print("[ERRORE] Il numero della commessa non puo' essere vuoto.")
+        print("[ERROR] The project number cannot be empty.")
         return
-    modello = input("Nome del nuovo modello: ").strip()
+    modello = input("New model name: ").strip()
     if not modello:
-        print("[ERRORE] Il nome del modello non puo' essere vuoto.")
+        print("[ERROR] The model name cannot be empty.")
         return
 
-    print("\nScegli il tipo di algoritmo:")
+    print("\nChoose the algorithm type:")
     print("  1. Classification\n  2. Object_detection\n  3. Segmentation\n  4. Anomaly_detection")
-    algo = input("Inserisci il numero (1-4): ").strip()
+    algo = input("Enter the number (1-4): ").strip()
     model_type = ALGO_CHOICES.get(algo)
     if model_type == "object_detection":
-        print("\nScegli il backend di Object Detection:")
+        print("\nChoose the Object Detection backend:")
         print("  1. Ultralytics (YOLO v5/v8/v11...)\n  2. RF-DETR (Roboflow, transformer)")
-        od = input("Inserisci il numero (1-2): ").strip()
+        od = input("Enter the number (1-2): ").strip()
         if od == "2":
             model_type = "object_detection_rfdetr"
         elif od != "1":
-            print("[ERRORE] Scelta object detection non valida.")
+            print("[ERROR] Invalid object detection choice.")
             return
     if model_type == "segmentation":
-        print("\nScegli il tipo di Segmentation:")
-        print("  1. Instance Segmentation PyTorch (maschere)\n"
-              "  2. YOLO Segmentation Ultralytics (v8/v11-seg, label poligoni)\n"
-              "  3. RF-DETR Segmentation (Roboflow, transformer, label poligoni)")
-        seg = input("Inserisci il numero (1-3): ").strip()
+        print("\nChoose the Segmentation type:")
+        print("  1. Instance Segmentation PyTorch (masks)\n"
+              "  2. YOLO Segmentation Ultralytics (v8/v11-seg, polygon labels)\n"
+              "  3. RF-DETR Segmentation (Roboflow, transformer, polygon labels)")
+        seg = input("Enter the number (1-3): ").strip()
         if seg == "2":
             model_type = "yolo_segmentation"
         elif seg == "3":
             model_type = "rfdetr_segmentation"
         elif seg != "1":
-            print("[ERRORE] Scelta segmentation non valida.")
+            print("[ERROR] Invalid segmentation choice.")
             return
     if not model_type:
-        print("[ERRORE] Scelta non valida.")
+        print("[ERROR] Invalid choice.")
         return
 
     cmd_new(commessa, modello, model_type)
@@ -1581,11 +1581,11 @@ def _cfg_convert_masks(p: argparse.ArgumentParser) -> None:
 
 
 COMMANDS: list[Command] = [
-    Command("new", "Scaffold a new project", "1", "Crea Nuovo Progetto",
+    Command("new", "Scaffold a new project", "1", "Create New Project",
             run=lambda a: cmd_new(a.commessa, a.modello, a.model_type),
             handler=cmd_new, configure=_cfg_new,
             menu_handler=_new_project_interactive),
-    Command("preprocessing", "Launch the preprocessing tool", "2", "Preprocessing immagini",
+    Command("preprocessing", "Launch the preprocessing tool", "2", "Image Preprocessing",
             run=lambda a: cmd_preprocessing(), handler=cmd_preprocessing),
     Command("train", "Train a model", "3", "Train",
             run=lambda a: cmd_train(a.commessa, a.modello, evaluate_after=not a.no_evaluate),
@@ -1595,54 +1595,54 @@ COMMANDS: list[Command] = [
                                    model_file=a.model_file, input_size=a.input_size, mode=a.mode,
                                    run=a.run, use_onnx=a.use_onnx, use_openvino=a.use_openvino),
             handler=cmd_test, configure=_cfg_test),
-    Command("labeling", "Launch a labeling tool", "5", "Labeling dei dati",
+    Command("labeling", "Launch a labeling tool", "5", "Data Labeling",
             run=lambda a: cmd_labeling(), handler=cmd_labeling),
-    Command("export-onnx", "Export a model to ONNX", "6", "Esporta Modello in ONNX",
+    Command("export-onnx", "Export a model to ONNX", "6", "Export Model to ONNX",
             run=lambda a: cmd_export_onnx(a.commessa, a.modello),
             handler=cmd_export_onnx, configure=_add_commessa_modello),
     Command("export-openvino", "Export a model to OpenVINO + quantize", "7",
-            "Esporta Modello in Formato Openvino",
+            "Export Model to OpenVINO",
             run=lambda a: cmd_export_openvino(a.commessa),
             handler=cmd_export_openvino, configure=_cfg_commessa_only),
-    Command("dvc-save", "Version dataset changes with DVC", "8", "Salva Modifiche Dati (DVC)",
+    Command("dvc-save", "Version dataset changes with DVC", "8", "Save Data Changes (DVC)",
             run=lambda a: cmd_dvc_save(), handler=cmd_dvc_save),
-    Command("export-dataset", "Export a YOLO dataset to COCO", "9", "Esporta Dataset in COCO",
+    Command("export-dataset", "Export a YOLO dataset to COCO", "9", "Export Dataset to COCO",
             run=lambda a: cmd_export_dataset(a.commessa, a.modello),
             handler=cmd_export_dataset, configure=_add_commessa_modello),
     Command("evaluate", "Quantitative metrics on a labelled split", "10",
-            "Valuta Modello (metriche)",
+            "Evaluate Model (metrics)",
             run=lambda a: cmd_evaluate(a.commessa, a.modello, model_file=a.model_file,
                                        split=a.split, run=a.run),
             handler=cmd_evaluate, configure=_cfg_evaluate),
     Command("demo", "Run a COCO-pretrained model on a folder of images", "11",
-            "Demo Modello Pre-addestrato (COCO)",
+            "Demo Pretrained Model (COCO)",
             run=lambda a: cmd_demo(images=a.images, backend=a.backend, variant=a.variant,
                                    output=a.output, conf=a.conf, task=a.task),
             handler=cmd_demo, configure=_cfg_demo),
     Command("compare", "Train and compare backends on the same dataset", "12",
-            "Confronta Backend (compare: allena in sequenza + confronta)",
+            "Compare Backends (compare: trains sequentially, then compares)",
             run=lambda a: cmd_compare(a.commessa, a.modello, backends_arg=a.backends_arg,
                                       epochs=a.epochs),
             handler=cmd_compare, configure=_cfg_compare),
     Command("convert-masks",
             "Convert semantic-seg raster masks to YOLO-seg polygon labels", "13",
-            "Maschere -> Poligoni YOLO-seg (convert-masks)",
+            "Masks -> YOLO-seg Polygons (convert-masks)",
             run=lambda a: cmd_convert_masks(a.commessa, a.modello, out=a.out,
                                             class_values=a.class_values, min_area=a.min_area,
                                             epsilon=a.epsilon, to_project=a.to_project,
                                             project_type=a.project_type),
             handler=cmd_convert_masks, configure=_cfg_convert_masks),
     Command("remove-model", "Remove a model from a project (ml_pipeline + files)", "14",
-            "Rimuovi Modello da Progetto",
+            "Remove Model from Project",
             run=lambda a: cmd_remove_model(a.commessa, a.modello,
                                            keep_data=a.keep_data, assume_yes=a.assume_yes),
             handler=cmd_remove_model, configure=_cfg_remove_model),
     Command("check-dataset", "Validate a project's dataset before training", "15",
-            "Verifica Dataset (health check)",
+            "Check Dataset (health check)",
             run=lambda a: cmd_check_dataset(a.commessa, a.modello),
             handler=cmd_check_dataset, configure=_add_commessa_modello),
     Command("ui", "Streamlit GUI: test a trained model or a COCO demo on an image", "16",
-            "Interfaccia grafica: prova un modello su un'immagine (Streamlit)",
+            "GUI: try a model on an image (Streamlit)",
             run=lambda a: cmd_ui(a.commessa, a.modello, port=a.port, run=a.run,
                                  demo=a.demo, backend=a.backend, variant=a.variant, task=a.task),
             handler=cmd_ui, configure=_cfg_ui),
@@ -1659,9 +1659,9 @@ COMMANDS_BY_MENU = {c.menu_key: c for c in COMMANDS}
 
 def _render_menu() -> str:
     bar = "=" * 47
-    lines = ["", bar, " Scegli un task da eseguire:", bar]
+    lines = ["", bar, " Choose a task to run:", bar]
     lines += [f" {YELLOW}{c.menu_key}. {c.menu_label}{RESET}" for c in _MENU_COMMANDS]
-    lines.append(f" {YELLOW}0. Esci{RESET}")
+    lines.append(f" {YELLOW}0. Exit{RESET}")
     lines.append(bar)
     return "\n".join(lines)
 
@@ -1672,22 +1672,22 @@ def menu_loop() -> None:
         _print_banner()
         print(_render_menu())
         try:
-            choice = input(f"Digita il numero dell'opzione (0-{max_key}): ").strip()
+            choice = input(f"Enter the option number (0-{max_key}): ").strip()
         except EOFError:
-            print("\nScript terminato.")
+            print("\nExiting.")
             return
         if choice == "0":
-            print("Script terminato.")
+            print("Exiting.")
             return
         command = COMMANDS_BY_MENU.get(choice)
         if command is None:
-            print("Scelta non valida. Riprova.")
+            print("Invalid choice. Try again.")
             _pause()
             continue
         try:
             command.menu_run()
         except (KeyboardInterrupt, EOFError):
-            print("\nOperazione annullata.")
+            print("\nOperation cancelled.")
         _pause()
 
 
@@ -1702,8 +1702,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     if not cli_utils.check_uv():
-        print("ERRORE: 'uv' non e' installato o non e' nel PATH.\n"
-              "Installa uv da https://docs.astral.sh/uv/ e riprova.", file=sys.stderr)
+        print("ERROR: 'uv' is not installed or not on PATH.\n"
+              "Install uv from https://docs.astral.sh/uv/ and retry.", file=sys.stderr)
         return 1
 
     # Expose the orchestration env's Scripts dir (dvc, ...) on PATH for subprocesses.

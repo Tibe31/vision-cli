@@ -149,7 +149,7 @@ def test_cmd_remove_model_deletes_entry_and_folders(tmp_path, monkeypatch):
         cli.model_selector, "choose_model",
         lambda commessa, modello=None: {"model": "st1", "type": "classification"},
     )
-    monkeypatch.setattr("builtins.input", lambda *_: "s")  # confirm
+    monkeypatch.setattr("builtins.input", lambda *_: "y")  # confirm
 
     cli.cmd_remove_model("C1", "st1")
 
@@ -265,8 +265,8 @@ def test_check_model_config_schema_invalid(tmp_path, monkeypatch, capsys):
     ok = cli._check_model_config("C1", {"model": "m1", "type": "classification"})
     assert ok is False
     out = capsys.readouterr().out
-    assert "config.yaml non valido" in out
-    assert "epoch" in out and "forse intendevi" in out
+    assert "invalid config.yaml" in out
+    assert "epoch" in out and "forse intendevi" in out  # detail from config_schemas (Phase 2)
 
 
 def test_check_model_config_schema_valid(tmp_path, monkeypatch):
@@ -299,7 +299,7 @@ def test_check_model_config_folder_mismatch(tmp_path, monkeypatch, capsys):
     )
     assert ok is False
     out = capsys.readouterr().out
-    assert "st1_bobina" in out and "config.yaml non trovato" in out
+    assert "st1_bobina" in out and "config.yaml not found" in out
 
 
 def test_choose_model_by_name(tmp_path, monkeypatch):
@@ -456,7 +456,7 @@ def test_cmd_demo_bad_images(tmp_path, monkeypatch, capsys):
                         lambda *a, **k: pytest.fail("should not launch"))
     cli.cmd_demo(images=str(tmp_path / "nope"), task="detection", backend="yolo",
                  variant="yolo11n")
-    assert "Cartella immagini non valida" in capsys.readouterr().out
+    assert "Invalid images folder" in capsys.readouterr().out
 
 
 def test_cmd_evaluate_forwards_flags(tmp_path, monkeypatch):
@@ -671,7 +671,7 @@ def test_convert_masks_scaffold_iseg_project(tmp_path, monkeypatch):
     assert {p.name for p in dst_imgs.iterdir()} == {"a.png", "b.jpg"}
     # Single class keeps the default name; other config fields survive.
     cfg = _yaml.safe_load((tmp_path / "1722" / "st1-iseg" / "config.yaml").read_text())
-    assert cfg["nc"] == 1 and cfg["names"] == {0: "oggetto"}
+    assert cfg["nc"] == 1 and cfg["names"] == {0: "object"}
     assert cfg["model"] == "yolo11s-seg"
 
     # Multi-class -> generated classe_0..N-1 names.
@@ -680,7 +680,7 @@ def test_convert_masks_scaffold_iseg_project(tmp_path, monkeypatch):
                                "rfdetr_segmentation", n_classes=3)
     cfg2 = _yaml.safe_load((tmp_path / "1722" / "st1-multi" / "config.yaml").read_text())
     assert cfg2["nc"] == 3
-    assert cfg2["names"] == {0: "classe_0", 1: "classe_1", 2: "classe_2"}
+    assert cfg2["names"] == {0: "class_0", 1: "class_1", 2: "class_2"}
 
 
 def test_pretrained_cache_cwd(tmp_path, monkeypatch):
@@ -909,7 +909,7 @@ def test_menu_text_lists_every_command():
     menu = cli._render_menu()
     for c in cli.COMMANDS:
         assert f"{c.menu_key}. {c.menu_label}" in menu
-    assert "0. Esci" in menu
+    assert "0. Exit" in menu
 
 
 def test_build_parser_accepts_every_command():

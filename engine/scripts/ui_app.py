@@ -61,13 +61,13 @@ def _load_predictor_module(path):
     return module
 
 
-@st.cache_resource(show_spinner="Carico il modello…")
+@st.cache_resource(show_spinner="Loading the model…")
 def _get_predictor(predictor_path, commessa, modello, model_file, device):
     module = _load_predictor_module(predictor_path)
     return module.build_predictor(commessa, modello, model_file, device)
 
 
-@st.cache_resource(show_spinner="Carico il modello COCO…")
+@st.cache_resource(show_spinner="Loading the COCO model…")
 def _get_demo_predictor(predictor_path, variant, task, device):
     module = _load_predictor_module(predictor_path)
     return module.build_demo_predictor(variant, task, device)
@@ -78,8 +78,8 @@ def _render(image, result, meta):
     if task in ("detection", "instance_segmentation"):
         st.image(ui_utils.draw_detections(image, result.get("detections", [])),
                  caption="Output", use_container_width=True)
-        st.write(f"Oggetti rilevati: **{result.get('count', 0)}**")
-        rows = [{"classe": d.get("class_name"), "confidence": round(d.get("confidence", 0), 3)}
+        st.write(f"Objects detected: **{result.get('count', 0)}**")
+        rows = [{"class": d.get("class_name"), "confidence": round(d.get("confidence", 0), 3)}
                 for d in result.get("detections", [])]
         if rows:
             st.dataframe(rows, use_container_width=True)
@@ -88,15 +88,15 @@ def _render(image, result, meta):
         c1, c2 = st.columns(2)
         c1.image(ui_utils.overlay_mask(image, mask), caption="Overlay", use_container_width=True)
         c2.image(mask, caption="Maschera", use_container_width=True)
-        st.write(f"Copertura foreground: **{result.get('positive_ratio', 0) * 100:.2f}%**")
+        st.write(f"Foreground coverage: **{result.get('positive_ratio', 0) * 100:.2f}%**")
     elif task == "anomaly":
         c1, c2 = st.columns(2)
-        c1.metric("Esito", "ANOMALO" if result.get("is_anomaly") else "normale")
+        c1.metric("Result", "ANOMALOUS" if result.get("is_anomaly") else "normal")
         c2.metric("Score", f"{result.get('pred_score', 0):.3f}")
         if result.get("heatmap_png_base64"):
             heat = ui_utils.decode_png_b64(result["heatmap_png_base64"])
             st.image(ui_utils.overlay_heatmap(image, heat),
-                     caption="Mappa di anomalia", use_container_width=True)
+                     caption="Anomaly map", use_container_width=True)
     elif task == "classification":
         c1, c2 = st.columns(2)
         c1.metric("Classe", str(result.get("class_name")))
@@ -119,22 +119,22 @@ def main():
 
     st.title(meta.get("title", "Vision CLI"))
     st.caption(f"task: {meta.get('task')} · engine: {meta.get('engine')} · device: {meta.get('device')}")
-    conf = st.slider("Confidence / soglia", 0.0, 1.0, 0.5, 0.01)
-    uploaded = st.file_uploader("Carica un'immagine", type=_EXTS)
+    conf = st.slider("Confidence / threshold", 0.0, 1.0, 0.5, 0.01)
+    uploaded = st.file_uploader("Upload an image", type=_EXTS)
     if uploaded is None:
-        st.info("Carica un'immagine per eseguire l'inferenza.")
+        st.info("Upload an image to run inference.")
         return
 
     image = Image.open(uploaded).convert("RGB")
     col_in, col_out = st.columns(2)
     col_in.image(image, caption="Input", use_container_width=True)
-    with st.spinner("Inferenza in corso…"):
+    with st.spinner("Running inference…"):
         t0 = time.perf_counter()
         result = predict(image, conf)
         elapsed_ms = (time.perf_counter() - t0) * 1000
     with col_out:
         _render(image, result, meta)
-        st.caption(f"⏱️ Inferenza: {elapsed_ms:.0f} ms (end-to-end; la 1ª immagine include il warm-up)")
+        st.caption(f"⏱️ Inference: {elapsed_ms:.0f} ms (end-to-end; the first image includes warm-up)")
     with st.expander("Output JSON"):
         st.json({k: v for k, v in result.items() if not str(k).endswith("_base64")})
 
