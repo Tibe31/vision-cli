@@ -11,7 +11,7 @@ root.withdraw()
 images_folder = filedialog.askdirectory(title="Seleziona la cartella con le immagini")
 
 if not images_folder:
-    print("Cartella non selezionata. Esco.")
+    print("No folder selected. Exiting.")
     exit()
 
 # --- Seleziona cartella maschere ---
@@ -20,7 +20,7 @@ root.destroy()
 
 if not masks_folder:
     masks_folder = os.path.join(images_folder, "mask")
-    print(f"Nessuna cartella maschere selezionata. Uso: {masks_folder}")
+    print(f"No masks folder selected. Using: {masks_folder}")
 
 os.makedirs(masks_folder, exist_ok=True)
 
@@ -124,7 +124,7 @@ while index < len(image_files):
     img_path = os.path.join(images_folder, img_name)
     img = cv2.imread(img_path)
     if img is None:
-        print(f"Impossibile leggere {img_name}")
+        print(f"Could not read {img_name}")
         index += 1
         continue
 
@@ -137,12 +137,12 @@ while index < len(image_files):
         mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
         if mask is None or mask.shape != img.shape[:2]:
             mask = np.zeros(img.shape[:2], dtype=np.uint8)
-            print(f"Maschera incompatibile. Nuova creata per: {mask_name}")
+            print(f"Incompatible mask. Created a new one for: {mask_name}")
         else:
             print(f"Maschera caricata: {mask_path}")
     else:
         mask = np.zeros(img.shape[:2], dtype=np.uint8)
-        print(f"Nessuna maschera trovata. Nuova creata per: {mask_name}")
+        print(f"No mask found. Created a new one for: {mask_name}")
 
     scale = 1.0
     offset_x = 0
@@ -230,20 +230,20 @@ while index < len(image_files):
                         cv2.circle(mask, (x_corr, y_corr), brush_size, (255), -1)
         elif key == ord('s'):
             if autosave:
-                print("Autosave attivo: la maschera viene già salvata automaticamente.")
+                print("Autosave on: the mask is already saved automatically.")
             else:
                 cv2.imwrite(mask_path, mask)
-                print(f"Maschera salvata: {mask_path}")
+                print(f"Mask saved: {mask_path}")
         elif key == ord('q'):
             if autosave:
                 cv2.imwrite(mask_path, mask)
-                print(f"Autosave: maschera salvata: {mask_path}")
+                print(f"Autosave: mask saved: {mask_path}")
             break
         elif key == ord('w'):
             if index > 0:
                 if autosave:
                     cv2.imwrite(mask_path, mask)
-                    print(f"Autosave: maschera salvata: {mask_path}")
+                    print(f"Autosave: mask saved: {mask_path}")
                 index -= 2
                 break
             else:

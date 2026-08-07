@@ -14,14 +14,14 @@ def update_config_paths(commessa, modello, model_type):
     # Use the centralized data root path
     data_root = PATHS.get("data")
     if not data_root:
-        sys.stderr.write("ERRORE: Impossibile trovare 'data' in config_paths.py\n")
+        sys.stderr.write("ERROR: Impossibile trovare 'data' in config_paths.py\n")
         sys.exit(1)
 
     config_dir = os.path.join(data_root, commessa, modello)
     config_path = os.path.join(config_dir, 'config.yaml')
 
     if not os.path.exists(config_path):
-        sys.stderr.write(f"ERRORE: File di configurazione non trovato: {config_path}\n")
+        sys.stderr.write(f"ERROR: Configuration file not found: {config_path}\n")
         sys.exit(1)
 
     try:
@@ -39,7 +39,7 @@ def update_config_paths(commessa, modello, model_type):
                     config['auto_split'] = {}
                 config['auto_split']['source_dir'] = os.path.join(config_dir_from_root, 'dataset').replace("\\", "/")
                 config['auto_split']['output_dir'] = os.path.join(config_dir_from_root, 'tmp_split').replace("\\", "/")
-                print("Rilevato 'autosplit: enabled'. source_dir e output_dir impostati a percorso relativo.", file=sys.stderr)
+                print("Detected 'autosplit: enabled'. source_dir and output_dir set to a relative path.", file=sys.stderr)
             else:
                 config['train_dir'] = 'train'
                 config['val_dir'] = 'val'
@@ -62,10 +62,10 @@ def update_config_paths(commessa, modello, model_type):
         with open(config_path, 'w') as f:
             yaml.dump(config, f, default_flow_style=False, sort_keys=False)
 
-        print(f"Percorsi aggiornati con successo in {config_path}.", file=sys.stderr)
+        print(f"Paths updated successfully in {config_path}.", file=sys.stderr)
 
     except (OSError, yaml.YAMLError) as e:
-        sys.stderr.write(f"ERRORE: Impossibile leggere o scrivere il file config.yaml: {e}\n")
+        sys.stderr.write(f"ERROR: Impossibile leggere o scrivere il file config.yaml: {e}\n")
         sys.exit(1)
 
 if __name__ == "__main__":

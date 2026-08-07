@@ -112,14 +112,14 @@ def test(args: Namespace) -> None:
     """
     if args.model_path:  # non-interactive: explicit checkpoint from the CLI
         if not os.path.exists(args.model_path):
-            print(f"[ERRORE] Checkpoint non trovato: {args.model_path}")
+            print(f"[ERROR] Checkpoint not found: {args.model_path}")
             return
         model_path = args.model_path
     else:
         model_path = select_model_interactively(args.model_dir)
     if not model_path:
         return
-    print(f"[INFO] Caricamento modello da: {model_path}")
+    print(f"[INFO] Loading model from: {model_path}")
 
     cfg_path = Path(PATHS["data"]) / args.commessa / args.modello / "config.yaml"
     config = get_configurable_parameters(
@@ -155,7 +155,7 @@ def test(args: Namespace) -> None:
     trainer = Trainer(callbacks=callbacks, **config.trainer)
     trainer.test(model=model, datamodule=datamodule)
 
-    print(f"[INFO] Test completato. Risultati salvati in: {args.outputs_path}")
+    print(f"[INFO] Test complete. Results saved to: {args.outputs_path}")
 
 
 if __name__ == "__main__":

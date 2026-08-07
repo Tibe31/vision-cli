@@ -47,15 +47,15 @@ def resolve_python(env_name: str) -> Optional[Path]:
     """
     proj_dir = _project_dir(env_name)
     if not (proj_dir / "pyproject.toml").exists():
-        print(f"[ERRORE] Ambiente uv non trovato: {proj_dir}", file=sys.stderr)
+        print(f"[ERROR] uv environment not found: {proj_dir}", file=sys.stderr)
         return None
 
     venv_py = proj_dir / ".venv" / "Scripts" / "python.exe"
     if not venv_py.exists():
-        print(f"[uv] Ambiente '{env_name}' non ancora creato. Eseguo 'uv sync'...")
+        print(f"[uv] Environment '{env_name}' not created yet. Running 'uv sync'...")
         result = subprocess.run(["uv", "sync", "--project", str(proj_dir)])
         if result.returncode != 0:
-            print(f"[ERRORE] 'uv sync' fallito per '{env_name}'.", file=sys.stderr)
+            print(f"[ERROR] 'uv sync' failed for '{env_name}'.", file=sys.stderr)
             return None
 
     return venv_py

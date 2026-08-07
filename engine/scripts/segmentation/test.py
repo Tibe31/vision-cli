@@ -58,7 +58,7 @@ def get_onnx_input_size(ort_session):
     shape = ort_session.get_inputs()[0].shape  # e.g. [1, 3, H, W]
     h, w = shape[2], shape[3]
     if not (isinstance(h, int) and isinstance(w, int)):
-        print("[WARN] Dimensioni ONNX dinamiche, uso 512x512 come fallback.")
+        print("[WARN] Dynamic ONNX dimensions, falling back to 512x512.")
         return (512, 512)
     return (h, w)
 
@@ -91,7 +91,7 @@ def get_openvino_input_size(compiled):
     try:
         return (ps[2].get_length(), ps[3].get_length())
     except Exception:  # noqa: BLE001 — dynamic spatial dims
-        print("[WARN] Dimensioni OpenVINO dinamiche, uso 512x512 come fallback.")
+        print("[WARN] Dynamic OpenVINO dimensions, falling back to 512x512.")
         return (512, 512)
 
 
@@ -144,7 +144,7 @@ def predict_folder(images_path, output_path, resize_size, threshold,
         image_files.extend(glob.glob(os.path.join(images_path, ext)))
     image_files = sorted(set(image_files))
 
-    print(f"[INFO] Trovate {len(image_files)} immagini in {images_path}")
+    print(f"[INFO] Found {len(image_files)} images in {images_path}")
 
     for image_path in image_files:
         try:
@@ -174,9 +174,9 @@ def predict_folder(images_path, output_path, resize_size, threshold,
             mask_pil.save(os.path.join(out_mask, base_name))
             create_debug_overlay(image_np, mask_np_orig).save(os.path.join(out_debug, base_name))
 
-            print(f"[INFO] Processata: {os.path.basename(image_path)}")
+            print(f"[INFO] Processed: {os.path.basename(image_path)}")
         except Exception as e:
-            print(f"[ERRORE] Impossibile processare {image_path}: {e}")
+            print(f"[ERROR] Could not process {image_path}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -210,7 +210,7 @@ if __name__ == "__main__":
         with open(config_path) as f:
             config = yaml.safe_load(f)
     except FileNotFoundError:
-        print(f"[ERRORE] File di configurazione non trovato: {config_path}")
+        print(f"[ERROR] Configuration file not found: {config_path}")
         sys.exit(1)
 
     model_cfg   = config.get("model", {})
@@ -229,22 +229,22 @@ if __name__ == "__main__":
         engine = "onnx" if lp.endswith(".onnx") else "openvino" if lp.endswith(".xml") else "pytorch"
     else:
         print("=" * 47)
-        print("Scegli la modalità di inferenza:")
+        print("Choose the inference mode:")
         print("  [1] PyTorch  (.ckpt)")
         print("  [2] ONNX     (.onnx)")
         print("  [3] OpenVINO (.xml)")
         print("=" * 47)
         while True:
-            mode_str = input("Inserisci il numero (1-3): ").strip()
+            mode_str = input("Enter the number (1-3): ").strip()
             if mode_str in ("1", "2", "3"):
                 break
-            print("Scelta non valida.")
+            print("Invalid choice.")
         engine = {"1": "pytorch", "2": "onnx", "3": "openvino"}[mode_str]
 
     from shared_utils import select_model_interactively
 
     if args.model_path is not None and not os.path.exists(args.model_path):
-        print(f"[ERRORE] Modello non trovato: {args.model_path}")
+        print(f"[ERROR] Model not found: {args.model_path}")
         sys.exit(1)
 
     pytorch_model = None
@@ -258,7 +258,7 @@ if __name__ == "__main__":
                 ov_root = os.path.join(os.path.dirname(args.model_dir), "openvino_models")
                 found = sorted(glob.glob(os.path.join(ov_root, "**", "*.xml"), recursive=True))
                 if not found:
-                    print(f"[ERRORE] Nessun IR OpenVINO (.xml) trovato in {ov_root}.")
+                    print(f"[ERROR] No OpenVINO IR (.xml) found in {ov_root}.")
                     sys.exit(1)
                 xml_path = found[-1]
             import openvino as ov
@@ -266,10 +266,10 @@ if __name__ == "__main__":
             device = "GPU" if "GPU" in core.available_devices else "CPU"
             ov_compiled = core.compile_model(core.read_model(xml_path), device)
             resize_size = get_openvino_input_size(ov_compiled)
-            print(f"[INFO] Inferenza OpenVINO su {device} | {xml_path}")
-            print(f"[INFO] Dimensione inferenza dal modello: {resize_size[1]}x{resize_size[0]} (WxH)")
+            print(f"[INFO] OpenVINO inference on {device} | {xml_path}")
+            print(f"[INFO] Inference size from the model: {resize_size[1]}x{resize_size[0]} (WxH)")
         except Exception as e:
-            print(f"[ERRORE] Impossibile caricare il modello OpenVINO: {e}")
+            print(f"[ERROR] Could not load the OpenVINO model: {e}")
             sys.exit(1)
     elif engine == "onnx":
         onnx_dir = os.path.join(os.path.dirname(args.model_dir), "onnx_models")
@@ -290,14 +290,14 @@ if __name__ == "__main__":
             ort_session = onnxruntime.InferenceSession(onnx_path, providers=providers)
             active = ort_session.get_providers()[0]
             if active == "CUDAExecutionProvider":
-                print("[INFO] Inferenza ONNX su GPU (CUDAExecutionProvider).")
+                print("[INFO] ONNX inference on GPU (CUDAExecutionProvider).")
             else:
-                print("[AVVISO] Inferenza ONNX su CPU: 'CUDAExecutionProvider' non disponibile "
-                      "in questo ambiente (installato 'onnxruntime', non 'onnxruntime-gpu').")
+                print("[WARN] ONNX inference on CPU: 'CUDAExecutionProvider' not available "
+                      "in this environment ('onnxruntime' installed, not 'onnxruntime-gpu').")
             resize_size = get_onnx_input_size(ort_session)
-            print(f"[INFO] Dimensione inferenza letta dal modello ONNX: {resize_size[1]}x{resize_size[0]} (WxH)")
+            print(f"[INFO] Inference size read from the ONNX model: {resize_size[1]}x{resize_size[0]} (WxH)")
         except Exception as e:
-            print(f"[ERRORE] Impossibile caricare il modello ONNX: {e}")
+            print(f"[ERROR] Could not load the ONNX model: {e}")
             sys.exit(1)
     else:
         print("-" * 60)
@@ -316,15 +316,15 @@ if __name__ == "__main__":
             )
             pytorch_model.eval()
             import torch
-            print(f"[INFO] Inferenza PyTorch su {'GPU' if torch.cuda.is_available() else 'CPU'} "
+            print(f"[INFO] PyTorch inference on {'GPU' if torch.cuda.is_available() else 'CPU'} "
                   f"({'cuda' if torch.cuda.is_available() else 'cpu'}).")
-            print(f"[INFO] Dimensione inferenza da {resize_source}: {resize_size[1]}x{resize_size[0]} (WxH)")
+            print(f"[INFO] Inference size from {resize_source}: {resize_size[1]}x{resize_size[0]} (WxH)")
         except Exception as e:
-            print(f"[ERRORE] Impossibile caricare il modello: {e}")
+            print(f"[ERROR] Could not load the model: {e}")
             sys.exit(1)
 
     # --- Run Prediction ---
-    print(f"[INFO] Esecuzione predizione su: {args.images_path}")
+    print(f"[INFO] Running prediction on: {args.images_path}")
     predict_folder(
         images_path=args.images_path,
         output_path=args.outputs_path,
@@ -334,8 +334,8 @@ if __name__ == "__main__":
         ort_session=ort_session,
         ov_compiled=ov_compiled,
     )
-    print("[INFO] Predizione completata.")
-    print("[INFO] Output salvato in:")
+    print("[INFO] Prediction complete.")
+    print("[INFO] Output saved to:")
     print(f"       images/ -> {os.path.join(args.outputs_path, 'images')}")
     print(f"       mask/   -> {os.path.join(args.outputs_path, 'mask')}")
     print(f"       debug/  -> {os.path.join(args.outputs_path, 'debug')}")

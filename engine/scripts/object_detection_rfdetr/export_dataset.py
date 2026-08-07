@@ -49,7 +49,7 @@ def main(args: argparse.Namespace) -> None:
     images_dir = dataset_root / "images"
     labels_dir = dataset_root / "labels"
     if not images_dir.is_dir():
-        raise FileNotFoundError(f"Cartella immagini non trovata: {images_dir}")
+        raise FileNotFoundError(f"Images folder not found: {images_dir}")
 
     names = {0: "oggetto"}
     cfg_path = project_root / "config.yaml"
@@ -62,7 +62,7 @@ def main(args: argparse.Namespace) -> None:
 
     print(f"[EXPORT] {images_dir}  ->  {out_dir}  (formato: {args.format})")
     out_dir, n_images = export_coco(images_dir, labels_dir, names, out_dir)
-    print(f"[EXPORT] Completato: {n_images} immagini + _annotations.coco.json in:\n  {out_dir}")
+    print(f"[EXPORT] Done: {n_images} images + _annotations.coco.json in:\n  {out_dir}")
 
 
 if __name__ == "__main__":

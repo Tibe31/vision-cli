@@ -51,11 +51,11 @@ def main() -> int:
         exported = Path(YOLO(str(args.checkpoint)).export(
             format="onnx", opset=12, imgsz=_imgsz(args.commessa, args.modello)))
         if not exported.exists():
-            raise FileNotFoundError(f"File ONNX non trovato dopo l'export: {exported}")
+            raise FileNotFoundError(f"ONNX file not found after export: {exported}")
         os.replace(exported, out_path)
-        print(f"Conversione ONNX completata. Modello salvato in: {out_path}")
+        print(f"ONNX conversion complete. Model saved to: {out_path}")
     except Exception as exc:  # noqa: BLE001
-        print(f"--- ERRORE durante la conversione ONNX ---\nErrore: {exc}", file=sys.stderr)
+        print(f"--- ERROR during ONNX conversion ---\nError: {exc}", file=sys.stderr)
         return 1
     return 0
 

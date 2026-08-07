@@ -109,7 +109,7 @@ def _copy_onnx_artifacts(trainer, model, config, args: Namespace, artifacts_root
     if "optimization" in config and config.optimization.get("export_mode") is not None:
         export_mode = str(config.optimization.export_mode).lower()
     if export_mode == "onnx" and not source_onnx_path.exists():
-        print("[WARN] ONNX mancante dopo il training. Avvio export ONNX di fallback...")
+        print("[WARN] ONNX missing after training. Running fallback ONNX export...")
         try:
             from anomalib.deploy.export import ExportMode, export
 
@@ -132,7 +132,7 @@ def _copy_onnx_artifacts(trainer, model, config, args: Namespace, artifacts_root
                 export_mode=ExportMode.ONNX,
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[WARN] Export ONNX di fallback fallito: {exc}")
+            print(f"[WARN] Fallback ONNX export failed: {exc}")
 
     destination_dir = artifacts_root / "onnx_models"
     destination_onnx_path = destination_dir / f"{args.modello}.onnx"
@@ -176,7 +176,7 @@ def train(args: Namespace) -> None:
     except (AttributeError, KeyError) as exc:
         logger.warning("Config path normalization skipped: %s", exc)
 
-    print(f"[RIEPILOGO] Dimensione Immagine in Input: {config.dataset.image_size}")
+    print(f"[SUMMARY] Input image size: {config.dataset.image_size}")
     if config.project.get("seed") is not None:
         seed_everything(config.project.seed)
 
@@ -213,7 +213,7 @@ def train(args: Namespace) -> None:
     try:
         _copy_onnx_artifacts(trainer, model, config, args, artifacts_root)
     except Exception as exc:  # noqa: BLE001
-        print(f"--- ERRORE IMPREVISTO durante la copia del modello ONNX: {exc} ---")
+        print(f"--- UNEXPECTED ERROR while copying the ONNX model: {exc} ---")
 
 
 if __name__ == "__main__":

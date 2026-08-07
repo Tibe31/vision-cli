@@ -140,7 +140,7 @@ def test_dvc_add_flow(created_project):
         cwd=tmp_ai_data, capture_output=True, text=True, env=env,
     )
     assert process.returncode == 0, f"dvc_add_safe.py fallito: {process.stderr}"
-    assert "[INFO] .gitignore gestito in modo sicuro." in process.stdout
+    assert "[INFO] .gitignore handled safely." in process.stdout
     print("--- PASSATO ---")
 
 

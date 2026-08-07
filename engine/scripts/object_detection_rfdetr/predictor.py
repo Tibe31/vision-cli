@@ -49,8 +49,8 @@ def build_predictor(commessa: str, modello: str, model_file: str, device: str):
     if lower.endswith((".onnx", ".xml")):
         # The exported RF-DETR formats produce boxes only — masks aren't exported.
         if seg:
-            raise SystemExit("[UI] RF-DETR segmentation non è servibile da ONNX/OpenVINO "
-                             "(le maschere non sono esportate). Usa il checkpoint .pth.")
+            raise SystemExit("[UI] RF-DETR segmentation cannot be served from ONNX/OpenVINO "
+                             "(masks are not exported). Use the .pth checkpoint.")
         if lower.endswith(".onnx"):
             engine, model = "ONNX", _OnnxRFDETR(model_file, device=device)
         else:

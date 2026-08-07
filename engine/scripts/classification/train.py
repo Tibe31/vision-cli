@@ -87,15 +87,15 @@ def main(args: Namespace) -> None:
     batch = int(config["batch_size"])
     epochs = int(config["epochs"])
 
-    print(f"[RIEPILOGO] Dimensione Immagine in Input: {input_shape}")
-    print(f"[RIEPILOGO] Numero Epoche: {epochs}")
+    print(f"[SUMMARY] Input image size: {input_shape}")
+    print(f"[SUMMARY] Epochs: {epochs}")
 
     if args.device:
         device = torch.device(args.device)
     else:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     gpu = torch.cuda.get_device_name(0) if device.type == "cuda" else "CPU"
-    print(f"[RIEPILOGO] Device: {device} ({gpu})")
+    print(f"[SUMMARY] Device: {device} ({gpu})")
     if device.type == "cuda":
         # Input size is fixed, so let cuDNN autotune the best convolution kernels.
         torch.backends.cudnn.benchmark = True
@@ -108,11 +108,11 @@ def main(args: Namespace) -> None:
             ckpt_path = os.path.join(artifact_root, ckpt_path)
         if not ckpt_path.endswith(".pt"):
             ckpt_path += ".pt"
-        print(f"Carico modello preaddestrato da: {ckpt_path}")
+        print(f"Loading pretrained model from: {ckpt_path}")
         state = torch.load(ckpt_path, map_location="cpu", weights_only=True)
         model.load_state_dict(state["state_dict"] if "state_dict" in state else state)
     else:
-        print("Creo un nuovo modello da zero (MobileNetV2 preaddestrato su ImageNet)")
+        print("Creating a new model from scratch (ImageNet-pretrained MobileNetV2)")
         model = ImageClassificationModel(config.cfg, pretrained=True)
     model.to(device)
 
@@ -124,12 +124,12 @@ def main(args: Namespace) -> None:
     # --- Data ---
     data_root = os.path.join(PATHS["data"], args.project_number, args.station_number)
     if config["auto_split"]["enabled"]:
-        print("Eseguo auto split del dataset (classificazione)...")
+        print("Running dataset auto-split (classification)...")
         train_dir, val_dir, _ = perform_classification_auto_split(
             config.cfg, args.project_number, args.station_number
         )
     else:
-        print("Uso directory già divise nel dataset...")
+        print("Using the already-split directories in the dataset...")
         train_dir = os.path.join(data_root, config[PATHS["training_conf_key"]])
         val_dir = os.path.join(data_root, config[PATHS["validation_conf_key"]])
     print(f"Train dir: {train_dir}\nValidation dir: {val_dir}")
@@ -149,7 +149,7 @@ def main(args: Namespace) -> None:
     train_loader = DataLoader(train_ds, batch_size=batch, shuffle=True, **loader_kwargs)
     val_loader = DataLoader(val_ds, batch_size=batch, shuffle=False, **loader_kwargs)
     class_names = train_ds.classes
-    print(f"[RIEPILOGO] DataLoader workers: {num_workers} | pin_memory: {device.type == 'cuda'}")
+    print(f"[SUMMARY] DataLoader workers: {num_workers} | pin_memory: {device.type == 'cuda'}")
 
     if config.get("show_augmentations"):
         save_augmentation_preview(
@@ -161,12 +161,12 @@ def main(args: Namespace) -> None:
     weights_cfg = config.cfg.get("class_weights") or {}
     class_weights = None
     if weights_cfg.get("enabled", False):
-        print("[INFO] Calcolo automatico dei pesi delle classi abilitato.")
+        print("[INFO] Automatic class-weight computation enabled.")
         class_weights = calculate_auto_class_weights(train_ds.targets, out_dim)
         if class_weights is not None:
             class_weights = class_weights.to(device)
     else:
-        print("[INFO] Calcolo dei pesi delle classi disabilitato.")
+        print("[INFO] Class-weight computation disabled.")
 
     if binary:
         criterion = nn.BCEWithLogitsLoss(pos_weight=class_weights)
@@ -230,8 +230,8 @@ def main(args: Namespace) -> None:
     if not os.path.exists(checkpoint_path):  # ensure at least one checkpoint exists
         save_fn(checkpoint_path)
 
-    print("Addestramento completato.")
-    print(f"Il miglior modello è stato salvato in: {checkpoint_path}")
+    print("Training complete.")
+    print(f"Best model saved to: {checkpoint_path}")
 
     # --- Training history plot ---
     os.makedirs(logs_dir, exist_ok=True)
@@ -249,7 +249,7 @@ def main(args: Namespace) -> None:
     plot_path = os.path.join(logs_dir, f"training_history_{model_name}.png")
     plt.savefig(plot_path)
     plt.close()
-    print(f"Grafico salvato in: {plot_path}")
+    print(f"Plot saved to: {plot_path}")
 
     _export_onnx(checkpoint_path, model_name, input_shape, artifact_root, checkpoint, device)
     print(f"BEST_MODEL_PATH:{checkpoint_path}")
@@ -257,7 +257,7 @@ def main(args: Namespace) -> None:
 
 def _export_onnx(checkpoint_path, model_name, input_shape, artifact_root, checkpoint, device) -> None:
     """Export the best checkpoint to ONNX with performance metadata (native torch)."""
-    print("\n--- Inizio Conversione in ONNX ---")
+    print("\n--- Starting ONNX conversion ---")
     onnx_dir = os.path.join(artifact_root, "onnx_models")
     os.makedirs(onnx_dir, exist_ok=True)
     output_onnx_path = os.path.join(onnx_dir, f"{model_name}.onnx")
@@ -281,7 +281,7 @@ def _export_onnx(checkpoint_path, model_name, input_shape, artifact_root, checkp
             input_names=["input"], output_names=["output"], opset_version=12,
             dynamic_axes={"input": {0: "batch"}, "output": {0: "batch"}},
         )
-        print(f"Conversione ONNX completata. Modello salvato in: {output_onnx_path}")
+        print(f"ONNX conversion complete. Model saved to: {output_onnx_path}")
 
         # Use the metrics of the epoch actually saved to disk (best_* are
         # independent baselines and may mix metrics from different epochs).
@@ -292,11 +292,11 @@ def _export_onnx(checkpoint_path, model_name, input_shape, artifact_root, checkp
                 "best_val_accuracy": f"{best_acc:.4f}",
             }
             if add_onnx_metadata(output_onnx_path, metadata, logger=print):
-                print(f"Metadati aggiunti: best_val_loss={best_loss:.4f}, best_val_accuracy={best_acc:.4f}")
+                print(f"Metadata added: best_val_loss={best_loss:.4f}, best_val_accuracy={best_acc:.4f}")
         else:
-            print("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
+            print("[WARN] Invalid metrics, metadata not added.")
     except Exception as exc:  # noqa: BLE001
-        print(f"\n--- ERRORE durante la conversione ONNX: {exc} ---")
+        print(f"\n--- ERROR during ONNX conversion: {exc} ---")
 
 
 if __name__ == "__main__":

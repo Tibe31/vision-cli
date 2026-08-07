@@ -72,13 +72,13 @@ def save_augmentation_preview(loader, out_path: str, max_images: int = 16) -> No
         img = images[i].permute(1, 2, 0).clamp(0, 1).cpu().numpy()
         plt.subplot(rows, cols, i + 1)
         plt.imshow(img)
-        plt.title(f"Classe: {int(labels[i])}")
+        plt.title(f"Class: {int(labels[i])}")
         plt.axis("off")
     plt.tight_layout()
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     plt.savefig(out_path)
     plt.close()
-    print(f"[INFO] Anteprima augmentation salvata in: {out_path}")
+    print(f"[INFO] Augmentation preview saved to: {out_path}")
 
 
 def calculate_auto_class_weights(targets, num_out: int) -> torch.Tensor | None:
@@ -96,7 +96,7 @@ def calculate_auto_class_weights(targets, num_out: int) -> torch.Tensor | None:
     """
     targets = np.asarray(list(targets))
     if targets.size == 0:
-        print("[INFO] Impossibile calcolare i class weights: nessun target.")
+        print("[INFO] Cannot compute class weights: no targets.")
         return None
 
     classes = np.unique(targets)

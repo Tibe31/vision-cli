@@ -62,7 +62,7 @@ def _partition(items, val_ratio, test_ratio, seed):
     test_ratio = max(float(test_ratio or 0.0), 0.0)
     total = val_ratio + test_ratio
     if total >= 1.0 and total > 0:
-        print("ATTENZIONE: val + test >= 1. Nessun campione di train; ricalcolo proporzionale.")
+        print("[WARN] val + test >= 1. No train samples; rescaling proportionally.")
         val_ratio, test_ratio = val_ratio / total, test_ratio / total
         n_val = round(n * val_ratio)
         n_test = n - n_val
@@ -85,7 +85,7 @@ def _fresh_dir(path):
     """Recreate ``path`` empty (removes any stale content from previous runs)."""
     path = Path(path)
     if path.exists():
-        print(f"Pulizia della directory di output esistente: {path}")
+        print(f"Cleaning the existing output directory: {path}")
         shutil.rmtree(path)
     path.mkdir(parents=True, exist_ok=True)
     return path
@@ -130,8 +130,8 @@ def split_paired_folders(source_root, output_dir, companion, companion_for,
     if not images_dir.is_dir():
         raise FileNotFoundError(f"Source images directory not found: {images_dir}")
     if not companion_dir.is_dir():
-        print(f"AVVISO: cartella '{companion}' non trovata in {source_root}. "
-              f"Verranno splittate solo le immagini.")
+        print(f"[WARN] '{companion}' folder not found in {source_root}. "
+              f"Only the images will be split.")
 
     output_dir = _fresh_dir(output_dir)
     partition = _partition(_list_images(images_dir, extensions), val_ratio, test_ratio, seed)
@@ -150,8 +150,8 @@ def split_paired_folders(source_root, output_dir, companion, companion_for,
         result[split] = output_dir / split
 
     counts = {s: len(partition[s]) for s in SPLITS}
-    print(f"Split completato: {counts['train']} train, {counts['val']} val, "
-          f"{counts['test']} test immagini copiate.")
+    print(f"Split complete: {counts['train']} train, {counts['val']} val, "
+          f"{counts['test']} test images copied.")
     return result
 
 

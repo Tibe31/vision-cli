@@ -30,7 +30,7 @@ class TestRunCommand:
         mock_subprocess_run.assert_called_once_with(
             ["echo", "hello"], check=True, capture_output=True, text=True, cwd=None
         )
-        mock_print.assert_any_call("> Eseguo: echo hello")
+        mock_print.assert_any_call("> Running: echo hello")
         mock_print.assert_any_call("--- STDOUT ---")
         mock_print.assert_any_call("Success")
 
@@ -44,7 +44,7 @@ class TestRunCommand:
             result = dvc_manager.run_command(["bad_cmd"])
 
         assert result is False
-        mock_print.assert_any_call("[ERRORE] Il comando ha fallito con codice 1")
+        mock_print.assert_any_call("[ERROR] The command failed with code 1")
         mock_print.assert_any_call("--- STDERR (from error) ---")
         mock_print.assert_any_call("Error")
 
@@ -58,7 +58,7 @@ class TestRunCommand:
             result = dvc_manager.run_command(["dvc", "add", "data"])
 
         assert result is True
-        mock_print.assert_any_call("Nessuna modifica rilevata, l'operazione è considerata riuscita.")
+        mock_print.assert_any_call("No changes detected; the operation is considered successful.")
 
     @patch('subprocess.run')
     def test_run_command_git_no_changes(self, mock_subprocess_run):
@@ -72,7 +72,7 @@ class TestRunCommand:
             result = dvc_manager.run_command(["git", "commit", "-m", "msg"])
 
         assert result is True
-        mock_print.assert_any_call("Nessuna modifica rilevata, l'operazione è considerata riuscita.")
+        mock_print.assert_any_call("No changes detected; the operation is considered successful.")
 
 
 class TestDvcCommitWorkflow:
@@ -102,7 +102,7 @@ class TestDvcCommitWorkflow:
 
         dvc_manager.dvc_commit_workflow()
 
-        mock_print.assert_any_call("\n--- Tutto aggiornato. Nessuna modifica da salvare. ---")
+        mock_print.assert_any_call("\n--- Everything up to date. Nothing to save. ---")
         self.mock_run_command.assert_not_called()
 
     @patch('pathlib.Path.exists', return_value=True)
@@ -116,7 +116,7 @@ class TestDvcCommitWorkflow:
 
         dvc_manager.dvc_commit_workflow()
 
-        mock_print.assert_any_call("Operazione annullata.")
+        mock_print.assert_any_call("Operation cancelled.")
         self.mock_run_command.assert_not_called()
 
     @patch('pathlib.Path.exists', return_value=True)
@@ -131,7 +131,7 @@ class TestDvcCommitWorkflow:
 
         dvc_manager.dvc_commit_workflow()
 
-        mock_print.assert_any_call("\n--- Salvataggio DVC e Git completato con successo! ---")
+        mock_print.assert_any_call("\n--- DVC and Git save completed successfully! ---")
         assert self.mock_run_command.call_count == 5  # dvc add, dvc push, git add, git commit, git push
 
     @patch('pathlib.Path.exists', return_value=True)
@@ -146,14 +146,14 @@ class TestDvcCommitWorkflow:
 
         dvc_manager.dvc_commit_workflow()
 
-        mock_print.assert_any_call("Salvataggio fallito durante 'dvc add'.")
+        mock_print.assert_any_call("Save failed during 'dvc add'.")
         assert self.mock_run_command.call_count == 1
 
     @patch('builtins.print')
     def test_dvc_commit_workflow_invalid_commessa(self, mock_print):
         self.mock_input.side_effect = [" "]
         dvc_manager.dvc_commit_workflow()
-        mock_print.assert_any_call("Nome commessa non valido. Operazione annullata.")
+        mock_print.assert_any_call("Invalid project name. Operation cancelled.")
         self.mock_run_command.assert_not_called()
 
     @patch('builtins.print')
@@ -163,6 +163,6 @@ class TestDvcCommitWorkflow:
 
         print_calls = [call[0][0] for call in mock_print.call_args_list]
         assert any(
-            c.startswith("[ERRORE] La cartella della commessa non esiste:") for c in print_calls
+            c.startswith("[ERROR] The project folder does not exist:") for c in print_calls
         )
         self.mock_run_command.assert_not_called()

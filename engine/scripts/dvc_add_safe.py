@@ -21,19 +21,19 @@ def safe_dvc_add(target_dir):
             with open(gitignore_path) as f:
                 existing_content = [line.strip() for line in f if line.strip()]
         except OSError as e:
-            print(f"[ERRORE] Impossibile leggere .gitignore: {e}", file=sys.stderr)
+            print(f"[ERROR] Could not read .gitignore: {e}", file=sys.stderr)
             sys.exit(1)
 
     # 2. Run the dvc add command
     if shutil.which('dvc') is None:
-        print("[ERRORE] 'dvc' non trovato sul PATH. Installa DVC o lancia tramite la CLI "
-              "(vision.bat), che imposta il PATH automaticamente.", file=sys.stderr)
+        print("[ERROR] 'dvc' not found on PATH. Install DVC or run through the CLI "
+              "(vision.bat), which sets PATH automatically.", file=sys.stderr)
         sys.exit(1)
     try:
-        print(f"Esecuzione di 'dvc add {target_dir}'...")
+        print(f"Running 'dvc add {target_dir}'...")
         subprocess.run(['dvc', 'add', target_dir], check=True, capture_output=True, text=True)
     except (subprocess.CalledProcessError, FileNotFoundError) as e:
-        print("[ERRORE] Il comando 'dvc add' e' fallito.", file=sys.stderr)
+        print("[ERROR] The 'dvc add' command failed.", file=sys.stderr)
         print(getattr(e, 'stderr', str(e)), file=sys.stderr)
         sys.exit(1)
 
@@ -46,9 +46,9 @@ def safe_dvc_add(target_dir):
             # Scrivi le voci ordinate per coerenza
             for entry in sorted(final_content):
                 f.write(f"{entry}\n")
-        print(f"[INFO] .gitignore gestito in modo sicuro. Aggiunta voce: {new_entry}")
+        print(f"[INFO] .gitignore handled safely. Entry added: {new_entry}")
     except OSError as e:
-        print(f"[ERRORE] Impossibile scrivere su .gitignore: {e}", file=sys.stderr)
+        print(f"[ERROR] Could not write .gitignore: {e}", file=sys.stderr)
         sys.exit(1)
 
 if __name__ == "__main__":

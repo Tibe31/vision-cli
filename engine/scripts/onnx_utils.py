@@ -13,12 +13,12 @@ def add_onnx_metadata(onnx_path, metadata, logger=print):
     try:
         onnx = importlib.import_module("onnx")
     except Exception as exc:
-        logger(f"ATTENZIONE: impossibile importare onnx per metadati: {exc}")
+        logger(f"[WARN] cannot import onnx for metadata: {exc}")
         return False
 
     required = ("load", "save", "StringStringEntryProto")
     if not all(hasattr(onnx, name) for name in required):
-        logger("ATTENZIONE: modulo onnx privo di API richieste (load/save). Metadati non aggiunti.")
+        logger("[WARN] onnx module lacks the required API (load/save). Metadata not added.")
         return False
 
     try:
@@ -30,5 +30,5 @@ def add_onnx_metadata(onnx_path, metadata, logger=print):
         onnx.save(model, onnx_path)
         return True
     except Exception as exc:
-        logger(f"ATTENZIONE: errore durante aggiunta metadati ONNX: {exc}")
+        logger(f"[WARN] error while adding ONNX metadata: {exc}")
         return False

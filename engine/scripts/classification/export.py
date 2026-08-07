@@ -49,9 +49,9 @@ def main() -> int:
             input_names=["input"], output_names=["output"], opset_version=12,
             dynamic_axes={"input": {0: "batch"}, "output": {0: "batch"}},
         )
-        print(f"Conversione ONNX completata. Modello salvato in: {out_path}")
+        print(f"ONNX conversion complete. Model saved to: {out_path}")
     except Exception as exc:  # noqa: BLE001
-        print(f"--- ERRORE durante la conversione ONNX ---\nErrore: {exc}", file=sys.stderr)
+        print(f"--- ERROR during ONNX conversion ---\nError: {exc}", file=sys.stderr)
         return 1
     return 0
 

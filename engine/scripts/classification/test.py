@@ -122,7 +122,7 @@ def main() -> None:
 
     if args.model_path:  # non-interactive: explicit checkpoint from the CLI
         if not os.path.exists(args.model_path):
-            print(f"[ERRORE] Checkpoint non trovato: {args.model_path}")
+            print(f"[ERROR] Checkpoint not found: {args.model_path}")
             return
         model_path = args.model_path
     else:

@@ -161,7 +161,7 @@ def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
             starting_image_id=next_img_id,
             starting_annotation_id=next_ann_id,
         )
-        print(f"[COCO] {split_name}: {len(dataset)} immagini")
+        print(f"[COCO] {split_name}: {len(dataset)} images")
 
     data_yaml.unlink(missing_ok=True)
 
@@ -174,6 +174,6 @@ def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
             if test_dir.exists():
                 shutil.rmtree(test_dir)
             shutil.copytree(valid_dir, test_dir)
-            print("[COCO] test: copiato da 'valid' (nessuno split di test).")
+            print("[COCO] test: copied from 'valid' (no test split).")
 
     return dest_root

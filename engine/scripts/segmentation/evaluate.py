@@ -62,13 +62,13 @@ def main() -> int:
         data_root / "dataset" / args.split,
     ])
     if split_dir is None or not (split_dir / "images").is_dir():
-        print(f"[ERRORE] Nessuno split etichettato '{args.split}' con images/masks trovato. "
+        print(f"[ERROR] No labelled split '{args.split}' with images/masks found. "
               f"Esegui prima un training con auto_split.")
         return 1
 
     weights = args.model_path or newest_file(artifacts_root / "models", ["**/*.ckpt"])
     if not weights or not os.path.exists(weights):
-        print("[ERRORE] Nessun checkpoint .ckpt trovato: allena il modello o passa --model-path.")
+        print("[ERROR] No .ckpt checkpoint found: train the model or pass --model-path.")
         return 1
 
     device = torch.device(args.device) if args.device else torch.device(
@@ -93,7 +93,7 @@ def main() -> int:
 
     images = sorted((split_dir / "images").glob("*.png"))
     if not images:
-        print(f"[ERRORE] Nessuna immagine .png in {split_dir / 'images'}.")
+        print(f"[ERROR] No .png image in {split_dir / 'images'}.")
         return 1
 
     tp = fp = fn = 0

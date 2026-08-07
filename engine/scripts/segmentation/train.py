@@ -61,8 +61,8 @@ def main():
 
     config = load_config(config_path)
     print(f"Configuration loaded from {config_path}")
-    print(f"[RIEPILOGO] Dimensione Immagine in Input: {config['model']['input_size']}")
-    print(f"[RIEPILOGO] Numero Epoche: {config['training']['epochs']}")
+    print(f"[SUMMARY] Input image size: {config['model']['input_size']}")
+    print(f"[SUMMARY] Epochs: {config['training']['epochs']}")
 
     # --- Dataset Handling ---
     # The datamodule loads <splits_dir>/{train,val[,test]}/{images,masks}. With
@@ -72,11 +72,11 @@ def main():
         print("Auto-split enabled. Preparing to split dataset...")
         splits_dir = perform_segmentation_auto_split(config, dataset_root)
         if not splits_dir:
-            print("[ERRORE] Auto-split fallito: controlla 'auto_split' nel config.")
+            print("[ERROR] Auto-split failed: check 'auto_split' in the config.")
             sys.exit(1)
         config['splits_dir'] = splits_dir
     else:
-        print("Uso directory già divise nel dataset...")
+        print("Using the already-split directories in the dataset...")
         config['splits_dir'] = dataset_root
 
     # --- Model and DataModule Initialization ---
@@ -127,11 +127,11 @@ def main():
         import subprocess
         import tempfile
 
-        print("\n--- Inizio Conversione in ONNX ---")
+        print("\n--- Starting ONNX conversion ---")
         best_model_path = checkpoint_callback.best_model_path
 
         if best_model_path and os.path.exists(best_model_path):
-            print(f"Modello migliore trovato in: {best_model_path}")
+            print(f"Best model found at: {best_model_path}")
 
             # 1. Crea una copia temporanea del file di configurazione. Il path del
             # checkpoint è assoluto: un relpath si romperebbe quando la data root
@@ -142,7 +142,7 @@ def main():
                 yaml.dump(config, tmp_f)
                 temp_config_path = tmp_f.name
 
-            print(f"Configurazione temporanea creata in: {temp_config_path}")
+            print(f"Temporary configuration created at: {temp_config_path}")
 
             # 2. Definisci i percorsi per lo script di conversione
             convert_script_path = PATHS["segmentation_export"]
@@ -157,9 +157,9 @@ def main():
                 "--output_dir", final_output_dir
             ]
 
-            print(f"Eseguo comando: {' '.join(command)}")
+            print(f"Running command: {' '.join(command)}")
             result = subprocess.run(command, check=True, capture_output=True, text=True)
-            print(f"Conversione ONNX completata. Output dello script:\n{result.stdout}")
+            print(f"ONNX conversion complete. Script output:\n{result.stdout}")
 
             # --- AGGIUNTA METADATI AL MODELLO ONNX ---
             # Il file appena esportato è il .onnx più recente nella cartella di
@@ -174,39 +174,39 @@ def main():
             final_onnx_path = produced[0] if produced else None
 
             if not final_onnx_path:
-                print(f"ATTENZIONE: Nessun file ONNX trovato in {final_output_dir}. Salto aggiunta metadati.")
+                print(f"[WARN] No ONNX file found in {final_output_dir}. Skipping metadata.")
             else:
-                print("Aggiungo metadati di performance al modello ONNX...")
+                print("Adding performance metadata to the ONNX model...")
                 best_metrics = metrics_capture_callback.best_metrics
                 best_loss = best_metrics.get('best_val_loss')
                 #best_accuracy = best_metrics.get('best_val_accuracy')
 
                 if best_loss is None:# or best_accuracy is None:
-                    print("ATTENZIONE: Metriche non valide, metadati non aggiunti.")
+                    print("[WARN] Invalid metrics, metadata not added.")
                 else:
                     metadata = {
                         "best_val_loss": f"{best_loss:.4f}",
                     }
                     if add_onnx_metadata(final_onnx_path, metadata, logger=print):
-                        print(f"Metadati aggiunti: best_val_loss={best_loss:.4f}") #best_val_accuracy={best_accuracy:.4f}")
+                        print(f"Metadata added: best_val_loss={best_loss:.4f}") #best_val_accuracy={best_accuracy:.4f}")
 
             # 4. Pulisci il file di configurazione temporaneo
             if temp_config_path and os.path.exists(temp_config_path):
                 os.remove(temp_config_path)
-                print("File di configurazione temporaneo rimosso.")
+                print("Temporary configuration file removed.")
 
         else:
-            print("ATTENZIONE: Nessun modello 'best' trovato. Salto la conversione in ONNX.")
+            print("[WARN] No 'best' model found. Skipping ONNX conversion.")
 
     except FileNotFoundError as e:
-        print(f"--- ERRORE: File non trovato durante la conversione ONNX: {e} ---")
+        print(f"--- ERROR: file not found during ONNX conversion: {e} ---")
     except subprocess.CalledProcessError as e:
-        print("--- ERRORE durante l'esecuzione dello script di conversione ONNX ---")
+        print("--- ERROR while running the ONNX conversion script ---")
         print(f"Return code: {e.returncode}")
         print(f"STDOUT: {e.stdout}")
         print(f"STDERR: {e.stderr}")
     except Exception as e:
-        print(f"--- ERRORE IMPREVISTO durante la conversione ONNX: {e} ---")
+        print(f"--- UNEXPECTED ERROR during ONNX conversion: {e} ---")
 
 if __name__ == "__main__":
     main()

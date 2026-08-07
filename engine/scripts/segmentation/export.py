@@ -47,9 +47,9 @@ def main() -> int:
             tmp = f.name
         cmd = [sys.executable, PATHS["segmentation_export"], "--config", tmp, "--output_dir", str(out_dir)]
         subprocess.run(cmd, check=True)
-        print(f"Conversione ONNX completata in: {out_dir}")
+        print(f"ONNX conversion complete in: {out_dir}")
     except subprocess.CalledProcessError as exc:
-        print(f"--- ERRORE durante la conversione ONNX (rc={exc.returncode}) ---", file=sys.stderr)
+        print(f"--- ERROR during ONNX conversion (rc={exc.returncode}) ---", file=sys.stderr)
         return 1
     finally:
         if tmp and os.path.exists(tmp):

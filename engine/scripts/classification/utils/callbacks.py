@@ -64,7 +64,7 @@ class BestCheckpoint:
                 f"{val_loss:.4f} < {self.best_loss:.4f}"
             )
         else:
-            reason = f"Nessun miglioramento: acc={val_accuracy:.4f}, loss={val_loss:.4f}"
+            reason = f"No improvement: acc={val_accuracy:.4f}, loss={val_loss:.4f}"
 
         if save:
             self.best_accuracy = max(self.best_accuracy, val_accuracy)

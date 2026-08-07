@@ -29,7 +29,7 @@ def show_augmentation_samples(data_module, out_path, num_pairs=5):
 
     num_pairs = min(num_pairs, len(dataset_with_aug))
     if num_pairs == 0:
-        print("[WARN] Nessuna immagine disponibile per l'anteprima augmentation.")
+        print("[WARN] No image available for the augmentation preview.")
         return
 
     mean = np.array([0.485, 0.456, 0.406])
@@ -54,7 +54,7 @@ def show_augmentation_samples(data_module, out_path, num_pairs=5):
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     plt.savefig(out_path)
     plt.close(fig)
-    print(f"[INFO] Anteprima augmentation salvata in: {out_path}")
+    print(f"[INFO] Augmentation preview saved to: {out_path}")
 
 def load_config(config_path):
     """

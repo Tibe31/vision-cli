@@ -59,15 +59,15 @@ def main() -> int:
                                            else PATHS["validation_conf_key"], args.split)),
     ])
     if split_dir is None:
-        print(f"[ERRORE] Nessuno split etichettato '{args.split}' trovato "
-              f"(cercato in tmp_split/{args.split}). Esegui prima un training con auto_split.")
+        print(f"[ERROR] No labelled split '{args.split}' found "
+              f"(looked in tmp_split/{args.split}). Run a training with auto_split first.")
         return 1
 
     weights = args.model_path or newest_file(
         os.path.join(artifacts_root, "models"), ["*.pt", "**/*.pt"]
     )
     if not weights or not os.path.exists(weights):
-        print("[ERRORE] Nessun checkpoint .pt trovato: allena il modello o passa --model-path.")
+        print("[ERROR] No .pt checkpoint found: train the model or pass --model-path.")
         return 1
 
     device = torch.device(args.device) if args.device else torch.device(
@@ -106,7 +106,7 @@ def main() -> int:
             y_true.extend(targets.numpy().tolist())
 
     if not y_true:
-        print(f"[ERRORE] Nessuna immagine trovata in {split_dir}.")
+        print(f"[ERROR] No image found in {split_dir}.")
         return 1
 
     report = classification_report(

@@ -106,14 +106,14 @@ def test(args: argparse.Namespace) -> None:
     """Run YOLO inference on a folder of images."""
     if args.model_path:  # non-interactive: explicit checkpoint from the CLI
         if not os.path.exists(args.model_path):
-            print(f"[ERRORE] Checkpoint non trovato: {args.model_path}")
+            print(f"[ERROR] Checkpoint not found: {args.model_path}")
             return
         weights = args.model_path
     else:
         weights = select_model_interactively(args.model_dir, file_extension=".pt")
     if not weights:
         return
-    print(f"[INFO] Caricamento modello da: {weights}")
+    print(f"[INFO] Loading model from: {weights}")
 
     # Engine from the extension: .onnx and OpenVINO IR (.xml) run natively in
     # Ultralytics. A bare IR must first be wrapped into an *_openvino_model folder.
@@ -150,12 +150,12 @@ def test(args: argparse.Namespace) -> None:
     device = args.device if args.device is not None else (0 if torch.cuda.is_available() else "cpu")
     predict_kwargs["device"] = device
     on_gpu = device != "cpu"
-    print(f"[INFO] Inferenza su {'GPU' if on_gpu else 'CPU'} (device={device}).")
+    print(f"[INFO] Inference on {'GPU' if on_gpu else 'CPU'} (device={device}).")
 
     os.makedirs(args.outputs_path, exist_ok=True)
     model = YOLO(weights)
     model.predict(**predict_kwargs)
-    print(f"[INFO] Test completato. Risultati salvati in: {args.outputs_path}")
+    print(f"[INFO] Test complete. Results saved to: {args.outputs_path}")
 
 
 if __name__ == "__main__":

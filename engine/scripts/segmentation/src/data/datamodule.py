@@ -92,7 +92,7 @@ class SegmentationDataModule(pl.LightningDataModule):
         if not image_files:
             # If auto_split was disabled and the folder is empty, this is a critical error.
             raise FileNotFoundError(
-                f"ERRORE: Nessun file immagine (.png) trovato nella cartella: {images_path}. "
+                f"ERROR: Nessun file immagine (.png) trovato nella cartella: {images_path}. "
                 f"Se l'opzione 'auto_split' e' disabilitata, assicurati di aver popolato manualmente le cartelle 'train' e 'val'. "
                 f"Altrimenti, abilita 'auto_split' nel file di configurazione per eseguire la suddivisione automatica."
             )

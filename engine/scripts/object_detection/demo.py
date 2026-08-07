@@ -46,7 +46,7 @@ def get_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = get_parser().parse_args()
     if not Path(args.images).is_dir():
-        print(f"[ERRORE] Cartella immagini non trovata: {args.images}")
+        print(f"[ERROR] Images folder not found: {args.images}")
         return 1
 
     # Segmentation uses a "-seg" model; Ultralytics infers the task and draws masks.
@@ -57,8 +57,8 @@ def main() -> int:
 
     import torch
     device = args.device if args.device is not None else (0 if torch.cuda.is_available() else "cpu")
-    print(f"[INFO] Demo YOLO COCO-pretrained ({args.task}): {model_name}")
-    print(f"[INFO] Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
+    print(f"[INFO] YOLO COCO-pretrained demo ({args.task}): {model_name}")
+    print(f"[INFO] Inference on {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
 
     out = Path(args.output)
     os.makedirs(out, exist_ok=True)
@@ -71,7 +71,7 @@ def main() -> int:
         project=str(out.parent), name=out.name, exist_ok=True,
         save=True, save_txt=True,
     )
-    print(f"[INFO] Demo completata. Immagini annotate (nomi classe COCO) in: {out}")
+    print(f"[INFO] Demo complete. Annotated images (COCO class names) in: {out}")
     return 0
 
 

@@ -59,28 +59,28 @@ def _select_checkpoint(model_dir: str):
 
     separator = "=" * 47
     print(separator)
-    print("Checkpoint disponibili. Scegli quale usare:")
+    print("Available checkpoints - pick one:")
     print(separator)
     for i, path in enumerate(candidates):
         print(f"  [{i + 1}] {path.parent.name}/{path.name}")
     print(separator)
     while True:
         try:
-            choice = input(f"Inserisci il numero (1-{len(candidates)}) o premi Invio per annullare: ")
+            choice = input(f"Enter the number (1-{len(candidates)}) or press Enter to cancel: ")
         except (KeyboardInterrupt, EOFError):
-            print("\nSelezione annullata.")
+            print("\nSelection cancelled.")
             return None
         if not choice.strip():
-            print("\nSelezione annullata.")
+            print("\nSelection cancelled.")
             return None
         try:
             idx = int(choice)
         except ValueError:
-            print("Input non valido. Inserisci un numero.")
+            print("Invalid input. Enter a number.")
             continue
         if 1 <= idx <= len(candidates):
             return str(candidates[idx - 1])
-        print(f"Numero non valido. Inserisci un numero tra 1 e {len(candidates)}.")
+        print(f"Invalid number. Enter a number between 1 and {len(candidates)}.")
 
 
 def get_parser() -> argparse.ArgumentParser:
@@ -300,14 +300,14 @@ def test(args: argparse.Namespace) -> None:
     """Run RF-DETR inference on a folder of images."""
     if args.model_path:  # non-interactive: explicit checkpoint from the CLI
         if not os.path.exists(args.model_path):
-            print(f"[ERRORE] Checkpoint non trovato: {args.model_path}")
+            print(f"[ERROR] Checkpoint not found: {args.model_path}")
             return
         weights = args.model_path
     else:
         weights = _select_checkpoint(args.model_dir)
     if not weights:
         return
-    print(f"[INFO] Caricamento modello da: {weights}")
+    print(f"[INFO] Loading model from: {weights}")
 
     import cv2
     import supervision as sv
@@ -323,8 +323,8 @@ def test(args: argparse.Namespace) -> None:
     lower = str(weights).lower()
     exported = lower.endswith((".onnx", ".xml"))
     if exported and seg:
-        print("[ERRORE] Test ONNX/OpenVINO non supportato per la segmentation RF-DETR "
-              "(solo detection). Usa il checkpoint .pth.")
+        print("[ERROR] ONNX/OpenVINO test not supported for RF-DETR segmentation "
+              "(detection only). Use the .pth checkpoint.")
         return
     if lower.endswith(".onnx"):
         engine, model = "ONNX", _OnnxRFDETR(weights, device=device)
@@ -347,13 +347,13 @@ def test(args: argparse.Namespace) -> None:
 
     images = _gather_images(args.images_path)
     if not images:
-        print(f"[ATTENZIONE] Nessuna immagine trovata in {args.images_path}")
+        print(f"[WARN] No image found in {args.images_path}")
         return
 
     for img_path in images:
         image = cv2.imread(str(img_path))
         if image is None:
-            print(f"[WARN] Immagine illeggibile, saltata: {img_path}")
+            print(f"[WARN] Unreadable image, skipped: {img_path}")
             continue
         height, width = image.shape[:2]
 
@@ -383,7 +383,7 @@ def test(args: argparse.Namespace) -> None:
         with open(labels_dir / f"{img_path.stem}.txt", "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
 
-    print(f"[INFO] Test completato. Risultati salvati in: {args.outputs_path}")
+    print(f"[INFO] Test complete. Results saved to: {args.outputs_path}")
 
 
 def _cuda_available() -> bool:

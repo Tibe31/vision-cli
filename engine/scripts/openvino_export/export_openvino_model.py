@@ -23,14 +23,14 @@ def get_model_type_from_config(commessa, modello_name):
     """Legge ml_pipeline.yaml, trova il modello per nome e restituisce il suo tipo."""
     config_path = Path(PATHS["data"]) / commessa / "ml_pipeline.yaml"
     if not config_path.exists():
-        raise FileNotFoundError(f"File ml_pipeline.yaml non trovato per la commessa {commessa} in {config_path}")
+        raise FileNotFoundError(f"ml_pipeline.yaml not found for project {commessa} at {config_path}")
     with open(config_path) as f:
         full_config = yaml.safe_load(f)
     models_list = full_config.get('models', [])
     for model_entry in models_list:
         if model_entry.get('model') == modello_name:
             return model_entry.get('type')
-    raise ValueError(f"Nessuna configurazione trovata per il modello '{modello_name}' in {config_path}")
+    raise ValueError(f"No configuration found for model '{modello_name}' in {config_path}")
 
 def select_item_from_list(items, item_type="elemento"):
     """Mostra una lista di item su stderr e chiede all'utente di sceglierne uno."""
@@ -38,7 +38,7 @@ def select_item_from_list(items, item_type="elemento"):
         return None
     separator = "=" * 47
     eprint(f"\n{separator}")
-    eprint(f"Scegli un {item_type} da esportare:")
+    eprint(f"Choose a {item_type} to export:")
     eprint(f"{separator}")
     for i, item in enumerate(items):
         name = Path(item).name
@@ -46,7 +46,7 @@ def select_item_from_list(items, item_type="elemento"):
     eprint(f"{separator}")
     while True:
         try:
-            eprint(f"Inserisci il numero (1-{len(items)}) o premi Invio per annullare: ", end='')
+            eprint(f"Enter the number (1-{len(items)}) or press Enter to cancel: ", end='')
             choice_str = input()
             print()
             if not choice_str:
@@ -55,15 +55,15 @@ def select_item_from_list(items, item_type="elemento"):
             if 1 <= choice <= len(items):
                 return items[choice - 1]
             else:
-                eprint("Scelta non valida. Riprova.")
+                eprint("Invalid choice. Try again.")
         except ValueError:
-            eprint("Input non valido. Inserisci un numero.")
+            eprint("Invalid input. Enter a number.")
         except (KeyboardInterrupt, EOFError):
-            eprint("\nSelezione annullata.")
+            eprint("\nSelection cancelled.")
             return None
 
 def convert_to_openvino(onnx_file_path):
-    eprint(f"Conversione del modello ONNX: {Path(onnx_file_path).name}")
+    eprint(f"Converting ONNX model: {Path(onnx_file_path).name}")
     # Crea la cartella di output per i modelli OpenVINO
     output_dir = Path(onnx_file_path).parent.parent / "openvino_models" / Path(onnx_file_path).stem
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -76,13 +76,13 @@ def convert_to_openvino(onnx_file_path):
     # IR (.xml + .bin), matching `mo`'s default.
     try:
         import openvino as ov
-        eprint("Conversione via API OpenVINO (openvino.convert_model)...")
+        eprint("Converting via the OpenVINO API (openvino.convert_model)...")
         ov.save_model(ov.convert_model(str(onnx_file_path)), str(output_model_path))
-        eprint(f"\nConversione in OpenVINO completata. Modello salvato in: {output_dir}")
+        eprint(f"\nOpenVINO conversion complete. Model saved to: {output_dir}")
         return str(output_model_path)
     except Exception as e:  # noqa: BLE001 — surface any conversion failure
-        eprint("--- ERRORE durante la conversione in OpenVINO ---")
-        eprint(f"Errore: {type(e).__name__}: {e}")
+        eprint("--- ERROR during OpenVINO conversion ---")
+        eprint(f"Error: {type(e).__name__}: {e}")
         sys.exit(1)
 
 def main():
@@ -96,11 +96,11 @@ def main():
         if args.stage == 'select_modello':
             artifacts_commessa_path = Path(PATHS["artifacts"]) / args.commessa
             if not artifacts_commessa_path.exists():
-                eprint(f"ERRORE: La cartella artifacts per la commessa '{args.commessa}' non esiste.")
+                eprint(f"ERROR: The artifacts folder for project '{args.commessa}' does not exist.")
                 sys.exit(1)
             modelli_in_artifacts = sorted([d.name for d in artifacts_commessa_path.iterdir() if d.is_dir()])
             if not modelli_in_artifacts:
-                eprint(f"ERRORE: Nessun modello trovato nella cartella artifacts per la commessa '{args.commessa}'.")
+                eprint(f"ERROR: No model found in the artifacts folder for project '{args.commessa}'.")
                 sys.exit(1)
             selected_modello = select_item_from_list(modelli_in_artifacts, "modello")
             if not selected_modello:
@@ -111,19 +111,19 @@ def main():
         elif args.stage == 'select_and_export_openvino':
             commessa, modello = args.commessa, args.modello
             if not modello:
-                eprint("ERRORE: Il nome del modello è richiesto per questa fase.")
+                eprint("ERROR: The model name is required for this stage.")
                 sys.exit(1)
 
             onnx_models_path = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
             if not onnx_models_path.exists():
-                raise FileNotFoundError(f"La cartella 'onnx_models' non esiste in: {onnx_models_path}")
+                raise FileNotFoundError(f"The 'onnx_models' folder does not exist in: {onnx_models_path}")
 
-            eprint(f"\nRicerca modelli ONNX in: {onnx_models_path}")
+            eprint(f"\nLooking for ONNX models in: {onnx_models_path}")
             item_list = sorted(glob.glob(str(onnx_models_path / "**/*.onnx"), recursive=True), key=os.path.getctime, reverse=True)
-            item_type_str = "modello (.onnx)"
+            item_type_str = "model (.onnx)"
 
             if not item_list:
-                raise FileNotFoundError(f"Nessun file modello ONNX (.onnx) trovato in {onnx_models_path}")
+                raise FileNotFoundError(f"No ONNX model file (.onnx) found in {onnx_models_path}")
 
             selected_item = select_item_from_list(item_list, item_type_str)
             if not selected_item:
@@ -135,10 +135,10 @@ def main():
                 print(f"{openvino_model_path};{onnx_model_name}")
 
     except (FileNotFoundError, ValueError) as e:
-        eprint(f"ERRORE: {e}")
+        eprint(f"ERROR: {e}")
         sys.exit(1)
     except (KeyboardInterrupt, EOFError):
-        eprint("\nOperazione annullata dall'utente.")
+        eprint("\nOperation cancelled by the user.")
         sys.exit(0)
 
 if __name__ == "__main__":

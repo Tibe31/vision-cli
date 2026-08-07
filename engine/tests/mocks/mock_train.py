@@ -6,7 +6,7 @@ from pathlib import Path
 print("--- MOCK TRAIN SCRIPT RUNNING ---")
 commessa = sys.argv[1]
 modello = sys.argv[2]
-print(f"Commessa: {commessa}, Modello: {modello}")
+print(f"Project: {commessa}, Model: {modello}")
 
 # Determina la root del progetto dalla variabile d'ambiente fornita dal test
 project_root_str = os.environ.get("PROJECT_ROOT")

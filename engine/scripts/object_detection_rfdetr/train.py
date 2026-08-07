@@ -71,8 +71,8 @@ def _resolve_variant(model_name: str):
     import rfdetr
 
     if str(model_name).strip().lower() not in VARIANT_ALIASES:
-        print(f"[WARN] Variante '{model_name}' non riconosciuta; uso il default '{DEFAULT_VARIANT}'. "
-              f"Valori validi: {sorted(VARIANT_ALIASES)}")
+        print(f"[WARN] Variant '{model_name}' not recognised; using the default '{DEFAULT_VARIANT}'. "
+              f"Valid values: {sorted(VARIANT_ALIASES)}")
     return getattr(rfdetr, resolve_variant_class_name(model_name, DEFAULT_VARIANT))
 
 
@@ -114,7 +114,7 @@ def _resolve_splits(config: dict, commessa: str, modello: str) -> dict:
 
 def _export_onnx(model, config: dict, artifacts_root: Path, run_name: str) -> None:
     """Export the trained RF-DETR model to ONNX and embed basic metadata."""
-    print("\n--- Inizio conversione in ONNX ---")
+    print("\n--- Starting ONNX conversion ---")
     onnx_dir = artifacts_root / "onnx_models"
     onnx_dir.mkdir(parents=True, exist_ok=True)
 
@@ -125,13 +125,13 @@ def _export_onnx(model, config: dict, artifacts_root: Path, run_name: str) -> No
 
     produced = sorted(export_dir.glob("*.onnx"))
     if not produced:
-        print(f"ATTENZIONE: ONNX non trovato dopo l'export ({export_dir}).")
+        print(f"[WARN] ONNX not found after export ({export_dir}).")
         return
     final_onnx = onnx_dir / f"{run_name}_best.onnx"
     shutil.move(str(produced[0]), str(final_onnx))
     # Drop the now-empty export scratch dir.
     shutil.rmtree(export_dir, ignore_errors=True)
-    print(f"Conversione ONNX completata: {final_onnx}")
+    print(f"ONNX conversion complete: {final_onnx}")
 
     meta = {
         "model": str(config.get("model", DEFAULT_VARIANT)),
@@ -140,7 +140,7 @@ def _export_onnx(model, config: dict, artifacts_root: Path, run_name: str) -> No
     }
     meta = {k: v for k, v in meta.items() if v}
     if meta and add_onnx_metadata(str(final_onnx), meta):
-        print(f"Metadati aggiunti: {meta}")
+        print(f"Metadata added: {meta}")
 
 
 def train(args: argparse.Namespace) -> None:
@@ -176,9 +176,9 @@ def train(args: argparse.Namespace) -> None:
     device = args.device or ("cuda" if _cuda_available() else "cpu")
     train_kwargs["device"] = device
 
-    print(f"[RIEPILOGO] Modello: {model_name} | device: {device} | "
+    print(f"[SUMMARY] Model: {model_name} | device: {device} | "
           f"epochs: {train_kwargs['epochs']} | batch: {train_kwargs['batch_size']} | "
-          f"classi: {len(names)}")
+          f"classes: {len(names)}")
 
     variant_cls = _resolve_variant(model_name)
     model = variant_cls()
@@ -186,14 +186,14 @@ def train(args: argparse.Namespace) -> None:
 
     best_pt = output_dir / "checkpoint_best_total.pth"
     if not best_pt.exists():
-        print(f"ATTENZIONE: '{best_pt.name}' non trovato in {output_dir}. Salto export ONNX.")
+        print(f"[WARN] '{best_pt.name}' not found in {output_dir}. Skipping ONNX export.")
         return
-    print(f"Miglior checkpoint: {best_pt}")
+    print(f"Best checkpoint: {best_pt}")
 
     try:
         _export_onnx(model, config, artifacts_root, run_name)
     except Exception as exc:  # noqa: BLE001
-        print(f"--- ERRORE imprevisto durante l'export ONNX: {exc} ---")
+        print(f"--- Unexpected error during ONNX export: {exc} ---")
 
 
 def _cuda_available() -> bool:

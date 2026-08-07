@@ -76,7 +76,7 @@ def main():
 
 
         print("Available projects:")
-        print("  0. Apri cartella generica")
+        print("  0. Open a generic folder")
         for i, project in enumerate(projects):
             print(f"  {i+1}. {project}")
 

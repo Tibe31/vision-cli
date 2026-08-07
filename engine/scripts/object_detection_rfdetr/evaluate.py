@@ -135,15 +135,15 @@ def main() -> int:
         data_root / "dataset" / args.split,
     ])
     if split_dir is None or not (split_dir / "images").is_dir():
-        print(f"[ERRORE] Nessuno split etichettato '{args.split}' con images/labels trovato "
-              f"(cercato in tmp_split e dataset). Esegui prima un training con auto_split.")
+        print(f"[ERROR] No labelled split '{args.split}' with images/labels found "
+              f"(looked in tmp_split and dataset). Run a training with auto_split first.")
         return 1
 
     weights = args.model_path or newest_file(
         artifacts_root / "models", ["**/checkpoint_best_total.pth", "**/*.pth"]
     )
     if not weights or not os.path.exists(weights):
-        print("[ERRORE] Nessun checkpoint .pth trovato: allena il modello o passa --model-path.")
+        print("[ERROR] No .pth checkpoint found: train the model or pass --model-path.")
         return 1
 
     cfg_path = data_root / "config.yaml"
@@ -166,7 +166,7 @@ def main() -> int:
         if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
     )
     if not images:
-        print(f"[ERRORE] Nessuna immagine in {split_dir / 'images'}.")
+        print(f"[ERROR] No image in {split_dir / 'images'}.")
         return 1
 
     import time

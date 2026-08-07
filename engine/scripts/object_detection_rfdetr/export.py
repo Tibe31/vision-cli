@@ -46,10 +46,10 @@ def export_to_onnx(commessa: str, modello: str, checkpoint: str) -> Path:
     model.export(output_dir=str(export_dir), opset_version=17, verbose=False)
     produced = sorted(export_dir.glob("*.onnx"))
     if not produced:
-        raise FileNotFoundError(f"Nessun file ONNX prodotto in {export_dir}")
+        raise FileNotFoundError(f"No ONNX file produced in {export_dir}")
     os.replace(produced[0], final_onnx)
     shutil.rmtree(export_dir, ignore_errors=True)
-    print(f"Conversione ONNX completata. Modello salvato in: {final_onnx}")
+    print(f"ONNX conversion complete. Model saved to: {final_onnx}")
     return final_onnx
 
 
@@ -62,7 +62,7 @@ def main() -> int:
     try:
         export_to_onnx(args.commessa, args.modello, args.checkpoint)
     except Exception as exc:  # noqa: BLE001
-        print(f"--- ERRORE durante la conversione ONNX ---\nErrore: {exc}", file=sys.stderr)
+        print(f"--- ERROR during ONNX conversion ---\nError: {exc}", file=sys.stderr)
         return 1
     return 0
 

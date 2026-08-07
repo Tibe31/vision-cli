@@ -37,7 +37,7 @@ def run_command(command: list[str], cwd: Optional[Path] = None) -> bool:
         ``True`` if the command succeeded (or reported no changes),
         ``False`` otherwise.
     """
-    print(f"> Eseguo: {' '.join(command)}")
+    print(f"> Running: {' '.join(command)}")
     try:
         process = subprocess.run(
             command, check=True, capture_output=True, text=True, cwd=cwd
@@ -53,11 +53,11 @@ def run_command(command: list[str], cwd: Optional[Path] = None) -> bool:
         no_dvc_changes = exc.stderr and "No changes to track" in exc.stderr
         no_git_changes = exc.stdout and "nothing to commit" in exc.stdout
         if no_dvc_changes or no_git_changes:
-            print("Nessuna modifica rilevata, l'operazione è considerata riuscita.")
+            print("No changes detected; the operation is considered successful.")
             if exc.stdout:
                 print(exc.stdout)
             return True
-        print(f"[ERRORE] Il comando ha fallito con codice {exc.returncode}")
+        print(f"[ERROR] The command failed with code {exc.returncode}")
         print("--- STDOUT (from error) ---")
         print(exc.stdout)
         print("--- STDERR (from error) ---")
@@ -78,14 +78,14 @@ def dvc_commit_workflow(
         _path_exists_func: Optional path-existence predicate injected for
             unit testing.  Defaults to ``Path.exists``.
     """
-    print("--- Workflow di Salvataggio Dati con DVC ---")
+    print("--- DVC Data Save Workflow ---")
     try:
-        commessa = input("Inserisci il numero della commessa da salvare (es. 1230): ")
+        commessa = input("Enter the project number to save (e.g. 1230): ")
         if not commessa.strip():
-            print("Nome commessa non valido. Operazione annullata.")
+            print("Invalid project name. Operation cancelled.")
             return
     except KeyboardInterrupt:
-        print("\nOperazione annullata.")
+        print("\nOperation cancelled.")
         return
 
     repo_root = Path(PATHS["ai_data_root"])
@@ -96,10 +96,10 @@ def dvc_commit_workflow(
     path_exists: Callable[[Path], bool] = _path_exists_func or (lambda p: p.exists())
 
     if not path_exists(target_path):
-        print(f"[ERRORE] La cartella della commessa non esiste: {target_path}")
+        print(f"[ERROR] The project folder does not exist: {target_path}")
         return
 
-    print(f"\nControllo lo stato di DVC e Git per '{target_path}'...")
+    print(f"\nChecking DVC and Git status for '{target_path}'...")
 
     dvc_status_proc = subprocess.run(
         ["dvc", "status", str(target_path)],
@@ -125,7 +125,7 @@ def dvc_commit_workflow(
     )
 
     if dvc_is_clean and git_is_clean:
-        print("\n--- Tutto aggiornato. Nessuna modifica da salvare. ---")
+        print("\n--- Everything up to date. Nothing to save. ---")
         return
 
     try:
@@ -133,10 +133,10 @@ def dvc_commit_workflow(
             "\nSono state rilevate delle modifiche. Vuoi procedere e salvarle? (s/n): "
         ).lower()
         if choice != 's':
-            print("Operazione annullata.")
+            print("Operation cancelled.")
             return
     except KeyboardInterrupt:
-        print("\nOperazione annullata.")
+        print("\nOperation cancelled.")
         return
 
     try:
@@ -145,32 +145,32 @@ def dvc_commit_workflow(
             "(es. 'Aggiornate immagini commessa 1230'): "
         )
         if not commit_message.strip():
-            print("Messaggio di commit non valido. Operazione annullata.")
+            print("Invalid commit message. Operation cancelled.")
             return
     except KeyboardInterrupt:
-        print("\nOperazione annullata.")
+        print("\nOperation cancelled.")
         return
 
-    print("\nInizio la sequenza di salvataggio...")
+    print("\nStarting the save sequence...")
     if not run_command(["dvc", "add", str(target_path)], cwd=repo_root):
-        print("Salvataggio fallito durante 'dvc add'.")
+        print("Save failed during 'dvc add'.")
         return
     if not run_command(["dvc", "push", str(target_path)], cwd=repo_root):
-        print("Salvataggio fallito durante 'dvc push'.")
+        print("Save failed during 'dvc push'.")
         return
     if not run_command(
         ["git", "add", "-f", str(dvc_file_path), str(gitignore_path)], cwd=repo_root
     ):
-        print("Salvataggio fallito durante 'git add'. Assicurarsi che i file esistano.")
+        print("Save failed during 'git add'. Make sure the files exist.")
         return
     if not run_command(["git", "commit", "-m", commit_message], cwd=repo_root):
-        print("Salvataggio fallito durante 'git commit'.")
+        print("Save failed during 'git commit'.")
         return
     if not run_command(["git", "push"], cwd=repo_root):
-        print("Salvataggio fallito durante 'git push'.")
+        print("Save failed during 'git push'.")
         return
 
-    print("\n--- Salvataggio DVC e Git completato con successo! ---")
+    print("\n--- DVC and Git save completed successfully! ---")
 
 
 if __name__ == "__main__":
@@ -178,7 +178,7 @@ if __name__ == "__main__":
     expected_cwd = Path(__file__).resolve().parents[1]
     if Path.cwd() != expected_cwd:
         print(
-            f"[ERRORE] Questo script deve essere eseguito dalla cartella root del progetto: "
+            f"[ERROR] Questo script deve essere eseguito dalla cartella root del progetto: "
             f"{expected_cwd}"
         )
         sys.exit(1)

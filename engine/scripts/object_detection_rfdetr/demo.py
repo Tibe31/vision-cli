@@ -46,7 +46,7 @@ def main() -> int:
     args = get_parser().parse_args()
     images_dir = Path(args.images)
     if not images_dir.is_dir():
-        print(f"[ERRORE] Cartella immagini non trovata: {args.images}")
+        print(f"[ERROR] Images folder not found: {args.images}")
         return 1
 
     images = sorted(
@@ -54,7 +54,7 @@ def main() -> int:
         if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
     )
     if not images:
-        print(f"[ERRORE] Nessuna immagine in {images_dir}.")
+        print(f"[ERROR] No image in {images_dir}.")
         return 1
 
     import cv2
@@ -78,8 +78,8 @@ def main() -> int:
                              "medium": RFDETRSegMedium, "large": RFDETRSegLarge}
     variants = segmentation_variants if args.task == "segmentation" else detection_variants
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"[INFO] Demo RF-DETR COCO-pretrained ({args.task}): {args.variant}")
-    print(f"[INFO] Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
+    print(f"[INFO] RF-DETR COCO-pretrained demo ({args.task}): {args.variant}")
+    print(f"[INFO] Inference on {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
 
     model = variants[args.variant](device=device)  # auto-downloads COCO weights
     use_cuda = torch.cuda.is_available() and str(device) != "cpu"
@@ -94,7 +94,7 @@ def main() -> int:
     for img_path in images:
         image = cv2.imread(str(img_path))
         if image is None:
-            print(f"[WARN] Immagine illeggibile, saltata: {img_path}")
+            print(f"[WARN] Unreadable image, skipped: {img_path}")
             continue
         # Feed predict() an explicit 3-channel RGB image: passing the path lets
         # RF-DETR's loader keep an alpha channel (RGBA -> 4 channels), which
@@ -120,13 +120,13 @@ def main() -> int:
         annotated = box_annotator.annotate(annotated, detections)
         annotated = label_annotator.annotate(annotated, detections, labels)
         cv2.imwrite(str(out_dir / img_path.name), annotated)
-        print(f"[INFO] {img_path.name}: {len(labels)} oggetti rilevati ({elapsed_ms:.1f} ms).")
+        print(f"[INFO] {img_path.name}: {len(labels)} objects detected ({elapsed_ms:.1f} ms).")
 
     if inference_times:
         avg = sum(inference_times) / len(inference_times)
-        print(f"[INFO] Inferenza media: {avg:.1f} ms/immagine su {len(inference_times)} immagini "
-              f"(la prima include il warm-up).")
-    print(f"[INFO] Demo completata. Immagini annotate (nomi classe COCO) in: {out_dir}")
+        print(f"[INFO] Average inference: {avg:.1f} ms/image over {len(inference_times)} images "
+              f"(the first one includes warm-up).")
+    print(f"[INFO] Demo complete. Annotated images (COCO class names) in: {out_dir}")
     return 0
 
 

@@ -111,7 +111,7 @@ def _write_data_yaml(data: dict, dest_dir: Path) -> Path:
 def _export_onnx(best_pt: Path, config: dict, imgsz, metrics: dict,
                  artifacts_root: Path, run_name: str) -> None:
     """Export the best checkpoint to ONNX and embed performance metadata."""
-    print("\n--- Inizio conversione in ONNX ---")
+    print("\n--- Starting ONNX conversion ---")
     onnx_dir = artifacts_root / "onnx_models"
     onnx_dir.mkdir(parents=True, exist_ok=True)
     final_onnx = onnx_dir / f"{run_name}_best.onnx"
@@ -119,15 +119,15 @@ def _export_onnx(best_pt: Path, config: dict, imgsz, metrics: dict,
     exported = YOLO(str(best_pt)).export(format="onnx", opset=12, imgsz=imgsz)
     exported = Path(exported)
     if not exported.exists():
-        print(f"ATTENZIONE: ONNX non trovato dopo l'export ({exported}).")
+        print(f"[WARN] ONNX not found after export ({exported}).")
         return
 
     shutil.move(str(exported), str(final_onnx))
-    print(f"Conversione ONNX completata: {final_onnx}")
+    print(f"ONNX conversion complete: {final_onnx}")
 
     meta = {k: f"{v:.4f}" for k, v in metrics.items() if isinstance(v, (int, float))}
     if meta and add_onnx_metadata(str(final_onnx), meta):
-        print(f"Metadati aggiunti: {meta}")
+        print(f"Metadata added: {meta}")
 
 
 def train(args: argparse.Namespace) -> None:
@@ -171,7 +171,7 @@ def train(args: argparse.Namespace) -> None:
     if args.device is not None:
         train_kwargs["device"] = args.device
 
-    print(f"[RIEPILOGO] Modello: {model_name} | imgsz: {imgsz} | "
+    print(f"[SUMMARY] Model: {model_name} | imgsz: {imgsz} | "
           f"epochs: {train_kwargs['epochs']} | batch: {train_kwargs['batch']}")
 
     try:
@@ -191,7 +191,7 @@ def train(args: argparse.Namespace) -> None:
     save_dir = Path(results.save_dir)
     best_pt = save_dir / "weights" / "best.pt"
     if not best_pt.exists():
-        print(f"ATTENZIONE: 'best.pt' non trovato in {best_pt}. Salto export ONNX.")
+        print(f"[WARN] 'best.pt' not found at {best_pt}. Skipping ONNX export.")
         return
 
     metrics = getattr(results, "results_dict", {}) or {}
@@ -204,7 +204,7 @@ def train(args: argparse.Namespace) -> None:
     try:
         _export_onnx(best_pt, config, imgsz, onnx_metrics, artifacts_root, run_name)
     except Exception as exc:  # noqa: BLE001
-        print(f"--- ERRORE imprevisto durante l'export ONNX: {exc} ---")
+        print(f"--- Unexpected error during ONNX export: {exc} ---")
 
 
 if __name__ == "__main__":
