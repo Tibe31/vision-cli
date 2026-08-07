@@ -1136,17 +1136,64 @@ def cmd_check_dataset(commessa: str | None = None, modello: str | None = None) -
     print(dataset_check.render(report, f"{commessa}/{modello} ({model_type})"))
 
 
-def cmd_ui(commessa: str | None = None, modello: str | None = None,
-           port: int = 8501, run: str | None = None) -> None:
-    """Launch the Streamlit UI for a trained model (upload image -> visual output).
+# COCO-pretrained demo backends for the UI: backend -> (env, predictor, default variant).
+_UI_DEMO_BACKENDS = {
+    "yolo": ("object_detection", "object_detection/predictor.py", "yolo11n"),
+    "rfdetr": ("object_detection_rfdetr", "object_detection_rfdetr/predictor.py", "nano"),
+}
 
-    Resolves the model and picks a run with the same discovery as ``test`` /
-    ``export-onnx`` (so a ``compare`` run works too), preferring the exported
-    artefact (ONNX -> OpenVINO -> checkpoint), and launches the backend's
-    Streamlit app (``ui_app.py`` + the backend's ``predictor.py``) in its env.
-    Anomaly detection is served from its exported ONNX + metadata. The UI is
-    blocking: Ctrl+C stops it and returns to the menu.
+
+def _cmd_ui_demo(backend: str | None, variant: str | None, task: str, port: int) -> None:
+    """Launch the UI on a COCO-pretrained model (no project/training)."""
+    interactive = backend is None
+    if backend is None:
+        b = input("\nModello pre-addestrato (COCO):\n  [1] YOLO (default)\n  [2] RF-DETR\n"
+                  "Numero [1-2, Invio = 1]: ").strip()
+        backend = "rfdetr" if b == "2" else "yolo"
+    if backend not in _UI_DEMO_BACKENDS:
+        print(f"[ERRORE] Backend demo non valido: {backend} (usa yolo o rfdetr).")
+        return
+    if interactive:
+        t = input("Task:\n  [1] detection (default)\n  [2] segmentation\n"
+                  "Numero [1-2, Invio = 1]: ").strip()
+        task = "segmentation" if t == "2" else "detection"
+    if task not in ("detection", "segmentation"):
+        task = "detection"
+    env, predictor_rel, default_variant = _UI_DEMO_BACKENDS[backend]
+    variant = variant or default_variant
+    ui_app = SCRIPTS / "ui_app.py"
+    print(f"\n DEMO COCO — backend: {backend} | variante: {variant} | task: {task}\n"
+          f" UI: http://127.0.0.1:{port}  (Ctrl+C per fermare)\n")
+    cli_utils.run_streamlit(
+        env, ui_app,
+        ["--predictor", str(SCRIPTS / predictor_rel), "--demo",
+         "--backend", backend, "--variant", variant, "--task", task],
+        port=port,
+    )
+
+
+def cmd_ui(commessa: str | None = None, modello: str | None = None,
+           port: int = 8501, run: str | None = None, demo: bool = False,
+           backend: str | None = None, variant: str | None = None,
+           task: str = "detection") -> None:
+    """Launch the Streamlit UI (upload an image -> visual output).
+
+    Two modes: a trained **project** model (resolved/discovered like ``test`` /
+    ``export-onnx``, exported artefact preferred: ONNX -> OpenVINO -> checkpoint;
+    anomaly from its exported ONNX + metadata), or a COCO-pretrained **demo**
+    (``--demo``, no project). The UI is blocking: Ctrl+C returns to the menu.
     """
+    # Offer project vs COCO demo up front (interactive, when nothing is preset).
+    if not demo and commessa is None and backend is None:
+        choice = input("\nCosa vuoi testare nella UI?\n"
+                       "  [1] un modello di un tuo progetto (default)\n"
+                       "  [2] un modello pre-addestrato su COCO (demo, senza progetto)\n"
+                       "Numero [1-2, Invio = 1]: ").strip()
+        demo = choice == "2"
+    if demo:
+        _cmd_ui_demo(backend, variant, task, port)
+        return
+
     non_interactive = modello is not None
     if commessa is None:
         commessa = _select_commessa()
@@ -1504,6 +1551,14 @@ def _cfg_ui(p: argparse.ArgumentParser) -> None:
     p.add_argument("--port", type=int, default=8501, help="Streamlit port (default: 8501).")
     p.add_argument("--run", default=None,
                    help="Use a specific trained run (name or substring, e.g. rfdetr_nano).")
+    p.add_argument("--demo", action="store_true",
+                   help="Demo mode: a COCO-pretrained model, no project/training.")
+    p.add_argument("--backend", choices=["yolo", "rfdetr"], default=None,
+                   help="Demo backend (with --demo).")
+    p.add_argument("--variant", default=None,
+                   help="Demo model size (with --demo): yolo11n... / nano|small|medium|large.")
+    p.add_argument("--task", choices=["detection", "segmentation"], default="detection",
+                   help="Demo task (with --demo); default detection.")
 
 
 def _cfg_convert_masks(p: argparse.ArgumentParser) -> None:
@@ -1586,9 +1641,10 @@ COMMANDS: list[Command] = [
             "Verifica Dataset (health check)",
             run=lambda a: cmd_check_dataset(a.commessa, a.modello),
             handler=cmd_check_dataset, configure=_add_commessa_modello),
-    Command("ui", "Launch the Streamlit UI for a trained model", "16",
-            "Interfaccia grafica (Streamlit)",
-            run=lambda a: cmd_ui(a.commessa, a.modello, port=a.port, run=a.run),
+    Command("ui", "Streamlit GUI: test a trained model or a COCO demo on an image", "16",
+            "Interfaccia grafica: prova un modello su un'immagine (Streamlit)",
+            run=lambda a: cmd_ui(a.commessa, a.modello, port=a.port, run=a.run,
+                                 demo=a.demo, backend=a.backend, variant=a.variant, task=a.task),
             handler=cmd_ui, configure=_cfg_ui),
 ]
 

@@ -23,7 +23,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Covers **classification**, **object detection** (YOLO & RF-DETR), **segmentation**
   (semantic + instance) and **anomaly detection** (from the exported ONNX +
   metadata). `Backend.predictor` declares the per-backend module; Streamlit was
-  added to the task envs. (Blocking; Ctrl+C returns to the menu.)
+  added to the task envs. Also a **demo mode** (`vision ui --demo --backend
+  yolo|rfdetr [--variant --task]`): run a COCO-pretrained model with no project
+  or training (reuses the `demo` inference), and per-image latency (ms) is shown.
+  (Blocking; Ctrl+C returns to the menu.)
 - **`check-dataset` — dataset health check** (menu 15 / `vision check-dataset
   <commessa> [modello]`): validates a project's dataset for its task *before*
   training, so a broken dataset is caught in seconds instead of after a wasted

@@ -25,9 +25,14 @@ _EXTS = ["jpg", "jpeg", "png", "bmp", "tif", "tiff", "webp"]
 def _parse_args():
     ap = argparse.ArgumentParser()
     ap.add_argument("--predictor", required=True)
-    ap.add_argument("--commessa", required=True)
-    ap.add_argument("--modello", required=True)
-    ap.add_argument("--model-file", dest="model_file", required=True)
+    # Trained-project args (omitted in --demo mode).
+    ap.add_argument("--commessa", default=None)
+    ap.add_argument("--modello", default=None)
+    ap.add_argument("--model-file", dest="model_file", default=None)
+    # COCO-pretrained demo mode.
+    ap.add_argument("--demo", action="store_true")
+    ap.add_argument("--variant", default=None)
+    ap.add_argument("--task", default="detection")
     ap.add_argument("--device", default=None)
     args, _ = ap.parse_known_args()
     return args
@@ -60,6 +65,12 @@ def _load_predictor_module(path):
 def _get_predictor(predictor_path, commessa, modello, model_file, device):
     module = _load_predictor_module(predictor_path)
     return module.build_predictor(commessa, modello, model_file, device)
+
+
+@st.cache_resource(show_spinner="Carico il modello COCO…")
+def _get_demo_predictor(predictor_path, variant, task, device):
+    module = _load_predictor_module(predictor_path)
+    return module.build_demo_predictor(variant, task, device)
 
 
 def _render(image, result, meta):
@@ -100,8 +111,11 @@ def main():
     st.set_page_config(page_title="Vision CLI", layout="wide")
     args = _parse_args()
     device = _resolve_device(args.device)
-    predict, meta = _get_predictor(args.predictor, args.commessa, args.modello,
-                                   args.model_file, device)
+    if args.demo:
+        predict, meta = _get_demo_predictor(args.predictor, args.variant, args.task, device)
+    else:
+        predict, meta = _get_predictor(args.predictor, args.commessa, args.modello,
+                                       args.model_file, device)
 
     st.title(meta.get("title", "Vision CLI"))
     st.caption(f"task: {meta.get('task')} · engine: {meta.get('engine')} · device: {meta.get('device')}")

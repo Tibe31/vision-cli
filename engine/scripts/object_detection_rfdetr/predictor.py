@@ -88,3 +88,55 @@ def build_predictor(commessa: str, modello: str, model_file: str, device: str):
             "task": task_label, "backend": "object_detection_rfdetr",
             "engine": engine, "device": str(device)}
     return predict, meta
+
+
+def build_demo_predictor(variant: str, task: str, device: str):
+    """COCO-pretrained RF-DETR (no project) for the UI demo mode; weights auto-download.
+
+    Unlike the trained-model path, COCO ids are used as-is (no -1 remap) and the
+    class name comes from RF-DETR's resolved ``data["class_name"]``.
+    """
+    variant = (variant or "nano").lower()
+    seg = task == "segmentation"
+    from rfdetr import (
+        RFDETRLarge,
+        RFDETRMedium,
+        RFDETRNano,
+        RFDETRSegLarge,
+        RFDETRSegMedium,
+        RFDETRSegNano,
+        RFDETRSegSmall,
+        RFDETRSmall,
+    )
+    det = {"nano": RFDETRNano, "small": RFDETRSmall, "medium": RFDETRMedium, "large": RFDETRLarge}
+    segm = {"nano": RFDETRSegNano, "small": RFDETRSegSmall,
+            "medium": RFDETRSegMedium, "large": RFDETRSegLarge}
+    cls = (segm if seg else det).get(variant, RFDETRSegNano if seg else RFDETRNano)
+    model = cls(device=device)
+    task_label = "instance_segmentation" if seg else "detection"
+
+    def predict(image, conf):
+        dets = model.predict(image, threshold=0.3 if conf is None else float(conf))
+        names = dets.data.get("class_name") if dets.class_id is not None else None
+        confs = dets.confidence if dets.confidence is not None else []
+        class_ids = dets.class_id if dets.class_id is not None else []
+        masks = dets.mask if (seg and dets.mask is not None) else None
+        detections = []
+        for i, ((x1, y1, x2, y2), cid, cf) in enumerate(zip(dets.xyxy, class_ids, confs)):
+            name = names[i] if (names is not None and i < len(names)) else str(int(cid))
+            det_i = {
+                "class": int(cid),
+                "class_name": str(name),
+                "confidence": float(cf),
+                "bbox_xyxy": [float(x1), float(y1), float(x2), float(y2)],
+            }
+            if masks is not None and i < len(masks):
+                poly = _mask_to_polygon(masks[i])
+                if poly is not None:
+                    det_i["polygon"] = poly
+            detections.append(det_i)
+        return {"task": task_label, "detections": detections, "count": len(detections)}
+
+    meta = {"title": f"DEMO — RF-DETR {variant} (COCO-pretrained)", "task": task_label,
+            "backend": "object_detection_rfdetr", "engine": "PyTorch (COCO)", "device": str(device)}
+    return predict, meta
