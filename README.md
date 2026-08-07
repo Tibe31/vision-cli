@@ -17,15 +17,11 @@ PyTorch/SMP, Anomalib) each running in its own isolated environment.
 > vendored dependencies** and replaced them with a clean, tested, pluggable
 > architecture.
 
-| Interactive CLI menu | Streamlit UI (COCO demo — RF-DETR) |
-|:---:|:---:|
-| ![Vision CLI interactive menu](docs/cli_menu.png) | ![Streamlit inference UI](docs/ui_detection.png) |
+![Vision CLI — interactive menu](docs/Animation.gif)
 
-<!--
-  Optional (author): a short hero GIF is even more engaging than the stills.
-  Record a quick flow, save it as docs/demo.gif and uncomment (see docs/DEMO.md):
-  ![Vision CLI demo](docs/demo.gif)
--->
+![Vision CLI — image inference in the Streamlit UI](docs/UI_animation.gif)
+
+<!-- Static stills are also in docs/ (cli_menu.png, ui_detection.png) if you prefer them. -->
 
 ---
 
