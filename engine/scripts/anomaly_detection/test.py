@@ -49,7 +49,7 @@ def get_parser() -> ArgumentParser:
         "--threshold",
         type=float,
         default=None,
-        help="Override anomaly threshold (0–1).",
+        help="Override anomaly threshold (0-1).",
     )
     parser.add_argument(
         "--model-path",

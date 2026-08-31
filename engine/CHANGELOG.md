@@ -311,6 +311,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `export_onnx_model.py` (the monolith) is removed.
 
 ### Fixed
+- **Anomaly detection train/test crashed on a missing `openvino`**: anomalib 0.7
+  imports `openvino.runtime` at import time (`utils.callbacks` → `deploy`) but
+  does not declare `openvino` as a dependency — the same class of gap already
+  patched for `scikit-learn`/`requests`. `openvino>=2023.3,<2025` is now pinned in
+  the anomaly env (the `openvino.runtime` namespace is gone in 2025+). A stray
+  `scripts/openvino/` directory (a leftover `__pycache__` from before the
+  `openvino/`→`openvino_export/` rename) also masked the real error as a
+  confusing "No module named 'openvino.runtime'", and was removed.
 - **Stale auto-populated test folder**: `test` copies the validation split into
   `artifacts/<c>/<m>/test_folder` when it is missing, but only then — so after a
   re-training with a different split, inference silently ran on the *old* images.

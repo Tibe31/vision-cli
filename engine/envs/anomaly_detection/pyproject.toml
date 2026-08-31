@@ -28,6 +28,7 @@ dependencies = [
     "onnx",
     "setuptools<81",
     "streamlit>=1.50.0",
+    "openvino>=2023.3,<2025",
 ]
 
 [tool.uv]
