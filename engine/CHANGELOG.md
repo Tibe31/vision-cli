@@ -311,6 +311,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `export_onnx_model.py` (the monolith) is removed.
 
 ### Fixed
+- **Anomaly detection read the dataset from the wrong path** ("Found 0 normal
+  images"): the wrappers normalised the dataset location into
+  `config.dataset.path`, but anomalib reads `config.dataset.root` for the
+  `folder` format (it uses `path` only for mvtec/btech/…). The template's
+  relative `./data/<project>/<model>/dataset` was therefore resolved against the
+  current working directory — one `data/` level short of the real root. Both keys
+  are now set (train and test), and the template documents that these paths are
+  normalised at runtime. Verified: the datamodule now loads the project's 554
+  train / 51 test images.
 - **Anomaly detection train/test crashed on a missing `openvino`**: anomalib 0.7
   imports `openvino.runtime` at import time (`utils.callbacks` → `deploy`) but
   does not declare `openvino` as a dependency — the same class of gap already

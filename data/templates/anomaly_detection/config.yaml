@@ -1,6 +1,9 @@
 dataset:
   name: custom
   format: folder
+  # NOTE: this path (and project.path below) is relative and is normalized to the
+  # project's real dataset dir at runtime by the train/test wrappers. Set an
+  # ABSOLUTE path here only if you want to point somewhere else on purpose.
   root: ./data/__commessa__/__modello__/dataset
   train_dir: train
   abnormal_dir: abnormal

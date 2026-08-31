@@ -80,7 +80,12 @@ def _normalize_config_paths(
     if hasattr(config, "dataset"):
         current_root = getattr(config.dataset, "root", getattr(config.dataset, "path", None))
         if not current_root or not Path(current_root).is_absolute():
+            # anomalib reads a different key per dataset format: `root` for
+            # folder/folder_3d, `path` for mvtec/btech/... Set both, otherwise a
+            # relative template path is resolved against the CWD and the run dies
+            # with "Found 0 normal images in <wrong path>".
             config.dataset.path = str(dataset_root)
+            config.dataset.root = str(dataset_root)
 
         normal_key = getattr(config.dataset, PATHS["training_conf_key"], None)
         abnormal_key = getattr(config.dataset, PATHS["abnormal_conf_key"], None)
