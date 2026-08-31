@@ -29,6 +29,11 @@ from anomalib.utils.loggers import get_experiment_logger
 from config_paths import PATHS
 from omegaconf import OmegaConf
 from pytorch_lightning import Trainer, seed_everything
+from torch_compat import allow_full_checkpoint_load
+
+# The post-fit test stage reloads the best checkpoint with a bare torch.load(),
+# which PyTorch 2.6+ rejects (weights_only defaults to True). See torch_compat.
+allow_full_checkpoint_load()
 
 logger = logging.getLogger(__name__)
 

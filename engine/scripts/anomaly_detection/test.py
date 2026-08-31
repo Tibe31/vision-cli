@@ -31,6 +31,11 @@ from config_paths import PATHS
 from omegaconf import OmegaConf
 from pytorch_lightning import Trainer, seed_everything
 from shared_utils import select_model_interactively
+from torch_compat import allow_full_checkpoint_load
+
+# anomalib 0.7 restores checkpoints with a bare torch.load(), which PyTorch 2.6+
+# rejects (weights_only defaults to True). See torch_compat for the details.
+allow_full_checkpoint_load()
 
 logger = logging.getLogger(__name__)
 

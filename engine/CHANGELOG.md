@@ -311,6 +311,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `export_onnx_model.py` (the monolith) is removed.
 
 ### Fixed
+- **Anomaly detection could not load its own checkpoints on PyTorch 2.6+**
+  (`UnpicklingError: Weights only load failed … GLOBAL omegaconf.dictconfig.
+  DictConfig`): PyTorch 2.6 flipped `torch.load`'s `weights_only` default to
+  `True`, and anomalib 0.7 restores Lightning checkpoints with a bare
+  `torch.load()`. Allowlisting the globals is not viable (the OmegaConf metadata
+  embeds `typing.Any`, which `add_safe_globals` rejects), so a small
+  `torch_compat` shim restores the pre-2.6 default in the anomaly wrappers only —
+  safe here because those checkpoints are produced by this platform's own
+  training. Verified end to end: `test` now runs and reports image_AUROC 0.939 /
+  image_F1 0.943 on a real project.
 - **Anomaly detection `test` failed on the empty scaffold test folder** ("Found 0
   normal_test images"): the CLI always passes `artifacts/<c>/<m>/test_folder` as
   the images path, and the wrapper accepted it merely because the directory
