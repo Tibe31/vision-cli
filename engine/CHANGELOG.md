@@ -311,6 +311,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `export_onnx_model.py` (the monolith) is removed.
 
 ### Fixed
+- **Anomaly detection `test` failed on the empty scaffold test folder** ("Found 0
+  normal_test images"): the CLI always passes `artifacts/<c>/<m>/test_folder` as
+  the images path, and the wrapper accepted it merely because the directory
+  existed — but the scaffold creates it empty and anomaly detection never
+  auto-populates it (`needs_test_folder=False`), so it overrode the project's
+  real test dir. The folder is now used only when it actually contains images;
+  otherwise the wrapper warns and falls back to the config's test dir (verified:
+  51 test images load instead of crashing).
 - **Anomaly detection read the dataset from the wrong path** ("Found 0 normal
   images"): the wrappers normalised the dataset location into
   `config.dataset.path`, but anomalib reads `config.dataset.root` for the

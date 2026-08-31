@@ -59,6 +59,17 @@ def get_parser() -> ArgumentParser:
     return parser
 
 
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
+
+
+def _has_images(directory) -> bool:
+    """True if ``directory`` holds at least one image (recursively)."""
+    path = Path(directory)
+    if not path.is_dir():
+        return False
+    return any(p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS for p in path.rglob("*"))
+
+
 def _normalize_config_paths(
     config,
     dataset_root: Path,
@@ -96,10 +107,19 @@ def _normalize_config_paths(
         if abnormal_key and not getattr(config.dataset, "abnormal_dir", None):
             config.dataset.abnormal_dir = str(abnormal_key)
 
-        if images_path and os.path.isdir(images_path):
+        # Use the CLI-provided folder only when it actually holds images. The
+        # project scaffold creates an empty `test_folder` and anomaly detection
+        # does not auto-populate it (needs_test_folder=False), so accepting it
+        # just because it exists made anomalib fail with
+        # "Found 0 normal_test images"; fall back to the config's test dir.
+        if images_path and _has_images(images_path):
             config.dataset.normal_test_dir = str(Path(images_path).absolute())
-        elif normal_test_key and not getattr(config.dataset, "normal_test_dir", None):
-            config.dataset.normal_test_dir = str(normal_test_key)
+        else:
+            if images_path and os.path.isdir(images_path):
+                print(f"[WARN] No image in '{images_path}': using the project's "
+                      "test folder from config.yaml instead.")
+            if normal_test_key and not getattr(config.dataset, "normal_test_dir", None):
+                config.dataset.normal_test_dir = str(normal_test_key)
 
     if hasattr(config, "project"):
         if outputs_path:
