@@ -218,7 +218,14 @@ def train(args: Namespace) -> None:
         print("No test set provided. Skipping test stage.")
     else:
         print("Testing the model.")
-        trainer.test(model=model, datamodule=datamodule)
+        # The test stage only *reports* metrics: the model is already trained and
+        # checkpointed at this point. Don't let a failure here abort the run and
+        # lose the ONNX export below (it silently cost a deliverable before).
+        try:
+            trainer.test(model=model, datamodule=datamodule)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[WARN] Test stage failed ({type(exc).__name__}: {exc}); "
+                  "the trained checkpoint is unaffected. Continuing with the ONNX export.")
 
     try:
         _copy_onnx_artifacts(trainer, model, config, args, artifacts_root)

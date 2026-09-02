@@ -311,6 +311,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `export_onnx_model.py` (the monolith) is removed.
 
 ### Fixed
+- **A failing anomaly test stage silently cost the ONNX export**: in the anomaly
+  trainer the post-fit `trainer.test()` was unguarded, so an error there aborted
+  the script before `_copy_onnx_artifacts` — leaving a correctly trained
+  checkpoint but an empty `onnx_models/` (and therefore no model for the UI). The
+  test stage only *reports* metrics, so it is now wrapped: a failure warns and
+  the ONNX export still runs.
+- **The anomaly UI predictor was missing `onnxruntime`**: it is imported lazily
+  inside `build_predictor`, so neither the test suite nor an import smoke test
+  caught it — the same undeclared-dependency class as the `openvino` gap.
+  Declared in the anomaly env; the UI predictor is now verified end to end
+  (score + heat-map on a real exported model).
 - **Anomaly detection could not load its own checkpoints on PyTorch 2.6+**
   (`UnpicklingError: Weights only load failed … GLOBAL omegaconf.dictconfig.
   DictConfig`): PyTorch 2.6 flipped `torch.load`'s `weights_only` default to
