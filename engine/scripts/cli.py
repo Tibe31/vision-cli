@@ -382,6 +382,36 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
         cli_utils.run_in_env(env, eval_script, [commessa, modello])
 
 
+def _val_split_dir(commessa: str, modello: str) -> Path:
+    """Locate the validation split produced by the last auto-split.
+
+    The splitters don't agree on where they write: the object-detection and
+    classification ones use ``<project>/tmp_split``, while the segmentation one
+    writes under ``<project>/dataset/tmp_split``. Return the first that exists
+    (falling back to the first candidate, so callers can report it).
+    """
+    project = DATA / commessa / modello
+    candidates = [project / "tmp_split" / "val", project / "dataset" / "tmp_split" / "val"]
+    for cand in candidates:
+        if cand.is_dir():
+            return cand
+    return candidates[0]
+
+
+def _test_images_source(val_split: Path) -> Path:
+    """Return what should be copied into the test folder from a validation split.
+
+    Paired layouts (detection / segmentation) keep the images in
+    ``<split>/images`` next to ``labels``/``masks``; the inference scripts want a
+    folder **of images** (Ultralytics rejects a directory whose images sit one
+    level down), so that sub-folder is the source. Class-folder layouts
+    (classification) are copied as-is — there the sub-directories *are* the
+    expected structure.
+    """
+    images = val_split / "images"
+    return images if images.is_dir() else val_split
+
+
 def cmd_test(commessa: str | None = None, modello: str | None = None,
              conf_thres: float | None = None, model_file: str | None = None,
              input_size: list | None = None, mode: str | None = None,
@@ -479,19 +509,24 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     # is refreshed to track the latest one — while a user-provided test folder
     # (no marker) is never touched.
     if backend.needs_test_folder:
-        val_split = DATA / commessa / modello / "tmp_split" / "val"
+        val_split = _val_split_dir(commessa, modello)
         marker = test_folder / ".auto_from_val_split"
-        if not test_folder.is_dir():
+        # "Missing" must include *empty*: `new` scaffolds an empty test_folder, so
+        # a plain is_dir() check meant the auto-fill never ran and inference died
+        # with "no images found".
+        needs_fill = not test_folder.is_dir() or not any(test_folder.iterdir())
+        if needs_fill:
             if val_split.is_dir():
                 print(f"Copying validation data into {test_folder}...")
-                shutil.copytree(val_split, test_folder)
+                shutil.copytree(_test_images_source(val_split), test_folder, dirs_exist_ok=True)
                 marker.write_text("", encoding="utf-8")
             else:
-                print(f"[WARN] test folder not found and no '{val_split}'.")
+                print(f"[WARN] test folder is empty and there is no '{val_split}'. "
+                      "Put the images to test in it, or train once with auto_split.")
         elif marker.exists() and val_split.is_dir():
             print(f"Refreshing test data from the latest validation split ({test_folder})...")
             shutil.rmtree(test_folder, ignore_errors=True)
-            shutil.copytree(val_split, test_folder)
+            shutil.copytree(_test_images_source(val_split), test_folder)
             marker.write_text("", encoding="utf-8")
 
     extra: list = []

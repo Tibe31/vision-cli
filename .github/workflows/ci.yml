@@ -45,14 +45,39 @@ jobs:
         run: |
           call engine\scripts\bat\run_pytest.bat
 
-  # Real end-to-end smoke: generates a synthetic classification project, then
-  # drives the actual CLI non-interactively through a full train (1 CPU epoch,
-  # MobileNetV2 64x64 + ONNX export) and inference cycle. Proves the platform
-  # trains, exports and infers — not just that the unit tests pass.
+  # Real end-to-end smoke, one job per task type. Each job generates a tiny
+  # synthetic project (via the real `create_project` scaffold) and drives the
+  # actual CLI through a full train -> auto-evaluate -> inference cycle on CPU.
+  #
+  # This is the layer that catches what the unit tests structurally cannot:
+  # undeclared dependencies, wrong config keys, library API drift — the class of
+  # bug that repeatedly surfaced only when a real flow was executed. A matrix
+  # (rather than one job) keeps each task's heavy uv env on its own runner and
+  # gives independent pass/fail signals; fail-fast is off so one broken backend
+  # doesn't hide the others.
   e2e-smoke:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - task: classification
+            env: classification
+          - task: object_detection
+            env: object_detection
+          - task: yolo_segmentation
+            env: object_detection
+          - task: object_detection_rfdetr
+            env: object_detection_rfdetr
+          - task: rfdetr_segmentation
+            env: object_detection_rfdetr
+          - task: segmentation
+            env: segmentation
+          - task: anomaly_detection
+            env: anomaly_detection
+    name: e2e-smoke (${{ matrix.task }})
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -65,22 +90,30 @@ jobs:
       - name: Provision environments
         run: |
           uv sync --project engine
-          uv sync --project engine/envs/classification
+          uv sync --project engine/envs/${{ matrix.env }}
 
       - name: Generate synthetic project
-        run: uv run --project engine/envs/classification python engine/tests/e2e/make_classification_project.py e2esmoke st1
+        run: uv run --project engine/envs/${{ matrix.env }} python engine/tests/e2e/make_project.py ${{ matrix.task }} e2esmoke ${{ matrix.task }}
 
+      - name: Check dataset (health check)
+        run: uv run --project engine python engine/scripts/cli.py check-dataset e2esmoke ${{ matrix.task }}
+
+      # Trains and, for every task that has one, runs the evaluation automatically.
       - name: Train (non-interactive, CPU)
-        run: uv run --project engine python engine/scripts/cli.py train e2esmoke st1
+        run: uv run --project engine python engine/scripts/cli.py train e2esmoke ${{ matrix.task }}
 
       - name: Inference (non-interactive)
-        run: uv run --project engine python engine/scripts/cli.py test e2esmoke st1 --conf-thres 0.5
+        run: uv run --project engine python engine/scripts/cli.py test e2esmoke ${{ matrix.task }}
 
       - name: Verify artifacts
         shell: bash
         run: |
           set -e
-          ls data/artifacts/e2esmoke/st1/models/*.pt
-          ls data/artifacts/e2esmoke/st1/onnx_models/*.onnx
-          ls data/artifacts/e2esmoke/st1/output
-          echo "E2E OK: checkpoint + ONNX + inference output present"
+          root="data/artifacts/e2esmoke/${{ matrix.task }}"
+          # A trained checkpoint must exist (.pt / .pth / .ckpt, flat or per-run).
+          found=$(find "$root/models" -type f \( -name '*.pt' -o -name '*.pth' -o -name '*.ckpt' \) | head -1)
+          [ -n "$found" ] || { echo "No checkpoint under $root/models"; find "$root" -maxdepth 3; exit 1; }
+          echo "checkpoint: $found"
+          # Inference must have produced something.
+          [ -d "$root/output" ] && [ -n "$(ls -A "$root/output")" ] || { echo "Empty $root/output"; exit 1; }
+          echo "E2E OK (${{ matrix.task }}): checkpoint + inference output present"

@@ -139,10 +139,19 @@ def predict_folder(images_path, output_path, resize_size, threshold,
     os.makedirs(out_mask,   exist_ok=True)
     os.makedirs(out_debug,  exist_ok=True)
 
-    image_files = []
-    for ext in ("*.png", "*.jpg", "*.jpeg", "*.PNG", "*.JPG", "*.JPEG"):
-        image_files.extend(glob.glob(os.path.join(images_path, ext)))
-    image_files = sorted(set(image_files))
+    def _collect(folder):
+        found = []
+        for ext in ("*.png", "*.jpg", "*.jpeg", "*.PNG", "*.JPG", "*.JPEG"):
+            found.extend(glob.glob(os.path.join(folder, ext)))
+        return sorted(set(found))
+
+    # Accept both a flat folder of images and the paired-folder layout
+    # (<images_path>/images/), which is what the CLI copies in when it seeds the
+    # test folder from a validation split.
+    image_files = _collect(images_path)
+    if not image_files and os.path.isdir(os.path.join(images_path, "images")):
+        images_path = os.path.join(images_path, "images")
+        image_files = _collect(images_path)
 
     print(f"[INFO] Found {len(image_files)} images in {images_path}")
 
@@ -220,13 +229,20 @@ if __name__ == "__main__":
         resize_size = tuple(args.input_size)
         resize_source = "CLI override"
 
-    # --- Scelta engine di inferenza (flag CLI o prompt interattivo) ---
+    # --- Inference engine: CLI flag, model extension, or interactive prompt ---
     if args.mode is not None:
         engine = "onnx" if args.mode == "onnx" else "pytorch"
     elif args.model_path is not None:
         # The engine is implied by the provided model file's extension.
         lp = args.model_path.lower()
         engine = "onnx" if lp.endswith(".onnx") else "openvino" if lp.endswith(".xml") else "pytorch"
+    elif not sys.stdin.isatty():
+        # Scripted/CI run (`vision test <project> <model>` with no flags): there is
+        # nobody to answer the prompt, and asking anyway used to abort the run with
+        # an EOFError. Default to the checkpoint engine.
+        engine = "pytorch"
+        print("[INFO] Non-interactive run: using the PyTorch (.ckpt) engine "
+              "(pass --mode or --model-path to choose another).")
     else:
         print("=" * 47)
         print("Choose the inference mode:")
@@ -234,8 +250,16 @@ if __name__ == "__main__":
         print("  [2] ONNX     (.onnx)")
         print("  [3] OpenVINO (.xml)")
         print("=" * 47)
+        mode_str = None
         while True:
-            mode_str = input("Enter the number (1-3): ").strip()
+            try:
+                mode_str = input("Enter the number (1-3): ").strip()
+            except EOFError:
+                # No console attached after all (piped/scripted run): don't abort
+                # the inference, fall back to the checkpoint engine.
+                print("\n[INFO] No input available: using the PyTorch (.ckpt) engine "
+                      "(pass --mode or --model-path to choose another).")
+                mode_str = "1"
             if mode_str in ("1", "2", "3"):
                 break
             print("Invalid choice.")

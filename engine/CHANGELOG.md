@@ -289,6 +289,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   is accurate.
 
 ### Changed
+- **The end-to-end CI smoke now covers every task, not just classification**: a
+  job matrix (one runner per task, `fail-fast: false`) generates a tiny synthetic
+  project through the real `create_project` scaffold and drives the actual CLI
+  through `check-dataset` → `train` (+ automatic evaluation) → `test`, then
+  asserts a checkpoint and inference output exist. `tests/e2e/make_project.py`
+  replaces `make_classification_project.py` and can build a project for any of
+  the seven task types. This is the layer that catches what unit tests
+  structurally cannot — and it immediately found four real bugs (below).
 - **Runtime UX is now in English** (English-only; no i18n infrastructure): the
   interactive menu, every prompt, all `print`/error messages across the CLI and
   the task scripts, and the Streamlit UI labels were translated from Italian, so
@@ -311,6 +319,25 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `export_onnx_model.py` (the monolith) is removed.
 
 ### Fixed
+- **`test` never auto-filled the test folder** (found by the new per-task e2e):
+  `new` scaffolds an empty `test_folder`, but the auto-fill only ran when the
+  folder was *missing*, so it never triggered and inference failed with "no
+  images found" unless the user had populated it by hand. An **empty** folder now
+  counts as missing. The copy also takes the images from `<split>/images` for the
+  paired layouts (detection/segmentation) instead of the split root — Ultralytics
+  rejects a directory whose images sit one level down.
+- **The segmentation validation split was looked up in the wrong place**: the
+  object-detection/classification splitters write to `<project>/tmp_split`, the
+  segmentation one to `<project>/dataset/tmp_split`. `test` only checked the
+  former, so segmentation never found its split; both are now checked.
+- **Segmentation `test` prompted for the inference engine in scripted runs**,
+  aborting with an `EOFError` under CI or any piped invocation. It now defaults
+  to the checkpoint engine when there is no console (and on `EOFError`), while
+  the interactive prompt is unchanged.
+- **Segmentation inference ignored the paired-folder layout**: it globbed images
+  only at the top level, so a test folder seeded from a validation split
+  (`images/` + `masks/`) yielded zero images. It now falls back to
+  `<path>/images/`, matching the RF-DETR wrapper.
 - **A failing anomaly test stage silently cost the ONNX export**: in the anomaly
   trainer the post-fit `trainer.test()` was unguarded, so an error there aborted
   the script before `_copy_onnx_artifacts` — leaving a correctly trained
