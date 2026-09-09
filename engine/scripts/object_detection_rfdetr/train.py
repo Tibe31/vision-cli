@@ -169,8 +169,17 @@ def train(args: argparse.Namespace) -> None:
         batch_size=int(config.get("batch_size", 4)),
         grad_accum_steps=int(config.get("grad_accum_steps", 4)),
         lr=float(config.get("lr", 1e-4)),
-        early_stopping=bool(config.get("early_stopping", False)),
     )
+    # `patience` is the shared early-stopping knob across every backend: setting
+    # it here is enough to turn RF-DETR's early stopping on (the explicit
+    # `early_stopping` flag still works on its own, with RF-DETR's own default).
+    patience = config.get("patience")
+    patience = int(patience) if patience else 0
+    train_kwargs["early_stopping"] = bool(config.get("early_stopping", False)) or bool(patience)
+    if patience:
+        train_kwargs["early_stopping_patience"] = patience
+    if train_kwargs["early_stopping"]:
+        print(f"[SUMMARY] Early stopping: patience {patience or 'default'} epochs")
     if config.get("resolution") is not None:
         train_kwargs["resolution"] = int(config["resolution"])
     device = args.device or ("cuda" if _cuda_available() else "cpu")

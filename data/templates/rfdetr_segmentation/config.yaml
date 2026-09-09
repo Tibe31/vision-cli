@@ -26,6 +26,9 @@ batch_size: 4
 grad_accum_steps: 4       # effective batch = batch_size * grad_accum_steps
 lr: 0.0001
 early_stopping: false
+# Early stopping: epochs without improvement before stopping. Setting it also
+# switches early stopping on. Comment out (or set 0) to disable.
+patience: 10
 
 auto_split:
   enabled: true

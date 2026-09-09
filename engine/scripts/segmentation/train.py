@@ -4,7 +4,7 @@ import sys
 
 import pytorch_lightning as pl
 import yaml
-from pytorch_lightning.callbacks import Callback, ModelCheckpoint
+from pytorch_lightning.callbacks import Callback, EarlyStopping, ModelCheckpoint
 
 
 # Custom callback to capture best metrics
@@ -113,9 +113,20 @@ def main():
 
     # --- Trainer ---
     trainer_cfg = config['training']
+    callbacks = [checkpoint_callback, metrics_capture_callback]
+
+    # Early stopping: `training.patience` epochs without improvement on the same
+    # metric the checkpoint monitors. Absent/None/0 = run all the epochs.
+    patience = trainer_cfg.get('patience')
+    patience = int(patience) if patience else 0
+    if patience:
+        print(f"[SUMMARY] Early stopping: patience {patience} epochs on '{monitor_metric}'")
+        callbacks.append(EarlyStopping(monitor=monitor_metric, mode=monitor_mode,
+                                       patience=patience, verbose=True))
+
     trainer = pl.Trainer(
         max_epochs=trainer_cfg.get('epochs', 50),
-        callbacks=[checkpoint_callback, metrics_capture_callback],
+        callbacks=callbacks,
         logger=False,
     )
 

@@ -53,14 +53,14 @@ class BestCheckpoint:
         save = False
         if val_accuracy > self.best_accuracy + self.tolerance:
             save = True
-            reason = f"Accuracy migliorata: {val_accuracy:.4f} > {self.best_accuracy:.4f}"
+            reason = f"Accuracy improved: {val_accuracy:.4f} > {self.best_accuracy:.4f}"
         elif (
             abs(val_accuracy - self.best_accuracy) <= self.tolerance
             and val_loss < self.best_loss
         ):
             save = True
             reason = (
-                f"Accuracy stabile ({val_accuracy:.4f}), ma loss migliorata: "
+                f"Accuracy stable ({val_accuracy:.4f}), but loss improved: "
                 f"{val_loss:.4f} < {self.best_loss:.4f}"
             )
         else:

@@ -22,6 +22,9 @@ class_weights:
 
 # === Training Configuration ===
 epochs: 1
+# Early stopping: stop after N epochs with no improved checkpoint.
+# Comment out (or set 0) to always run every epoch.
+patience: 10
 lr: 0.001
 
 # === Augmentation ===

@@ -29,7 +29,31 @@ def _load_template(model_type: str) -> dict:
 @pytest.mark.parametrize("model_type", sorted(SCHEMAS))
 def test_template_validates(model_type):
     errors = validate_config(model_type, _load_template(model_type))
-    assert errors == [], f"template {model_type} non valida: {errors}"
+    assert errors == [], f"invalid template {model_type}: {errors}"
+
+
+# `patience` is the shared early-stopping knob: it must be accepted by every
+# trainable task, so a user can set it the same way everywhere.
+@pytest.mark.parametrize("model_type", [
+    "classification", "object_detection", "yolo_segmentation",
+    "object_detection_rfdetr", "rfdetr_segmentation",
+])
+def test_patience_accepted_at_top_level(model_type):
+    cfg = _load_template(model_type)
+    cfg["patience"] = 5
+    assert validate_config(model_type, cfg) == []
+
+
+def test_patience_accepted_in_segmentation_training_block():
+    cfg = _load_template("segmentation")
+    cfg["training"]["patience"] = 5
+    assert validate_config("segmentation", cfg) == []
+
+
+def test_patience_rejects_negative():
+    cfg = _load_template("classification")
+    cfg["patience"] = -1
+    assert any("patience" in e for e in validate_config("classification", cfg))
 
 
 def test_anomaly_detection_is_skipped():

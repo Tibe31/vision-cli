@@ -106,6 +106,9 @@ class ClassificationConfig(BaseModel):
     model: _ClsModel
     class_weights: _ClassWeights = _ClassWeights()
     epochs: int = Field(gt=0)
+    # Early stopping: epochs without an improved checkpoint before stopping
+    # (0/None = train for all the epochs). Shared knob across every backend.
+    patience: Optional[int] = Field(None, ge=0)
     lr: float = Field(gt=0)
     decay_after_n_epochs: Optional[float] = None  # legacy
     monitor_metric: Optional[str] = None          # legacy
@@ -180,6 +183,9 @@ class RFDETRConfig(BaseModel):
     grad_accum_steps: int = Field(4, ge=1)
     lr: float = Field(1e-4, gt=0)
     early_stopping: bool = False
+    # Epochs without improvement before stopping; setting it also enables
+    # RF-DETR's early stopping (see the wrapper).
+    patience: Optional[int] = Field(None, ge=0)
     run_name: Optional[str] = None
     auto_split: AutoSplit = AutoSplit()
 
@@ -241,6 +247,8 @@ class _SegTraining(BaseModel):
     batch_size: int = Field(gt=0)
     lr: float = Field(2e-4, gt=0)
     num_workers: int = Field(2, ge=0)
+    # Early stopping on the metric the checkpoint monitors (0/None = off).
+    patience: Optional[int] = Field(None, ge=0)
 
 
 class _SegOutput(BaseModel):

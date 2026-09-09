@@ -192,6 +192,15 @@ def main(args: Namespace) -> None:
             path,
         )
 
+    # Early stopping: stop after `patience` epochs without a saved improvement
+    # (the same criterion BestCheckpoint uses to decide a checkpoint is better).
+    # Absent/None/0 keeps the previous behaviour: run all the epochs.
+    patience = config.get("patience")
+    patience = int(patience) if patience else 0
+    epochs_without_improvement = 0
+    if patience:
+        print(f"[SUMMARY] Early stopping: patience {patience} epochs")
+
     history = {"acc": [], "val_acc": [], "loss": [], "val_loss": []}
     for epoch in range(epochs):
         model.train()
@@ -225,7 +234,14 @@ def main(args: Namespace) -> None:
         history["val_acc"].append(val_acc)
         history["loss"].append(train_loss)
         history["val_loss"].append(val_loss)
-        checkpoint.update(epoch, val_acc, val_loss, save_fn)
+        improved = checkpoint.update(epoch, val_acc, val_loss, save_fn)
+
+        if patience:
+            epochs_without_improvement = 0 if improved else epochs_without_improvement + 1
+            if epochs_without_improvement >= patience:
+                print(f"Early stopping at epoch {epoch + 1}: no improvement for "
+                      f"{patience} epochs (best model already saved).")
+                break
 
     if not os.path.exists(checkpoint_path):  # ensure at least one checkpoint exists
         save_fn(checkpoint_path)

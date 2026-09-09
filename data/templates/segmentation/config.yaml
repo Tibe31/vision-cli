@@ -12,6 +12,9 @@ training:
   batch_size: 1
   lr: 0.001  # Learning rate
   num_workers: 2  # Number of workers for data loading
+  # Early stopping on the metric `output.monitor` tracks (see below).
+  # Comment out (or set 0) to always run every epoch.
+  patience: 10
 
 augmentation:
   - name: HorizontalFlip

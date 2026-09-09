@@ -10,6 +10,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`patience` — one early-stopping knob for every trainable task**: it used to
+  exist only for Ultralytics YOLO, while RF-DETR exposed a bare
+  `early_stopping: true/false` and classification and segmentation had no early
+  stopping at all. Now every task takes the same key: **classification** stops
+  after N epochs without an improved checkpoint (reusing `BestCheckpoint`'s own
+  criterion), **segmentation** gets a Lightning `EarlyStopping` on the metric its
+  checkpoint already monitors, **RF-DETR** maps it to `early_stopping_patience`
+  (setting it also switches early stopping on) and **YOLO** keeps its native
+  behaviour. Omitting it (or `0`) trains for all the epochs, so existing configs
+  are unaffected. Templates and schemas updated; anomaly detection is excluded on
+  purpose (PaDiM is a single-epoch feature extraction — there is nothing to stop
+  early). Verified end to end: classification stopped at epoch 6/8 and
+  segmentation at 2/8 once the validation metric stopped improving.
 - **`ui` — Streamlit inference GUI** (menu 16 / `vision ui <commessa> [modello]
   [--port --run]`): upload an image and see the result visually — bounding boxes,
   instance polygons, a semantic mask overlay, the predicted class + probabilities,
