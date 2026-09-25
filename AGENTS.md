@@ -30,8 +30,11 @@ Non-negotiable rules for anyone — human or agent — touching this repo:
    unless asked.
 5. **Verify before asserting.** The single most important rule here — see §7. A claim
    like "it works" must be backed by a command that was actually run.
-6. The maintainer communicates in **Italian**; match their language in conversation.
-   All code, comments, docs and user-facing strings are in **English**.
+6. All code, comments, documentation and user-facing strings are in **English**.
+
+> An `AGENTS.local.md` may sit next to this file (gitignored): local maintainer
+> preferences and workstation-specific quirks — environment limitations that can make a
+> flow unrunnable on a given machine. Read it too when it exists.
 
 ---
 
@@ -159,7 +162,7 @@ VISION_DATA_ROOT="$SCRATCH" uv run --project .          python scripts/cli.py tr
 ## 7. How to verify a change
 
 The test suite is necessary but **not sufficient**: it covers pure logic and mocks. Every
-bug that ever reached the maintainer was an *integration* bug. Match the check to the
+bug that ever reached a user here was an *integration* bug. Match the check to the
 change:
 
 | Change | Minimum verification |
@@ -216,8 +219,9 @@ Every entry below is a bug that actually shipped here.
 
 An honest list of what is **not** verified, so nobody claims otherwise:
 
-* **RF-DETR training and `compare`** cannot be validated on the maintainer's machine
-  (see §10); only CI exercises them.
+* **RF-DETR training and `compare`** are exercised only by CI: an OS code-integrity
+  policy can block the unsigned native wheel they depend on (`faster_coco_eval`), which
+  makes them unrunnable on some Windows machines. RF-DETR *inference* is unaffected.
 * **The full export → OpenVINO → INT8 chain** has unit coverage and guards, but no
   recent end-to-end run on a real model.
 * **RF-DETR segmentation has no mask export** (ONNX/IR are detection-only); inference
@@ -226,13 +230,3 @@ An honest list of what is **not** verified, so nobody claims otherwise:
   automatically tested.
 * The README **Results** table is intentionally empty: `compare` is a per-dataset
   decision tool, not a fixed benchmark.
-
----
-
-## 10. Maintainer environment notes
-
-* **Windows 11 + PowerShell**, NVIDIA GPU (Blackwell / CUDA 12.8 wheels are pinned).
-* **Windows Smart App Control is enforcing** on that machine. It blocks unsigned native
-  binaries, which breaks `faster_coco_eval` (⇒ **RF-DETR training**) and `dvc.exe`. It is
-  an OS policy, not a repository bug; RF-DETR *inference* is unaffected.
-* **Anomaly detection runs on CPU** by design — its pinned stack predates modern CUDA.

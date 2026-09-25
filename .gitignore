@@ -31,3 +31,7 @@ data/pretrained/
 # Safety net: stray base weights should no longer land in the repo root, but
 # ignore them there too in case a task runs with an unexpected working dir.
 /*.pt
+
+# Local, machine-specific agent notes (maintainer preferences, workstation quirks).
+# The public counterpart is AGENTS.md.
+AGENTS.local.md
