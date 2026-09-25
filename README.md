@@ -35,7 +35,8 @@ PyTorch/SMP, Anomalib) each running in its own isolated environment.
 - 📦 **Edge-ready export** — ONNX → OpenVINO → **INT8 quantization** with *model-aware* calibration (the input normalization is picked per model family, a detail most "glue-code" pipelines get wrong).
 - 🖼️ **Visual inference UI** — `ui` opens a local **Streamlit** app: upload an image and see the result rendered — bounding boxes, instance polygons, a semantic-mask overlay, the predicted class + probabilities, or the anomaly heat-map + score, depending on the task (plus per-image latency in ms). It reuses each backend's exact postprocessing and the exported ONNX/OpenVINO by default. Covers **classification**, **object detection** (YOLO & RF-DETR), **segmentation** (semantic + instance) and **anomaly detection** — and a **demo mode** (`--demo`) to try a COCO-pretrained model with no project or training.
 - 🔁 **Reproducible by construction** — every task runs in its own [uv](https://github.com/astral-sh/uv) environment with a committed lockfile; datasets are versioned with [DVC](https://dvc.org/). Clone → `uv sync` → identical environment, bit for bit.
-- 🖱️ **Interactive *and* scriptable** — a guided menu for humans, plus fully non-interactive subcommands for CI/automation (the CI drives a real train → export → inference cycle end to end).
+- 🖱️ **Interactive *and* scriptable** — a guided menu for humans, plus fully non-interactive subcommands for CI/automation. The CI drives a real `check-dataset → train → evaluate → inference` cycle **for every one of the seven task types**, on synthetic projects built through the same scaffold a user gets.
+- ⏱️ **One early-stopping knob** — `patience` behaves the same across every trainable task (native for YOLO, Lightning `EarlyStopping` for segmentation, `early_stopping_patience` for RF-DETR, a checkpoint-based counter for classification); omit it to train every epoch.
 - 🎮 **Instant playground** — `demo` runs a COCO-pretrained detector/segmenter on any folder of images with **no project and no training**.
 - ✅ **Tested & linted** — unit + integration + end-to-end tests, ruff-clean, GitHub Actions CI.
 
@@ -93,6 +94,10 @@ backend registry, model-aware INT8 calibration — are documented in
 
 Full engine documentation, config format and dev workflow:
 **[engine/README.md](engine/README.md)**.
+
+Working on this codebase (human or AI agent)? **[AGENTS.md](AGENTS.md)** is the
+onboarding sheet: invariants, the verification recipe for each kind of change, the
+traps that already cost debugging time, and an honest list of what is *not* covered.
 
 ---
 

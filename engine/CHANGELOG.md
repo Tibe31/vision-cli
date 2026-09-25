@@ -10,6 +10,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`AGENTS.md` — onboarding sheet for contributors and AI agents**: the operational
+  half the other docs don't cover — the three registries that are the sources of truth,
+  the verification recipe per kind of change, the thirteen traps that already cost
+  debugging time here (undeclared third-party imports, the PyTorch 2.6 `weights_only`
+  flip, `Path("")` resolving to the CWD, namespace-package shadowing under `scripts/`,
+  …), and an explicit list of what is *not* validated. Complements — does not repeat —
+  README (what), ARCHITECTURE (why), CONTRIBUTING (how to contribute) and this
+  changelog. Every command in it was executed before being documented.
 - **`patience` — one early-stopping knob for every trainable task**: it used to
   exist only for Ultralytics YOLO, while RF-DETR exposed a bare
   `early_stopping: true/false` and classification and segmentation had no early
