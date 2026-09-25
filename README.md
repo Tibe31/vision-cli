@@ -21,7 +21,8 @@ PyTorch/SMP, Anomalib) each running in its own isolated environment.
 
 ![Vision CLI — image inference in the Streamlit UI](docs/UI_animation.gif)
 
-<!-- Static stills are also in docs/ (cli_menu.png, ui_detection.png) if you prefer them. -->
+<!-- A static still of the menu is in docs/cli_menu.png if you prefer it. -->
+
 
 ---
 
