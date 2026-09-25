@@ -48,12 +48,35 @@ hyperparameters:
     mixup: 0.0 # image mixup (probability)
     copy_paste: 0.0 # segment copy-paste (probability)
 
+# Extra augmentations via albumentations, for transforms Ultralytics' own
+# hyperparameters don't cover (blur, noise, dropout, colour...). Each entry is an
+# albumentations class: `name` is the class name, every other key is passed to it
+# as a keyword argument. `OneOf`/`Compose`/`Sequential` nest through `transforms`.
+# An unknown class or a mistyped parameter aborts the run instead of being
+# ignored. Remove the section (or leave it empty) to use Ultralytics' defaults.
+#
+# For `-seg` models use IMAGE-ONLY transforms: Ultralytics updates only the boxes
+# in this step, so a geometry-changing transform would desync the polygons (the
+# run refuses to start if you configure one). Geometric augmentation belongs in
+# `hyperparameters` above, which is mask-aware.
 albumentations:
-  - A.GaussianBlur (blur_limit=(3, 7), sigma_limit=(0.1, 2.0), always_apply=False, p=0.1)
-  - A.GaussianBlur (blur_limit=(3, 7), sigma_limit=0, always_apply=False, p=0.1)
-  - A.PixelDropout (dropout_prob=0.02, per_channel=False, drop_value=0, mask_drop_value=None, always_apply=False, p=0.1)
-  - A.ColorJitter(brightness=0.7 ,contrast=0.02, saturation=0.02, hue=0.05, always_apply=False, p=0.1)
-  - A.ToGray(p=0.2)
+  - name: GaussianBlur
+    blur_limit: [3, 7]
+    sigma_limit: [0.1, 2.0]
+    p: 0.1
+  - name: PixelDropout
+    dropout_prob: 0.02
+    per_channel: false
+    drop_value: 0
+    p: 0.1
+  - name: ColorJitter
+    brightness: [0.7, 1.3]
+    contrast: 0.02
+    saturation: 0.02
+    hue: 0.05
+    p: 0.1
+  - name: ToGray
+    p: 0.2
 
 auto_split:
   enabled: true

@@ -168,6 +168,16 @@ def train(args: argparse.Namespace) -> None:
     )
     if config.get("patience") is not None:
         train_kwargs["patience"] = config["patience"]
+
+    # Custom augmentation pipeline: Ultralytics' albumentations step is hard-coded,
+    # so the `albumentations:` config section only takes effect once the class is
+    # swapped (see albumentations_patch). Errors here are fatal on purpose — a
+    # silently ignored augmentation config is exactly what this replaces.
+    if config.get("albumentations"):
+        from albumentations_patch import apply as apply_albumentations
+        applied = apply_albumentations(
+            config["albumentations"], segmentation="-seg" in str(model_name).lower())
+        print(f"[SUMMARY] Custom albumentations: {applied}")
     if args.device is not None:
         train_kwargs["device"] = args.device
 

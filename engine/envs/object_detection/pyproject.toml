@@ -27,6 +27,8 @@ dependencies = [
     "onnxruntime",
     "openvino>=2026.2.1",
     "streamlit>=1.61.1",
+    "albumentations==2.0.8",
+    "stringzilla<5",
 ]
 
 [tool.uv]

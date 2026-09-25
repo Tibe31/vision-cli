@@ -10,6 +10,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **Custom augmentations for object detection** (`albumentations:` in `config.yaml`):
+  the section existed in the YOLO template but **nothing read it** — a user could
+  describe a pipeline and it was silently ignored (and the package wasn't even
+  installed). Installing albumentations alone would not have fixed it: Ultralytics
+  builds a *hard-coded* list (`Blur`/`MedianBlur`/`ToGray`/`CLAHE` at `p=0.01`) inside
+  `Albumentations.__init__` and never consults the config. The section is now a real,
+  declarative pipeline in the same format the segmentation task already used
+  (`name` + keyword arguments, nesting through `OneOf`/`Compose`), built by a shared
+  `albumentations_builder` and injected into Ultralytics by
+  `object_detection/albumentations_patch`. Mistakes fail loudly at startup instead of
+  being dropped — including a mistyped *parameter*, which albumentations itself only
+  warns about. For `-seg` models a geometry-changing transform is **refused**:
+  Ultralytics updates only the boxes in that step, so the polygons would silently
+  desync (geometric augmentation belongs in `hyperparameters`, which is mask-aware).
+  A runtime check fails with an actionable message if a future Ultralytics version
+  changes the internals the patch depends on.
 - **`AGENTS.md` — onboarding sheet for contributors and AI agents**: the operational
   half the other docs don't cover — the three registries that are the sources of truth,
   the verification recipe per kind of change, the thirteen traps that already cost

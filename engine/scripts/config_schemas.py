@@ -143,9 +143,20 @@ class ODConfig(BaseModel):
     # Forwarded to YOLO.train after filtering against the known Ultralytics
     # keys (legacy YOLOv5-only keys are dropped by the wrapper) — free-form.
     hyperparameters: Optional[Dict[str, Any]] = None
-    # Documentation-only in the template; not consumed by the wrapper.
-    albumentations: Optional[Any] = None
+    # Declarative albumentations pipeline (see albumentations_builder). Only the
+    # shape is checked here — that each entry is a mapping carrying a `name` —
+    # because the transform names and their parameters are validated for real when
+    # the pipeline is built, against the installed albumentations version.
+    albumentations: Optional[List[Dict[str, Any]]] = None
     auto_split: AutoSplit = AutoSplit()
+
+    @field_validator("albumentations")
+    @classmethod
+    def _entries_have_a_name(cls, v):
+        for i, entry in enumerate(v or []):
+            if "name" not in entry:
+                raise ValueError(f"albumentations[{i}]: missing the 'name' key")
+        return v
 
     @field_validator("nc")
     @classmethod

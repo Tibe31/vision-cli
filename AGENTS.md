@@ -212,6 +212,17 @@ Every entry below is a bug that actually shipped here.
 13. **Tests assert on user-facing strings.** Changing a message breaks tests in
     `test_cli.py`, `test_config_schemas.py`, `test_dataset_check.py`,
     `test_dvc_manager_unit.py` and `test_artifact_flow.py`. Update both sides.
+14. **Anything reaching a DataLoader worker must be picklable.** Ultralytics pickles
+    the dataset — transforms included — to its workers (spawn on Windows). A class
+    created *inside a function* cannot be pickled: patch a method on the real class
+    instead of building a local subclass (see
+    `object_detection/albumentations_patch.py`). This only shows up in a real
+    training run, never in a unit test.
+15. **A config section nobody reads is worse than a missing one.** The
+    `albumentations:` block sat in the YOLO template for a long time being silently
+    ignored. When adding a config key, wire it *and* validate it in
+    `config_schemas.py`; when a library only warns about bad input (albumentations
+    drops unknown kwargs with a `UserWarning`), promote that warning to an error.
 
 ---
 
