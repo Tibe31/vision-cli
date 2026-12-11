@@ -1330,7 +1330,8 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
     if backend is None or backend.predictor_path is None:
         print(f"Type '{model_type}' has no dedicated UI.")
         return
-    env = backends.env_for(model_type, model.get("env"))
+    env_hint = None if chosen and chosen.get("run_dir") else model.get("env")
+    env = backends.env_for(model_type, env_hint)
     ui_app = SCRIPTS / "ui_app.py"
     print(f"\n Project: {commessa}\n Model: {modello}\n Type: {model_type}\n"
           f" Model file: {model_file}\n UI: http://127.0.0.1:{port}  (Ctrl+C to stop)\n")
@@ -1392,7 +1393,8 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
     if backend is None or backend.export_path is None:
         print(f"ERROR: no ONNX export for type '{model_type}'.")
         return
-    env = backends.env_for(model_type, model.get("env"))
+    env_hint = None if chosen and chosen.get("run_dir") else model.get("env")
+    env = backends.env_for(model_type, env_hint)
     print(f"\n Project: {commessa}\n Model: {modello}\n Type: {model_type}\n"
           f" Checkpoint: {chosen['checkpoint']}\n")
     args = [commessa, modello, chosen["checkpoint"]]
