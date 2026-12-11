@@ -740,6 +740,50 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
     cli_utils.run_in_env(env, SCRIPTS / script_rel, extra)
 
 
+def _test_exported_onnx_interactive() -> None:
+    model_path = Path(input("ONNX model file: ").strip().strip('"')).expanduser().resolve()
+    if not model_path.is_file() or model_path.suffix.lower() != ".onnx":
+        print(f"[ERROR] ONNX model file not found: {model_path}")
+        return
+    images = Path(input("Folder with images to test: ").strip().strip('"')).expanduser().resolve()
+    if not images.is_dir() or not any(
+        path.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
+        for path in images.rglob("*") if path.is_file()
+    ):
+        print(f"[ERROR] No supported images found in: {images}")
+        return
+    print("ONNX backend:\n  1. RF-DETR\n  2. Ultralytics YOLO")
+    backend_choice = input("Backend [1/2] (Enter = 1): ").strip()
+    backend_type = {"": "object_detection_rfdetr", "1": "object_detection_rfdetr",
+                    "2": "object_detection"}.get(backend_choice)
+    if backend_type is None:
+        print("[ERROR] Choose backend 1 or 2.")
+        return
+    device = input("Device [cpu/cuda] (Enter = automatic): ").strip().lower()
+    if device and device not in ("cpu", "cuda", "cuda:0"):
+        print("[ERROR] Device must be cpu, cuda, or cuda:0.")
+        return
+    backend = backends.get_backend(backend_type)
+    output = ARTIFACTS / "_demo" / f"{model_path.stem}_{uuid4().hex[:8]}"
+    args = ["_pretrained", model_path.stem, str(images), str(output), str(model_path),
+            "--model-path", str(model_path)]
+    if device:
+        args.extend(["--device", device])
+    print(f"\nModel: {model_path}\nImages: {images}\nOutput: {output}\n")
+    cli_utils.run_in_env(backends.env_for(backend_type, None), backend.test_path, args)
+
+
+def _demo_interactive() -> None:
+    print("1. Try a COCO-pretrained model\n2. Test an exported ONNX model")
+    choice = input("Choose an option [1/2] (Enter = 1): ").strip()
+    if choice in ("", "1"):
+        cmd_demo()
+    elif choice == "2":
+        _test_exported_onnx_interactive()
+    else:
+        print("[ERROR] Choose option 1 or 2.")
+
+
 def _run_checkpoint(models_dir: Path) -> Path | None:
     """Find the newest trained checkpoint in the given directory tree."""
     candidates = [path for pattern in ("best.pt", "checkpoint_best_total.pth", "best_model*.ckpt")
@@ -1938,7 +1982,7 @@ COMMANDS: list[Command] = [
             "Demo Pretrained Model (COCO)",
             run=lambda a: cmd_demo(images=a.images, backend=a.backend, variant=a.variant,
                                    output=a.output, conf=a.conf, task=a.task),
-            handler=cmd_demo, configure=_cfg_demo),
+            handler=cmd_demo, menu_handler=_demo_interactive, configure=_cfg_demo),
     Command("compare", "Train and compare backends on the same dataset", "12",
             "Compare Backends (compare: trains sequentially, then compares)",
             run=lambda a: cmd_compare(a.commessa, a.modello, backends_arg=a.backends_arg,

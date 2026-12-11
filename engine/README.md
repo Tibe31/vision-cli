@@ -284,6 +284,11 @@ INT8 requires calibration images. RF-DETR Atto, Femto, and Pico also support
 compact CPU ONNX export. The default destination is
 `data/artifacts/pretrained/<model>_<precision>.onnx`.
 
+Menu **11. Demo Pretrained Model (COCO)** also includes **Test an exported ONNX
+model**. Enter the ONNX file, an image folder, and whether it is an RF-DETR or
+Ultralytics model. Annotated results, labels, and timings are saved under
+`data/artifacts/_demo/`. This path needs no project configuration or training run.
+
 
 ## RF-DETR compact ONNX
 
