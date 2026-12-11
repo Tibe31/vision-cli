@@ -21,6 +21,7 @@ dependencies = [
     "opencv-python-headless",
     "openvino>=2026.2.1",
     "streamlit>=1.61.1",
+    "tensorboard",
 ]
 
 [tool.uv]
