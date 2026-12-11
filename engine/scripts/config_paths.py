@@ -28,6 +28,7 @@ Example::
 
 import os
 import sys
+from pathlib import Path
 
 # ---------------------------------------------------------------------------
 # .env support — load before reading environment variables
@@ -99,6 +100,20 @@ PATHS: dict[str, str] = {
         SCRIPTS_DIR, "segmentation", "onnx", "convert_to_onnx.py"
     ),
 }
+
+
+def project_config_path(commessa: str, modello: str) -> Path:
+    run = os.getenv("VISION_RUN_DIR")
+    if run:
+        return Path(run) / "config.yaml"
+    return Path(PATHS["data"]) / commessa / modello / "config.yaml"
+
+
+def project_artifacts_path(commessa: str, modello: str) -> Path:
+    run = os.getenv("VISION_RUN_DIR")
+    if run:
+        return Path(run)
+    return Path(PATHS["artifacts"]) / commessa / modello
 
 
 if __name__ == "__main__":

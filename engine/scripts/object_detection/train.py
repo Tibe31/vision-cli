@@ -32,7 +32,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 import pretrained_cache
-from config_paths import PATHS
+from config_paths import PATHS, project_artifacts_path, project_config_path
 from data_splitter import perform_auto_split
 from onnx_utils import add_onnx_metadata
 
@@ -132,7 +132,7 @@ def _export_onnx(best_pt: Path, config: dict, imgsz, metrics: dict,
 
 def train(args: argparse.Namespace) -> None:
     """Train an object-detection / segmentation model."""
-    cfg_path = Path(PATHS["data"]) / args.commessa / args.modello / "config.yaml"
+    cfg_path = project_config_path(args.commessa, args.modello)
     if not cfg_path.exists():
         raise FileNotFoundError(f"Configuration file not found at: {cfg_path}")
     with open(cfg_path) as f:
@@ -147,7 +147,7 @@ def train(args: argparse.Namespace) -> None:
     if model_name and not Path(model_name).suffix:
         model_name += ".pt"
     imgsz = config.get("imgsz", config.get("img", 640))
-    artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
+    artifacts_root = project_artifacts_path(args.commessa, args.modello)
     run_name = config.get("run_name", f"{args.commessa}_{args.modello}")
 
     data = _resolve_dataset(config, args.commessa, args.modello)

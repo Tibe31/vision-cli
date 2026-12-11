@@ -40,7 +40,7 @@ scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from config_paths import PATHS
+from config_paths import PATHS, project_artifacts_path, project_config_path
 from data_splitter import perform_auto_split
 from onnx_utils import add_onnx_metadata
 
@@ -145,7 +145,7 @@ def _export_onnx(model, config: dict, artifacts_root: Path, run_name: str) -> No
 
 def train(args: argparse.Namespace) -> None:
     """Train an RF-DETR object-detection model."""
-    cfg_path = Path(PATHS["data"]) / args.commessa / args.modello / "config.yaml"
+    cfg_path = project_config_path(args.commessa, args.modello)
     if not cfg_path.exists():
         raise FileNotFoundError(f"Configuration file not found at: {cfg_path}")
     with open(cfg_path) as f:
@@ -153,7 +153,7 @@ def train(args: argparse.Namespace) -> None:
 
     model_name = config.get("model", DEFAULT_VARIANT)
     names = config.get("names", {0: "oggetto"})
-    artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
+    artifacts_root = project_artifacts_path(args.commessa, args.modello)
     run_name = config.get("run_name", f"{args.commessa}_{args.modello}")
     output_dir = artifacts_root / "models" / run_name
 

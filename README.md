@@ -183,7 +183,7 @@ See the [engine test guide](engine/README.md#3--run-the-test-suite).
 
 `compare` is a **decision tool, not a fixed benchmark**: it trains each backend on
 **your** labelled dataset (same seeded split, same epochs), then writes
-`artifacts/<project>/<model>/compare/comparison.{md,json}` with the numbers that
+`artifacts/<project>/<model>/compare/<comparison-id>/comparison.{md,json}` with the numbers that
 actually drive the choice — accuracy, latency and size — plus a plain-language
 verdict. The table is therefore produced *on your data*, in this shape:
 
@@ -201,6 +201,18 @@ vision.bat compare <project> <model> --backends yolo11n,rfdetr_nano --epochs 50
 > **my** data?* — so the numbers are yours to generate, not a generic leaderboard.
 
 ---
+
+## Locate project results
+
+Run `vision.bat info <project> <model>` or choose **Project Info** (17) to see the
+resolved dataset, configuration, artifacts, and checkpoints.
+
+Each new comparison writes its report under
+`artifacts/<project>/<model>/compare/<comparison-id>/`. Each backend gets a
+directory under `runs/<run-id>/` in the same model's artifacts, with its effective
+configuration, generated splits, checkpoint, exports, and metrics. Use the run
+ID from `info` with `test`, `evaluate`, `export-onnx`, or `ui`.
+Standard training and historical runs use the existing paths.
 
 ## Data versioning (DVC)
 

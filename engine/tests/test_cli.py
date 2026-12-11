@@ -5,6 +5,7 @@ These cover the pure logic that used to live (untested) inside the
 resolution — now exercisable in plain Python.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -930,6 +931,58 @@ def test_backend_predictor_scripts_exist():
     for name, be in backends.REGISTRY.items():
         assert be.predictor is not None, f"{name}: manca il predictor"
         assert be.predictor_path.exists(), f"{name}: predictor mancante ({be.predictor_path})"
+
+
+def test_compare_keeps_run_config_and_metrics_isolated(tmp_path, monkeypatch, capsys):
+    data = tmp_path / "data"
+    artifacts = tmp_path / "artifacts"
+    project_dir = data / "smoke" / "model"
+    labels = project_dir / "dataset" / "labels"
+    labels.mkdir(parents=True)
+    (labels / "sample.txt").touch()
+    config = project_dir / "config.yaml"
+    config.write_text("model: yolo11n\n", encoding="utf-8")
+    metrics = artifacts / "smoke" / "model" / "metrics" / "metrics.json"
+    metrics.parent.mkdir(parents=True)
+    metrics.write_text("original metrics", encoding="utf-8")
+    monkeypatch.setattr(cli, "DATA", data)
+    monkeypatch.setattr(cli, "ARTIFACTS", artifacts)
+    monkeypatch.setattr(cli, "TEMPLATES", SCRIPTS_PATH.parents[1] / "data" / "templates")
+    monkeypatch.setattr(cli.model_selector, "choose_model",
+                        lambda *args: {"model": "model", "type": "object_detection"})
+    seen = []
+
+    def run_backend(env, script, args, *, run_dir):
+        assert config.read_text(encoding="utf-8") == "model: yolo11n\n"
+        assert metrics.read_text(encoding="utf-8") == "original metrics"
+        saved = cli.yaml.safe_load((run_dir / "config.yaml").read_text(encoding="utf-8"))
+        assert Path(saved["auto_split"]["output_dir"]) == run_dir / "tmp_split"
+        if script.name == "train.py":
+            seen.append(run_dir)
+            checkpoint = run_dir / "models" / run_dir.name / "best.pt"
+            checkpoint.parent.mkdir(parents=True)
+            checkpoint.write_bytes(b"checkpoint")
+        else:
+            assert args[2:] == ["--model-path", str(run_dir / "models" / run_dir.name / "best.pt")]
+            report = run_dir / "metrics" / "metrics.json"
+            report.parent.mkdir()
+            report.write_text(json.dumps({"metrics": {"mAP50": len(seen) / 10}}), encoding="utf-8")
+        return 0
+
+    monkeypatch.setattr(cli.cli_utils, "run_in_env", run_backend)
+    for _ in range(2):
+        cli.cmd_compare("smoke", "model", backends_arg="yolo11n,yolov8n", epochs=1)
+
+    assert len(set(seen)) == 4
+    project_artifacts = artifacts / "smoke" / "model"
+    reports = sorted(project_artifacts.glob("compare/*/comparison.json"))
+    assert len(reports) == 2
+    assert {row["mAP50"] for report in reports
+            for row in json.loads(report.read_text(encoding="utf-8"))["results"]} == {0.1, 0.2, 0.3, 0.4}
+    cli.cmd_info("smoke", "model")
+    output = capsys.readouterr().out
+    assert f"Config: {config}" in output
+    assert all(f"Run {run_dir.name}:" in output for run_dir in seen)
 
 
 def test_menu_keys_are_contiguous_from_one():

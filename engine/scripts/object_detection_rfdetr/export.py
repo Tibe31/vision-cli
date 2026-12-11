@@ -30,7 +30,7 @@ scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from config_paths import PATHS
+from config_paths import project_artifacts_path
 
 from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
 
@@ -38,7 +38,7 @@ from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
 def export_to_onnx(commessa: str, modello: str, checkpoint: str, *,
                    compact_cpu: bool = False, size_limit_bytes: int | None = None) -> Path:
     """Export the checkpoint in standard or compact CPU ONNX format and return its path."""
-    onnx_dir = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
+    onnx_dir = project_artifacts_path(commessa, modello) / "onnx_models"
     onnx_dir.mkdir(parents=True, exist_ok=True)
     run_name = Path(checkpoint).parent.name or Path(checkpoint).stem
     final_onnx = onnx_dir / f"{run_name}_best.onnx"

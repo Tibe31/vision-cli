@@ -20,7 +20,7 @@ scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from config_paths import PATHS
+from config_paths import project_artifacts_path, project_config_path
 
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
@@ -28,7 +28,7 @@ from ultralytics import YOLO  # noqa: E402
 
 
 def _imgsz(commessa: str, modello: str):
-    cfg_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
+    cfg_path = project_config_path(commessa, modello)
     try:
         cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
@@ -43,9 +43,10 @@ def main() -> int:
     parser.add_argument("checkpoint", help="Path to the .pt checkpoint to export.")
     args = parser.parse_args()
 
-    onnx_dir = Path(PATHS["artifacts"]) / args.commessa / args.modello / "onnx_models"
+    onnx_dir = project_artifacts_path(args.commessa, args.modello) / "onnx_models"
     onnx_dir.mkdir(parents=True, exist_ok=True)
-    out_path = onnx_dir / f"{Path(args.checkpoint).stem}.onnx"
+    stem = f"{onnx_dir.parent.name}_best" if os.getenv("VISION_RUN_DIR") else Path(args.checkpoint).stem
+    out_path = onnx_dir / f"{stem}.onnx"
 
     try:
         exported = Path(YOLO(str(args.checkpoint)).export(

@@ -1,5 +1,4 @@
 import argparse
-import glob
 import os
 import sys
 from pathlib import Path
@@ -115,14 +114,15 @@ def main():
                 eprint("ERROR: The model name is required for this stage.")
                 sys.exit(1)
 
-            onnx_models_path = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
-            if not onnx_models_path.exists():
-                raise FileNotFoundError(f"The 'onnx_models' folder does not exist in: {onnx_models_path}")
-
-            eprint(f"\nLooking for ONNX models in: {onnx_models_path}")
-            candidates = glob.glob(str(onnx_models_path / "**/*.onnx"), recursive=True)
+            artifacts = Path(PATHS["artifacts"]) / commessa / modello
+            onnx_models_path = artifacts / "onnx_models"
+            eprint(f"\nLooking for ONNX models in: {artifacts}")
+            candidates = [
+                *onnx_models_path.rglob("*.onnx"),
+                *(artifacts / "runs").glob("*/onnx_models/*.onnx"),
+            ]
             item_list = sorted(
-                (path for path in candidates if not path.lower().endswith(COMPACT_ONNX_SUFFIX)),
+                (path for path in candidates if not path.name.lower().endswith(COMPACT_ONNX_SUFFIX)),
                 key=os.path.getctime, reverse=True,
             )
             item_type_str = "model (.onnx)"

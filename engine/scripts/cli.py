@@ -33,12 +33,15 @@ shown (missing flags fall back to defaults) — scriptable and CI-friendly::
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import shutil
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
 import yaml
 
@@ -504,6 +507,7 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     if not _check_model_config(commessa, model):
         return
 
+    run_dir = chosen.get("run_dir") if chosen else None
     test_folder = ARTIFACTS / commessa / modello / "test_folder"
     output_path = ARTIFACTS / commessa / modello / "output"
     model_path = ARTIFACTS / commessa / modello / "models"
@@ -513,7 +517,12 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     # a later re-training can produce a different split, so an auto-filled folder
     # is refreshed to track the latest one — while a user-provided test folder
     # (no marker) is never touched.
-    if backend.needs_test_folder:
+    if run_dir is not None:
+        output_path = run_dir / "output"
+        auto_filled = (test_folder / ".auto_from_val_split").exists()
+        if auto_filled or not test_folder.is_dir() or not any(test_folder.iterdir()):
+            test_folder = run_dir / "tmp_split" / "val" / "images"
+    elif backend.needs_test_folder:
         val_split = _val_split_dir(commessa, modello)
         marker = test_folder / ".auto_from_val_split"
         # "Missing" must include *empty*: `new` scaffolds an empty test_folder, so
@@ -562,7 +571,8 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         return
 
     cli_utils.run_in_env(
-        env, script, [commessa, modello, str(test_folder), str(output_path), str(model_path), *extra]
+        env, script, [commessa, modello, str(test_folder), str(output_path), str(model_path), *extra],
+        **_run_context(chosen),
     )
 
 
@@ -622,7 +632,7 @@ def cmd_evaluate(commessa: str | None = None, modello: str | None = None,
         extra += ["--model-path", model_file]
     if split:
         extra += ["--split", split]
-    cli_utils.run_in_env(env, script, [commessa, modello, *extra])
+    cli_utils.run_in_env(env, script, [commessa, modello, *extra], **_run_context(chosen))
 
 
 # Standalone COCO-pretrained playground: backend -> (uv env, demo script).
@@ -750,7 +760,7 @@ def _find_openvino(ov_dir: Path, name: str) -> str | None:
 
 
 def _discover_models(commessa: str, modello: str, project_type: str) -> list:
-    """List every trained model under the project's ``models/`` dir.
+    """List trained models from the project and its isolated comparisons.
 
     Handles both layouts: a run **sub-directory** holding a checkpoint
     (Ultralytics YOLO / RF-DETR, incl. ``compare`` runs) and a **flat**
@@ -762,16 +772,15 @@ def _discover_models(commessa: str, modello: str, project_type: str) -> list:
     models_dir = ARTIFACTS / commessa / modello / "models"
     onnx_dir = ARTIFACTS / commessa / modello / "onnx_models"
     ov_dir = ARTIFACTS / commessa / modello / "openvino_models"
-    if not models_dir.is_dir():
-        return []
-    found: dict[str, Path] = {}  # run/model name -> checkpoint
-    for entry in models_dir.iterdir():
-        if entry.is_dir():
-            ckpt = _run_checkpoint(models_dir, entry.name)
-            if ckpt is not None:
-                found[entry.name] = ckpt
-        elif entry.suffix.lower() in (".pt", ".pth", ".ckpt"):
-            found.setdefault(entry.stem, entry)
+    found: dict[str, Path] = {}
+    if models_dir.is_dir():
+        for entry in models_dir.iterdir():
+            if entry.is_dir():
+                ckpt = _run_checkpoint(models_dir, entry.name)
+                if ckpt is not None:
+                    found[entry.name] = ckpt
+            elif entry.suffix.lower() in (".pt", ".pth", ".ckpt"):
+                found.setdefault(entry.stem, entry)
     runs = [{"run_name": name,
              "model_type": _infer_model_type(project_type, ckpt),
              "checkpoint": str(ckpt),
@@ -779,10 +788,58 @@ def _discover_models(commessa: str, modello: str, project_type: str) -> list:
              "openvino": _find_openvino(ov_dir, name),
              "_mtime": ckpt.stat().st_mtime}
             for name, ckpt in found.items()]
+    runs_dir = models_dir.parent / "runs"
+    if runs_dir.is_dir():
+        for run_dir in runs_dir.iterdir():
+            name = run_dir.name
+            if not (run_dir / "config.yaml").is_file():
+                continue
+            ckpt = _run_checkpoint(run_dir / "models", name)
+            if ckpt is None:
+                continue
+            runs.append({
+                "run_name": name,
+                "model_type": _infer_model_type(project_type, ckpt),
+                "checkpoint": str(ckpt),
+                "onnx": _find_onnx(run_dir / "onnx_models", name),
+                "openvino": _find_openvino(run_dir / "openvino_models", name),
+                "run_dir": run_dir,
+                "_mtime": ckpt.stat().st_mtime,
+            })
     runs.sort(key=lambda r: r["_mtime"], reverse=True)
     for r in runs:
         r.pop("_mtime", None)
     return runs
+
+
+def _run_context(run: dict | None) -> dict:
+    if run and "run_dir" in run:
+        return {"run_dir": run["run_dir"]}
+    return {}
+
+
+def cmd_info(commessa: str | None = None, modello: str | None = None) -> None:
+    """Show the resolved project paths and trained runs."""
+    if commessa is None:
+        commessa = _select_commessa()
+    if not commessa:
+        return
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
+        return
+
+    modello = model["model"]
+    project_dir = DATA / commessa / modello
+    print(f"Project: {commessa}/{modello} ({model['type']})")
+    print(f"Dataset: {(project_dir / 'dataset').resolve()}")
+    config_file = model.get("config_file") or project_dir / "config.yaml"
+    print(f"Config: {(DATA / config_file).resolve()}")
+    print(f"Artifacts: {(ARTIFACTS / commessa / modello).resolve()}")
+    runs = _discover_models(commessa, modello, model["type"])
+    if not runs:
+        print("No trained runs found.")
+    for run in runs:
+        print(f"Run {run['run_name']}: {run['checkpoint']}")
 
 
 def _select_run(runs: list, modello: str, run_arg: str | None,
@@ -912,17 +969,7 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
         print(f"[ERROR] config.yaml not found: {cfg_path}")
         return
     base_config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
-    original_cfg_text = cfg_path.read_text(encoding="utf-8")
     artifacts_root = ARTIFACTS / commessa / modello
-    metrics_dir = artifacts_root / "metrics"
-    metrics_json = metrics_dir / "metrics.json"
-    # compare reuses each backend's per-model evaluate, which writes into the
-    # project's own metrics/ (metrics.json + a val_run/ from YOLO). Snapshot that
-    # state so we can restore it afterwards — the authoritative comparison lives
-    # in compare/, and the project's metrics/ must not be left holding one
-    # backend's stale numbers.
-    original_metrics = metrics_json.read_text(encoding="utf-8") if metrics_json.exists() else None
-    val_run_existed = (metrics_dir / "val_run").exists()
 
     # Shared epoch count — the same for every backend, or the comparison is unfair
     # (each template default differs). Prompt in the menu; default when scripted.
@@ -938,63 +985,51 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
     print("SEQUENTIAL TRAINING of each backend, then comparison (one GPU: parallel "
           "would OOM and skew the timing).\n")
 
+    comparison_id = uuid4().hex[:12]
+    split = base_config.get("auto_split") or {}
     results: list = []
-    try:
-        for backend in backend_list:
-            model_type = compare_utils.model_type_for_backend(backend)
-            be = backends.get_backend(model_type)
-            if be is None:
-                print(f"[WARN] backend '{backend}' -> unknown type '{model_type}', skipping.")
-                continue
-            env = backends.env_for(model_type, None)
-            run_name = f"cmp_{backend}".replace("/", "_").replace(".", "_")
-
-            # Generate this backend's config (native format + shared params) and
-            # write it in place; restored from original_cfg_text in `finally`.
-            cfg = compare_utils.build_backend_config(
-                model_type, backend, base_config, run_name, TEMPLATES,
-                epochs=epochs, seed=int((base_config.get("auto_split") or {}).get("seed", 42)),
+    for index, backend in enumerate(backend_list, start=1):
+        model_type = compare_utils.model_type_for_backend(backend)
+        be = backends.get_backend(model_type)
+        env = backends.env_for(model_type, None)
+        slug = re.sub(r"[^a-zA-Z0-9_-]", "_", backend)[:40]
+        run_name = f"cmp_{slug}_{comparison_id}_{index}"
+        run_dir = (artifacts_root / "runs" / run_name).resolve()
+        run_dir.mkdir(parents=True)
+        cfg = compare_utils.build_backend_config(
+            model_type, backend, base_config, run_name, TEMPLATES,
+            epochs=epochs, seed=int(split.get("seed", 42)),
+        )
+        cfg["auto_split"].update({
+            "output_dir": str(run_dir / "tmp_split"),
+            "val_split": split.get("val_split", 0.1),
+            "test_split": split.get("test_split", 0.0),
+        })
+        (run_dir / "config.yaml").write_text(
+            yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8",
+        )
+        row = {"backend": backend, "model_type": model_type, "run_name": run_name,
+               "run_dir": str(run_dir)}
+        results.append(row)
+        print(f"\n=== [{backend}] type={model_type} env={env} run={run_name} ===")
+        rc = cli_utils.run_in_env(env, be.train_path, [commessa, modello], run_dir=run_dir)
+        ckpt = _run_checkpoint(run_dir / "models", run_name)
+        if rc or not ckpt:
+            print(f"[WARN] No usable training result for '{backend}' (exit code {rc}).")
+            continue
+        row["checkpoint"] = str(ckpt)
+        row["size_mb"] = ckpt.stat().st_size / (1024 * 1024)
+        if be.evaluate_path:
+            rc = cli_utils.run_in_env(
+                env, be.evaluate_path, [commessa, modello, "--model-path", str(ckpt)],
+                run_dir=run_dir,
             )
-            cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
-
-            print(f"\n=== [{backend}] type={model_type} env={env} run={run_name} ===")
-            rc = cli_utils.run_in_env(env, be.train_path, [commessa, modello])
-            if rc != 0:
-                print(f"[WARN] training of '{backend}' failed (rc={rc}); skipping.")
-                results.append({"backend": backend})
-                continue
-            # Remove any prior metrics.json so a failed evaluate can't leave the
-            # previous backend's numbers to be misread as this one's.
-            if metrics_json.exists():
-                metrics_json.unlink()
-            if be.evaluate_path:
-                cli_utils.run_in_env(env, be.evaluate_path, [commessa, modello])
-
-            row = {"backend": backend, "model_type": model_type, "run_name": run_name}
-            if metrics_json.exists():
-                import json
-                data = json.loads(metrics_json.read_text(encoding="utf-8")).get("metrics", {})
-                row["mAP50"] = data.get("mAP50")
-                row["mAP50_95"] = data.get("mAP50-95")
-                row["ms_per_image"] = data.get("inference_ms_per_image")
-            # Record the checkpoint so the model stays selectable for test/evaluate.
-            ckpt = _run_checkpoint(artifacts_root / "models", run_name)
-            row["checkpoint"] = str(ckpt) if ckpt else None
-            row["size_mb"] = ckpt.stat().st_size / (1024 * 1024) if ckpt else None
-            results.append(row)
-    finally:
-        cfg_path.write_text(original_cfg_text, encoding="utf-8")  # always restore
-        # Restore the project's metrics/ to its pre-compare state: the leftover
-        # metrics.json would otherwise describe a throwaway cmp_* run, not the
-        # project's real model.
-        if original_metrics is not None:
-            metrics_json.parent.mkdir(parents=True, exist_ok=True)
-            metrics_json.write_text(original_metrics, encoding="utf-8")
-        elif metrics_json.exists():
-            metrics_json.unlink()
-        val_run = metrics_dir / "val_run"
-        if val_run.exists() and not val_run_existed:
-            shutil.rmtree(val_run, ignore_errors=True)
+            metrics_json = run_dir / "metrics" / "metrics.json"
+            if rc == 0 and metrics_json.is_file():
+                metrics = json.loads(metrics_json.read_text(encoding="utf-8")).get("metrics", {})
+                row["mAP50"] = metrics.get("mAP50")
+                row["mAP50_95"] = metrics.get("mAP50-95")
+                row["ms_per_image"] = metrics.get("inference_ms_per_image")
 
     if not results:
         print("[ERROR] No results collected.")
@@ -1005,9 +1040,8 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
     print("\n" + table + "\n\n" + verdict)
 
     # Persist the comparison report.
-    out_dir = artifacts_root / "compare"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    import json
+    out_dir = artifacts_root / "compare" / comparison_id
+    out_dir.mkdir(parents=True)
     (out_dir / "comparison.json").write_text(
         json.dumps({"task": task, "commessa": commessa, "modello": modello,
                     "results": results}, indent=2), encoding="utf-8")
@@ -1268,6 +1302,7 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
     modello = model.get("model")
     project_type = model.get("type")
 
+    chosen = None
     if project_type == "anomaly_detection":
         # Anomaly runs on the exported ONNX + metadata.json (no models/ discovery).
         model_type = project_type
@@ -1303,7 +1338,7 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
         env, ui_app,
         ["--predictor", str(backend.predictor_path), "--commessa", commessa,
          "--modello", modello, "--model-file", model_file],
-        port=port,
+        port=port, **_run_context(chosen),
     )
 
 
@@ -1365,7 +1400,7 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
         args.append("--compact-cpu")
     if size_limit_bytes is not None:
         args.extend(["--size-limit-bytes", str(size_limit_bytes)])
-    status = cli_utils.run_in_env(env, backend.export_path, args)
+    status = cli_utils.run_in_env(env, backend.export_path, args, **_run_context(chosen))
     if status and non_interactive:
         raise SystemExit(status)
 
@@ -1394,10 +1429,21 @@ def cmd_export_openvino(commessa: str | None = None) -> None:
     ov_path, onnx_name = result.split(";", 1)
     print(f"--- OpenVINO export complete: {ov_path}")
 
-    # Locate a non-empty validation dataset for quantization calibration.
+    # Locate calibration images from the run that produced the export.
+    project_artifacts = ARTIFACTS / commessa / modello
+    ov_file = Path(ov_path).resolve()
+    selected_run = next(
+        (run for run in _discover_models(commessa, modello, _model_type_for(commessa, modello))
+         if run.get("run_dir") and run.get("openvino") and Path(run["openvino"]).resolve() == ov_file),
+        None,
+    )
+    export_root = selected_run["run_dir"] if selected_run else project_artifacts
+    candidates = (export_root / "tmp_split" / "val",) if selected_run else (
+        DATA / commessa / modello / "dataset" / "val",
+        DATA / commessa / modello / "tmp_split" / "val",
+    )
     val_dataset = ""
-    for cand in (DATA / commessa / modello / "dataset" / "val",
-                 DATA / commessa / modello / "tmp_split" / "val"):
+    for cand in candidates:
         if cand.is_dir() and any(cand.iterdir()):
             val_dataset = str(cand)
             break
@@ -1418,12 +1464,12 @@ def cmd_export_openvino(commessa: str | None = None) -> None:
         )
         return
 
-    quant_out = ARTIFACTS / commessa / modello / "quantized_models" / onnx_name
+    quant_out = export_root / "quantized_models" / onnx_name
     quant_script = SCRIPTS / "openvino_export" / "quant_openvino.py"
 
     # Calibrate on data preprocessed the way the model is actually fed: the
     # normalization profile is model-type metadata (see backends.Backend).
-    model_type = _model_type_for(commessa, modello)
+    model_type = selected_run["model_type"] if selected_run else _model_type_for(commessa, modello)
     backend = backends.get_backend(model_type) if model_type else None
     normalization = backend.calib_normalization if backend else "imagenet"
 
@@ -1734,6 +1780,9 @@ COMMANDS: list[Command] = [
             run=lambda a: cmd_ui(a.commessa, a.modello, port=a.port, run=a.run,
                                  demo=a.demo, backend=a.backend, variant=a.variant, task=a.task),
             handler=cmd_ui, configure=_cfg_ui),
+    Command("info", "Show project paths and trained runs", "17", "Project Info",
+            run=lambda a: cmd_info(a.commessa, a.modello),
+            handler=cmd_info, configure=_add_commessa_modello),
 ]
 
 COMMANDS_BY_NAME = {c.name: c for c in COMMANDS}

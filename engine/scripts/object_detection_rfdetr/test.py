@@ -31,7 +31,7 @@ scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from config_paths import PATHS
+from config_paths import project_config_path
 
 from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
 from object_detection_rfdetr.yolo_coco import is_segmentation
@@ -126,7 +126,7 @@ def _gather_images(images_path) -> list:
 
 def _read_config(commessa: str, modello: str) -> dict:
     """Read the project config.yaml (empty dict if missing/invalid)."""
-    cfg_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
+    cfg_path = project_config_path(commessa, modello)
     if not cfg_path.exists():
         return {}
     try:

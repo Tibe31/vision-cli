@@ -37,12 +37,12 @@ The refactor had three goals, each of which shaped the current architecture:
 
 ## Repository layout: two lifecycles, one repo
 
-The engine (code) and the data (datasets/artifacts) live in one monorepo but in
-two top-level directories with **different lifecycles**:
-
-- **git** versions `engine/` (code).
-- **DVC** versions `data/` (datasets): git stores only the small `.dvc` pointer
-  files; the image blobs live in a DVC remote (`data/dvc_storage/` by default).
+- **Git** versions the engine, templates, environment locks and DVC pointers.
+- **DVC** snapshots projects under `data/data/`. Dataset blobs live in the
+  configured DVC remote (`data/dvc_storage/` by default).
+- **Local artifacts** live under `data/artifacts/`, outside Git. New
+  comparisons keep their backend runs under `runs/<run-id>/` within the
+  model's artifacts.
 
 YOLO (`dataset/{images,labels}`) is the **single source of truth** for
 annotations; any COCO export is a derived deliverable, never a second master
@@ -246,7 +246,10 @@ plausible number.
 dataset (shared seeded auto-split, shared `--epochs`) and reports accuracy vs
 latency vs size with a plain-language trade-off verdict. It is **sequential by
 design** — one GPU, so parallel training would OOM and falsify the timing. The
-project's own config is restored in a `finally` block after the run.
+effective config, split, checkpoint, exports, and metrics are stored per run.
+Subprocesses receive the run directory through `VISION_RUN_DIR` and read the
+original dataset through the normal data root. Each comparison writes a
+separate report under `compare/<comparison-id>/`.
 
 ---
 

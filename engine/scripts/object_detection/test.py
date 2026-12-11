@@ -21,7 +21,7 @@ scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from config_paths import PATHS
+from config_paths import project_config_path
 from shared_utils import select_model_interactively
 
 # Disable Ultralytics' runtime auto-install (hangs offline / on flaky networks);
@@ -48,7 +48,7 @@ def get_parser() -> argparse.ArgumentParser:
 
 def _imgsz_from_config(commessa: str, modello: str):
     """Read the inference image size from the project config.yaml, if present."""
-    cfg_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
+    cfg_path = project_config_path(commessa, modello)
     if not cfg_path.exists():
         return None
     try:
@@ -64,7 +64,7 @@ def _imgsz_from_config(commessa: str, modello: str):
 
 def _read_config(commessa: str, modello: str) -> dict:
     """Load the project config.yaml (or {} if missing/invalid)."""
-    cfg_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
+    cfg_path = project_config_path(commessa, modello)
     try:
         with open(cfg_path) as f:
             return yaml.safe_load(f) or {}

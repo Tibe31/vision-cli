@@ -61,7 +61,7 @@ def resolve_python(env_name: str) -> Optional[Path]:
     return venv_py
 
 
-def _task_env(venv_python: Optional[Path] = None) -> dict:
+def _task_env(venv_python: Optional[Path] = None, run_dir: Optional[Path] = None) -> dict:
     """Build the environment for a task subprocess.
 
     Two adjustments over the inherited environment:
@@ -79,6 +79,8 @@ def _task_env(venv_python: Optional[Path] = None) -> dict:
     with — the same result activation would give.
     """
     env = os.environ.copy()
+    if run_dir is not None:
+        env["VISION_RUN_DIR"] = str(run_dir.resolve())
     existing_pp = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{SCRIPTS_DIR}{os.pathsep}{existing_pp}" if existing_pp else str(SCRIPTS_DIR)
     if venv_python is not None:
@@ -88,7 +90,8 @@ def _task_env(venv_python: Optional[Path] = None) -> dict:
     return env
 
 
-def run_in_env(env_name: str, script: Path, args: Sequence[str], cwd: Optional[Path] = None) -> int:
+def run_in_env(env_name: str, script: Path, args: Sequence[str], cwd: Optional[Path] = None,
+               *, run_dir: Optional[Path] = None) -> int:
     """Run ``script`` with ``args`` using the interpreter of ``env_name``.
 
     Ensures ``scripts/`` is importable (PYTHONPATH) and the env's console scripts
@@ -99,10 +102,11 @@ def run_in_env(env_name: str, script: Path, args: Sequence[str], cwd: Optional[P
     if python is None:
         return 1
     cmd = [str(python), str(script), *[str(a) for a in args]]
-    return subprocess.run(cmd, env=_task_env(python), cwd=str(cwd) if cwd else None).returncode
+    return subprocess.run(cmd, env=_task_env(python, run_dir), cwd=str(cwd) if cwd else None).returncode
 
 
-def run_streamlit(env_name: str, app_path: Path, args: Sequence[str], port: int = 8501) -> int:
+def run_streamlit(env_name: str, app_path: Path, args: Sequence[str], port: int = 8501,
+                  *, run_dir: Optional[Path] = None) -> int:
     """Launch a Streamlit app (``streamlit run``) with the interpreter of ``env_name``.
 
     Runs ``python -m streamlit run <app> --server.port <port> -- <args>`` so the
@@ -119,7 +123,7 @@ def run_streamlit(env_name: str, app_path: Path, args: Sequence[str], port: int 
         "--browser.gatherUsageStats", "false",
         "--", *[str(a) for a in args],
     ]
-    return subprocess.run(cmd, env=_task_env(python)).returncode
+    return subprocess.run(cmd, env=_task_env(python, run_dir)).returncode
 
 
 def run_capture(env_name: str, script: Path, args: Sequence[str]) -> Optional[str]:

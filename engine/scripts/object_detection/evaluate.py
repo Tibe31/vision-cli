@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 import yaml
-from config_paths import PATHS
+from config_paths import PATHS, project_artifacts_path, project_config_path
 from eval_utils import newest_file, resolve_split_dir, save_report
 
 # No runtime auto-install (see train.py); everything needed is pinned.
@@ -42,15 +42,16 @@ def get_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = get_parser().parse_args()
     data_root = Path(PATHS["data"]) / args.commessa / args.modello
-    artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
+    artifacts_root = project_artifacts_path(args.commessa, args.modello)
 
-    with open(data_root / "config.yaml") as f:
+    with open(project_config_path(args.commessa, args.modello)) as f:
         config = yaml.safe_load(f) or {}
 
-    split_dir = resolve_split_dir([
+    candidates = [artifacts_root / "tmp_split" / args.split] if os.getenv("VISION_RUN_DIR") else [
         data_root / "tmp_split" / args.split,
         data_root / "dataset" / args.split,
-    ])
+    ]
+    split_dir = resolve_split_dir(candidates)
     if split_dir is None or not (split_dir / "images").is_dir():
         print(f"[ERROR] No labelled split '{args.split}' with images/labels found "
               f"(looked in tmp_split and dataset). Run a training with auto_split first.")

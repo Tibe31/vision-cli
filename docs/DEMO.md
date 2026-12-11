@@ -36,7 +36,7 @@ asset (it shows the whole feature set at a glance) and needs no model or data:
   boxes/labels (from `vision.bat ui ...`); a segmentation or anomaly example
   works well too.
 - `docs/compare.png` *(optional)* — the `compare` trade-off table (terminal or
-  the written `artifacts/<c>/<m>/compare/comparison.md`).
+  the written `artifacts/<c>/<m>/compare/<comparison-id>/comparison.md`).
 
 ## 3. Results table (README)
 Run `compare` on a **public** dataset (e.g. a small COCO subset) so the numbers
@@ -44,7 +44,7 @@ are reproducible, then paste them into the *Results* table in the README:
 ```bat
 vision.bat compare <commessa> <modello> --backends yolo11n,rfdetr_nano --epochs 50
 ```
-The numbers are written to `artifacts/<commessa>/<modello>/compare/comparison.md`.
+The numbers are written to `artifacts/<commessa>/<modello>/compare/<comparison-id>/comparison.md`.
 
 ## 4. Turn it on
 1. Drop the files into `docs/` with the names above.
