@@ -44,8 +44,8 @@ The refactor had three goals, each of which shaped the current architecture:
   training jobs and comparisons keep their runs under `runs/<run-id>/` within the
   model's artifacts. Each run owns its configuration snapshot and its `models/`
   directory. Backends can keep their native checkpoint filenames because the
-  run directory already isolates them. The corresponding split and COCO input
-  directories live under `data/dataset_views/<project>/<model>/<run-id>/`.
+  run directory already isolates them. The run stores automatic split membership in
+  `split.json`. Backends materialize split and COCO layouts in temporary storage.
   See the [checkpoint layout by task](../engine/README.md#training-checkpoints).
 
 YOLO (`dataset/{images,labels}`) is the **single source of truth** for

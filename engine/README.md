@@ -221,10 +221,11 @@ augmentation:
 ## Runs and inference reports
 
 Training writes a configuration snapshot, checkpoints, exports and evaluation
-metrics under `artifacts/<project>/<model>/runs/<run-id>/`. Generated splits and RF-DETR COCO inputs live under
-`data/dataset_views/<project>/<model>/<run-id>/`. The splitter uses hard links
-where supported and symbolic links otherwise. Keep this directory available for
-evaluation and calibration. Place custom inference inputs in the project's
+metrics under `artifacts/<project>/<model>/runs/<run-id>/`. For automatic splits,
+`split.json` records dataset-relative paths and split membership. Keep the source
+files at those paths for later evaluation and INT8 calibration. Backend input
+folders and RF-DETR COCO layouts use temporary links for the command lifetime.
+Place custom inference inputs in the project's
 `test_folder/` or pass `--images`. Older runs can read their original split paths.
 
 ### Training checkpoints

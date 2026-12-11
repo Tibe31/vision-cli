@@ -42,9 +42,10 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 import yaml
-from config_paths import PATHS, project_artifacts_path, project_config_path, run_split_dir
+from config_paths import PATHS, project_artifacts_path, project_config_path
 from eval_utils import newest_file, resolve_split_dir, save_report
 from inference_timing import InferenceTimings, synchronized_time
+from split_storage import run_split_dir
 
 from object_detection_rfdetr.test import timed_prediction
 from object_detection_rfdetr.yolo_coco import is_segmentation

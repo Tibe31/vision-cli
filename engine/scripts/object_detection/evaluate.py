@@ -20,9 +20,10 @@ import tempfile
 from pathlib import Path
 
 import yaml
-from config_paths import PATHS, project_artifacts_path, project_config_path, run_split_dir
+from config_paths import PATHS, project_artifacts_path, project_config_path
 from eval_utils import newest_file, resolve_split_dir, save_report
 from inference_timing import InferenceTimings
+from split_storage import run_split_dir
 
 # No runtime auto-install (see train.py); everything needed is pinned.
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")

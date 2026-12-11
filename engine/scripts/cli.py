@@ -56,12 +56,13 @@ import compare_utils
 import create_project
 import dataset_check
 import model_selector
-from config_paths import PATHS, dataset_view_dir, run_split_dir
+from config_paths import PATHS
 from object_detection_rfdetr.variants import (
     COMPACT_ONNX_SUFFIX,
     DETECTION_VARIANTS,
     SEGMENTATION_VARIANTS,
 )
+from split_storage import input_scope, run_split_dir
 
 SCRIPTS = Path(PATHS["scripts"])
 DATA = Path(PATHS["data"])
@@ -385,9 +386,6 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
         config["run_name"] = run_dir.name
     if model_type == "anomaly_detection":
         config.setdefault("visualization", {})["show_images"] = False
-    split = config.get("auto_split")
-    if split and split.get("enabled"):
-        split["output_dir"] = str(dataset_view_dir(DATA / commessa / modello, run_dir) / "tmp_split")
     (run_dir / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
     print(f"Run: {run_dir.name}\nArtifacts: {run_dir}")
 
@@ -434,6 +432,7 @@ def _test_images_source(val_split: Path) -> Path:
     return images if images.is_dir() else val_split
 
 
+@input_scope()
 def cmd_test(commessa: str | None = None, modello: str | None = None,
              conf_thres: float | None = None, model_file: str | None = None,
              input_size: list | None = None, mode: str | None = None,
@@ -1045,7 +1044,6 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
             epochs=epochs, seed=int(split.get("seed", 42)),
         )
         cfg["auto_split"].update({
-            "output_dir": str(dataset_view_dir(DATA / commessa / modello, run_dir) / "tmp_split"),
             "val_split": split.get("val_split", 0.1),
             "test_split": split.get("test_split", 0.0),
         })
@@ -1386,6 +1384,7 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
     )
 
 
+@input_scope()
 def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
                     run: str | None = None, compact_cpu: bool = False,
                     size_limit_bytes: int | None = None, precision: str | None = None,
@@ -1488,8 +1487,10 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
         else:
             if calibration_images:
                 images = Path(calibration_images).resolve()
-            elif chosen.get("run_dir") and (run_split_dir(DATA / commessa / modello, chosen["run_dir"]) / "val").is_dir():
+            elif chosen.get("run_dir"):
                 images = run_split_dir(DATA / commessa / modello, chosen["run_dir"]) / "val"
+                if not images.is_dir():
+                    images = DATA / commessa / modello / "dataset" / "val"
             else:
                 images = _val_split_dir(commessa, modello)
                 if not images.is_dir():
@@ -1502,6 +1503,7 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
         raise SystemExit(status)
 
 
+@input_scope()
 def cmd_export_openvino(commessa: str | None = None) -> None:
     """Export to OpenVINO and quantize (three-stage flow, as in the BAT)."""
     if commessa is None:

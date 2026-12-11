@@ -220,8 +220,9 @@ anomaly detection and RF-DETR save their checkpoints directly in `models/`.
 Ultralytics YOLO saves detection and instance segmentation weights in
 `models/weights/`. See the [checkpoint filenames by task](engine/README.md#training-checkpoints).
 
-Dataset images live under the data root. Training splits and the RF-DETR COCO
-layout use links under `data/dataset_views/<project>/<model>/<run-id>/`.
+Dataset images live in the project dataset. For automatic splits, each run saves
+its file list in `split.json`. Backends build their input folders in the system
+temporary directory and release them when the command finishes.
 Inference writes predictions, timing reports and task-specific visualizations
 under artifacts. Classification records per-image scores in `predictions.json`.
 

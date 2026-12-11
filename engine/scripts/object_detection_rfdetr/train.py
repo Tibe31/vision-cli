@@ -42,13 +42,13 @@ if scripts_dir not in sys.path:
 
 from config_paths import (
     PATHS,
-    dataset_view_dir,
     project_artifacts_path,
     project_config_path,
     training_models_path,
 )
 from data_splitter import perform_auto_split
 from onnx_utils import add_onnx_metadata
+from split_storage import temporary_input_dir
 
 from object_detection_rfdetr.yolo_coco import (
     VARIANT_ALIASES,
@@ -86,7 +86,7 @@ def _resolve_splits(config: dict, commessa: str, modello: str) -> dict:
     """Resolve per-split ``(images_dir, labels_dir)`` pairs for the COCO converter.
 
     Honours ``auto_split`` (delegated to the shared ``data_splitter``, which
-    returns the ``images`` dirs — the sibling ``labels`` dir is derived).
+    returns the ``images`` dirs â€” the sibling ``labels`` dir is derived).
     Otherwise falls back to the standard ``dataset/<split>/{images,labels}``.
     Keys use RF-DETR's split names (``train``/``valid``/``test``).
     """
@@ -126,7 +126,7 @@ def _export_onnx(model, config: dict, artifacts_root: Path, run_name: str) -> No
 
     export_dir = onnx_dir / f"{run_name}_export"
     # verbose=False: don't dump the whole ONNX graph to stdout (hundreds of
-    # illegible lines) — it also sets torch.onnx/export logging to "error".
+    # illegible lines) â€” it also sets torch.onnx/export logging to "error".
     model.export(output_dir=str(export_dir), opset_version=17, verbose=False)
 
     produced = sorted(export_dir.glob("*.onnx"))
@@ -165,9 +165,7 @@ def train(args: argparse.Namespace) -> None:
 
     # Build the COCO dataset (roboflow layout) from the project's YOLO splits.
     splits = _resolve_splits(config, args.commessa, args.modello)
-    project = Path(PATHS["data"]) / args.commessa / args.modello
-    view = dataset_view_dir(project, artifacts_root) if os.getenv("VISION_RUN_DIR") else project
-    coco_root = view / "_rfdetr_coco"
+    coco_root = temporary_input_dir() / "_rfdetr_coco"
     build_coco_dataset(splits, names, coco_root)
 
     train_kwargs = dict(

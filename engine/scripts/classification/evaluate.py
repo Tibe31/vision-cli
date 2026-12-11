@@ -21,7 +21,7 @@ import sys
 
 import numpy as np
 import torch
-from config_paths import PATHS, project_artifacts_path, project_config_path, run_split_dir
+from config_paths import PATHS, project_artifacts_path, project_config_path
 from eval_utils import newest_file, resolve_split_dir, save_report
 from inference_timing import InferenceTimings, synchronized_time
 from model.image_classification_model import ImageClassificationModel
@@ -31,6 +31,7 @@ from sklearn.metrics import (
     f1_score,
     roc_auc_score,
 )
+from split_storage import run_split_dir
 from torch.utils.data import DataLoader
 from torchvision.datasets import ImageFolder
 from utils.config_loader import Config

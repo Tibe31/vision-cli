@@ -156,6 +156,10 @@ jobs:
       - name: Verify artifacts
         run: |
           $root = Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/$env:SMOKE_MODEL/runs/$env:SMOKE_RUN"
+          if (Test-Path (Join-Path $env:VISION_DATA_ROOT "dataset_views")) { throw "Persistent dataset views found" }
+          if ("${{ matrix.task }}" -ne "anomaly_detection" -and -not (Test-Path (Join-Path $root "split.json"))) {
+            throw "Missing automatic split manifest"
+          }
           $checkpoint = Get-ChildItem (Join-Path $root "models") -File -Recurse -ErrorAction SilentlyContinue |
             Where-Object { $_.Extension -in ".pt", ".pth", ".ckpt" -and $_.Length -gt 0 } |
             Select-Object -First 1

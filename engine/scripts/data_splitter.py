@@ -32,6 +32,7 @@ import shutil
 from pathlib import Path
 
 from config_paths import PATHS
+from split_storage import link_dataset_file, save_split, temporary_input_dir
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
 SPLITS = ("train", "val", "test")
@@ -91,23 +92,6 @@ def _fresh_dir(path):
         shutil.rmtree(path)
     path.mkdir(parents=True, exist_ok=True)
     return path
-
-
-def link_dataset_file(source, destination):
-    """Expose the same dataset file at an adapter path without copying bytes."""
-    source = Path(source).resolve(strict=True)
-    destination = Path(destination)
-    try:
-        os.link(source, destination)
-    except OSError:
-        try:
-            destination.symlink_to(source)
-        except OSError as exc:
-            raise OSError(
-                f"Cannot link {source} to {destination}. Put datasets and artifacts on the same "
-                "hard-link-capable volume or enable file symbolic links."
-            ) from exc
-    return str(destination)
 
 
 def _reject_repairable_jpeg(path):
@@ -255,6 +239,9 @@ def perform_auto_split(config, args):
     dataset_root = project_root / "dataset"
     output_dir = project_root / auto_split_config.get("output_dir", "tmp_split")
 
+    run = os.getenv("VISION_RUN_DIR")
+    if run:
+        output_dir = temporary_input_dir() / "split"
     result = split_paired_folders(
         dataset_root,
         output_dir,
@@ -264,6 +251,8 @@ def perform_auto_split(config, args):
         test_ratio=auto_split_config.get("test_split", 0.0),
         seed=auto_split_config.get("seed", 42),
     )
+    if run:
+        save_split(run, dataset_root, dataset_root, output_dir)
     return (
         str((result["train"] / "images").resolve()),
         str((result["val"] / "images").resolve()),
@@ -284,6 +273,9 @@ def perform_classification_auto_split(cfg, project_number, station_number):
         raise FileNotFoundError(f"Dataset folder not found: {source_root}")
 
     output_dir = project_root / auto_cfg.get("output_dir", "tmp_split")
+    run = os.getenv("VISION_RUN_DIR")
+    if run:
+        output_dir = temporary_input_dir() / "split"
     result = split_class_folders(
         source_root,
         output_dir,
@@ -291,6 +283,8 @@ def perform_classification_auto_split(cfg, project_number, station_number):
         test_ratio=auto_cfg.get("test_split", 0.0),
         seed=auto_cfg.get("seed", 42),
     )
+    if run:
+        save_split(run, source_root, source_root, output_dir)
     return str(result["train"]), str(result["val"]), str(result["test"])
 
 
@@ -327,6 +321,9 @@ def perform_segmentation_auto_split(config, dataset_root):
 
     ratios = config.get("split_ratios", {}) or {}
     output_dir = Path(dataset_root) / output_folder
+    run = os.getenv("VISION_RUN_DIR")
+    if run:
+        output_dir = temporary_input_dir() / "split"
     split_paired_folders(
         source_root,
         output_dir,
@@ -337,4 +334,6 @@ def perform_segmentation_auto_split(config, dataset_root):
         seed=auto_split_cfg.get("seed", 42),
         extensions={".png"},
     )
+    if run:
+        save_split(run, Path(dataset_root), source_root, output_dir)
     return str(output_dir)

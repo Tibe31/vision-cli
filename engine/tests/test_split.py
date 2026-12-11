@@ -208,6 +208,31 @@ def test_perform_auto_split_disabled_passthrough():
     assert got == ("t", "v", None)
 
 
+def test_isolated_split_reopens_from_manifest_and_releases_links(project, monkeypatch):
+    from split_storage import input_scope, run_split_dir
+
+    source = project / "dataset"
+    image = _touch(source / "images" / "sample.png")
+    _touch(source / "labels" / "sample.txt")
+    run = project.parent / "runs" / "train_example"
+    run.mkdir(parents=True)
+    monkeypatch.setenv("VISION_RUN_DIR", str(run))
+    args = SimpleNamespace(project_number="C1", station_number="st1")
+    config = {"auto_split": {"enabled": True, "val_split": 0.0}}
+    with input_scope():
+        train, _, _ = data_splitter.perform_auto_split(config, args)
+        assert (Path(train) / image.name).samefile(image)
+    assert not Path(train).exists()
+    assert [p.name for p in run.iterdir()] == ["split.json"]
+    _touch(source / "images" / "later.png")
+    with input_scope():
+        split = run_split_dir(project, run)
+        assert (split / "train/images/sample.png").samefile(image)
+        assert (split / "val/labels").is_dir()
+        assert not (split / "train/images/later.png").exists()
+    assert not split.exists()
+
+
 def test_perform_classification_auto_split(project):
     for cls in ("0", "1"):
         for i in range(5):
