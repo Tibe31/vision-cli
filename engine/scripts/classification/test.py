@@ -20,7 +20,9 @@ import sys
 import cv2
 import numpy as np
 import torch
-from config_paths import PATHS
+from classification.preprocessing import preprocess_image
+from config_paths import project_config_path
+from inference_timing import InferenceTimings, synchronized_time
 from model.image_classification_model import ImageClassificationModel
 from shared_utils import select_model_interactively
 from sklearn.metrics import confusion_matrix, f1_score
@@ -112,7 +114,7 @@ def main() -> None:
                         help="Checkpoint (.pt) to use; skips the interactive selection.")
     args = parser.parse_args()
 
-    config_path = os.path.join(PATHS["data"], args.commessa, args.modello, "config.yaml")
+    config_path = str(project_config_path(args.commessa, args.modello))
     print(f"[INFO] Project: {args.commessa} / {args.modello}")
     try:
         config = Config(path=config_path)
@@ -136,6 +138,7 @@ def main() -> None:
     # The engine is implied by the model file's extension: .onnx -> ONNX Runtime,
     # .xml -> OpenVINO, otherwise the PyTorch checkpoint.
     lower = model_path.lower()
+    started = synchronized_time()
     model = session = input_name = compiled = ov_out = None
     if lower.endswith(".onnx"):
         engine_kind = "onnx"
@@ -149,6 +152,9 @@ def main() -> None:
         engine_kind = "pytorch"
         model, input_shape, num_classes = load_model(model_path, device)
         engine = f"PyTorch ({'GPU' if device.type == 'cuda' else 'CPU'})"
+    load_ms = (synchronized_time(device if engine_kind == "pytorch" else None) - started) * 1000
+    timing_device = device if engine_kind == "pytorch" else None
+    timings = InferenceTimings()
     print(f"[INFO] Engine: {engine}")
     print(f"[INFO] Loading model: {model_path}...")
     print(f"[INFO] Number of classes: {num_classes}")
@@ -185,20 +191,23 @@ def main() -> None:
                 print(f"[WARN] Skipping invalid image: {img_name}")
                 continue
             count += 1
-            resized = cv2.resize(image_bgr, (w, h))
-            # BGR->RGB, [0,1], CHW (matches training's ToTensor on RGB PIL images)
-            rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype("float32") / 255.0
+            start = synchronized_time(timing_device)
+            rgb = preprocess_image(image_bgr, h, w)
 
-            if engine_kind == "onnx":
-                inp = np.transpose(rgb, (2, 0, 1))[None]  # (1, C, H, W)
-                logits = torch.from_numpy(session.run(None, {input_name: inp})[0])
-            elif engine_kind == "openvino":
-                inp = np.transpose(rgb, (2, 0, 1))[None].astype("float32")
-                logits = torch.from_numpy(np.asarray(compiled(inp)[ov_out]))
+            if engine_kind == "pytorch":
+                inp = torch.from_numpy(rgb).permute(2, 0, 1).unsqueeze(0).to(device)
             else:
-                tensor = torch.from_numpy(rgb).permute(2, 0, 1).unsqueeze(0).to(device)
+                inp = np.ascontiguousarray(np.transpose(rgb, (2, 0, 1))[None])
+            forward = synchronized_time(timing_device)
+            if engine_kind == "onnx":
+                raw = session.run(None, {input_name: inp})[0]
+            elif engine_kind == "openvino":
+                raw = compiled(inp)[ov_out]
+            else:
                 with torch.no_grad():
-                    logits = model(tensor)
+                    raw = model(inp)
+            decode = synchronized_time(timing_device)
+            logits = raw if engine_kind == "pytorch" else torch.from_numpy(np.asarray(raw))
 
             with torch.no_grad():
                 if num_classes == 2:
@@ -212,6 +221,7 @@ def main() -> None:
                     score = float(probs[pred_idx])
                     prefix = str(pred_idx)
 
+            timings.add_boundaries(start, forward, decode, synchronized_time(timing_device))
             gt_labels.append(class_to_idx[true_class])
             pred_labels.append(int(pred_idx))
 
@@ -219,6 +229,9 @@ def main() -> None:
             out_path = os.path.join(args.outputs_path, str(true_class), f"{prefix}_{base_name}")
             cv2.imwrite(out_path, image_bgr)
 
+    timings.save(args.outputs_path, model_path, engine,
+                 timing_device or (session.get_providers()[0] if session else compiled.get_property("EXECUTION_DEVICES")),
+                 load_ms)
     print(f"\n[INFO] Total images analyzed: {count}")
     if count == 0:
         return

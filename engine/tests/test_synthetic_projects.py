@@ -44,7 +44,7 @@ def _check_generated_project(root, task, *, corrupt=False):
     )
     assert generated.returncode == 0, generated.stdout + generated.stderr
     if corrupt:
-        image = root / "data" / "smoke" / "model" / "dataset" / "images" / "img_00.png"
+        image = root / "datasets" / "smoke" / "model" / "dataset" / "images" / "img_00.png"
         image.write_bytes(b"not an image")
     return subprocess.run(
         [sys.executable, str(CLI), "check-dataset", "smoke", "model"],

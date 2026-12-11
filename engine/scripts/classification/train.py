@@ -29,7 +29,7 @@ from torchvision.datasets import ImageFolder
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from config_paths import PATHS  # noqa: E402
+from config_paths import PATHS, project_artifacts_path, project_config_path  # noqa: E402
 from data_splitter import perform_classification_auto_split  # noqa: E402
 from model.image_classification_model import ImageClassificationModel  # noqa: E402
 from onnx_utils import add_onnx_metadata  # noqa: E402
@@ -75,10 +75,11 @@ def _evaluate(model, loader, criterion, device, binary: bool) -> tuple[float, fl
 
 def main(args: Namespace) -> None:
     """Run the full classification training pipeline."""
-    artifact_root = os.path.join(PATHS["artifacts"], args.project_number, args.station_number)
+    artifact_root = str(project_artifacts_path(args.project_number, args.station_number))
     os.makedirs(artifact_root, exist_ok=True)
 
-    config_path = os.path.join(PATHS["data"], args.project_number, args.station_number, args.config)
+    config_path = (str(project_config_path(args.project_number, args.station_number)) if args.config == "config.yaml"
+                   else os.path.join(PATHS["data"], args.project_number, args.station_number, args.config))
     config = Config(config_path)
 
     input_shape = config["model"]["input_shape"]  # [H, W, C]
@@ -105,7 +106,7 @@ def main(args: Namespace) -> None:
         model = ImageClassificationModel(config.cfg, pretrained=False)
         ckpt_path = config["pretrained_model_path"]
         if not os.path.isabs(ckpt_path):
-            ckpt_path = os.path.join(artifact_root, ckpt_path)
+            ckpt_path = os.path.join(PATHS["artifacts"], args.project_number, args.station_number, ckpt_path)
         if not ckpt_path.endswith(".pt"):
             ckpt_path += ".pt"
         print(f"Loading pretrained model from: {ckpt_path}")

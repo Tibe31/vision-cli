@@ -34,7 +34,7 @@ scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from config_paths import PATHS
+from config_paths import PATHS, project_artifacts_path, project_config_path
 from data_splitter import perform_segmentation_auto_split
 from onnx_utils import add_onnx_metadata
 from src.data.datamodule import SegmentationDataModule
@@ -54,8 +54,8 @@ def main():
     args = parser.parse_args()
 
     # --- Dynamic Path Construction ---
-    config_path = os.path.join(PATHS["data"], args.commessa, args.modello, "config.yaml")
-    output_dir = os.path.join(PATHS["artifacts"], args.commessa, args.modello, "models")
+    config_path = str(project_config_path(args.commessa, args.modello))
+    output_dir = os.path.join(project_artifacts_path(args.commessa, args.modello), "models")
     dataset_root = os.path.join(PATHS["data"], args.commessa, args.modello, "dataset")
     os.makedirs(output_dir, exist_ok=True)
 
@@ -91,9 +91,7 @@ def main():
     data_module = SegmentationDataModule(config)
 
     if config.get('show_augmentation_samples', True):
-        preview_path = os.path.join(
-            PATHS["artifacts"], args.commessa, args.modello, "logs", "augmentations_preview.png"
-        )
+        preview_path = os.path.join(project_artifacts_path(args.commessa, args.modello), "logs", "augmentations_preview.png")
         show_augmentation_samples(data_module, preview_path)
 
     # --- Checkpoint Callback ---
@@ -157,7 +155,7 @@ def main():
 
             # 2. Definisci i percorsi per lo script di conversione
             convert_script_path = PATHS["segmentation_export"]
-            final_output_dir = os.path.join(PATHS["artifacts"], args.commessa, args.modello, "onnx_models")
+            final_output_dir = os.path.join(project_artifacts_path(args.commessa, args.modello), "onnx_models")
             os.makedirs(final_output_dir, exist_ok=True)
 
             # 3. Esegui lo script di conversione

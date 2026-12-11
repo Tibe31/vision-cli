@@ -14,32 +14,41 @@ project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from config_paths import PATHS
+from config_paths import project_config_path
+from inference_timing import InferenceTimings, synchronized_time
 from segmentation.src.models.unet import SegmentationModels
 
 # ---------------------------------------------------------------------------
 # PyTorch inference
 # ---------------------------------------------------------------------------
 
-def run_inference_pytorch(chunks, batch_size, model, resize_size, threshold):
+def input_transform(resize_size):
+    return transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        transforms.Resize(resize_size),
+    ])
+
+
+def run_inference_pytorch(chunks, batch_size, model, resize_size, threshold, boundaries=None):
     """
     Run inference on a list of numpy images using the PyTorch model.
     resize_size: (H, W)
     Returns list of probability maps, each shape (H_model, W_model).
     """
-    transform = transforms.Compose([
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-        transforms.Resize(resize_size),
-    ])
+    transform = input_transform(resize_size)
     outputs = []
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     model = model.to(device)
     for i in range(0, len(chunks), batch_size):
         batch = chunks[i : i + batch_size]
-        batch_tensor = torch.stack([transform(image) for image in batch])
+        batch_tensor = torch.stack([transform(image) for image in batch]).to(device)
+        if boundaries is not None:
+            boundaries.append(synchronized_time(device))
         with torch.no_grad():
-            output = model(batch_tensor.to(device))
+            output = model(batch_tensor)
+        if boundaries is not None:
+            boundaries.append(synchronized_time(device))
         output_prob = output.sigmoid()
         output_prob = output_prob[:, 0].cpu().numpy() if len(output_prob.shape) == 4 else output_prob.cpu().numpy()
         outputs.append(output_prob)
@@ -63,20 +72,20 @@ def get_onnx_input_size(ort_session):
     return (h, w)
 
 
-def run_inference_onnx(image_np, ort_session, resize_size, threshold):
+def run_inference_onnx(image_np, ort_session, resize_size, threshold, boundaries=None):
     """
     Run ONNX inference on a single numpy image.
     resize_size: (H, W)
     Returns probability map array shape (H_model, W_model).
     Sigmoid is already included in the exported model.
     """
-    transform = transforms.Compose([
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-        transforms.Resize(resize_size),
-    ])
+    transform = input_transform(resize_size)
     tensor = transform(image_np).unsqueeze(0).numpy()  # [1, 3, H, W]
+    if boundaries is not None:
+        boundaries.append(synchronized_time())
     ort_outputs = ort_session.run(None, {"input": tensor})
+    if boundaries is not None:
+        boundaries.append(synchronized_time())
     pred_prob = ort_outputs[0][0, 0].astype(np.float32)  # [H, W]
     return pred_prob
 
@@ -95,15 +104,15 @@ def get_openvino_input_size(compiled):
         return (512, 512)
 
 
-def run_inference_openvino(image_np, compiled, resize_size, threshold):
+def run_inference_openvino(image_np, compiled, resize_size, threshold, boundaries=None):
     """Run OpenVINO inference on a single image; returns a (H, W) probability map."""
-    transform = transforms.Compose([
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-        transforms.Resize(resize_size),
-    ])
+    transform = input_transform(resize_size)
     tensor = transform(image_np).unsqueeze(0).numpy()  # [1, 3, H, W]
+    if boundaries is not None:
+        boundaries.append(synchronized_time())
     out = compiled(tensor)[compiled.output(0)]
+    if boundaries is not None:
+        boundaries.append(synchronized_time())
     return np.asarray(out)[0, 0].astype(np.float32)  # [H, W], sigmoid baked in
 
 
@@ -122,7 +131,8 @@ def create_debug_overlay(image_np, mask_np, alpha=0.45):
 
 
 def predict_folder(images_path, output_path, resize_size, threshold,
-                   pytorch_model=None, ort_session=None, ov_compiled=None, batch_size=1):
+                   pytorch_model=None, ort_session=None, ov_compiled=None, batch_size=1,
+                   model_file=None, load_ms=None):
     """
     Run inference on all images in images_path.
     Exactly one of pytorch_model / ort_session must be provided.
@@ -155,20 +165,27 @@ def predict_folder(images_path, output_path, resize_size, threshold,
 
     print(f"[INFO] Found {len(image_files)} images in {images_path}")
 
+    device = None
+    if pytorch_model is not None:
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    engine = "PyTorch" if pytorch_model is not None else "ONNX" if ort_session is not None else "OpenVINO"
+    timings = InferenceTimings()
     for image_path in image_files:
         try:
             image = Image.open(image_path).convert("RGB")
             orig_w, orig_h = image.size
+            start = synchronized_time(device)
             image_np = np.array(image)
+            boundaries = []
 
             # --- inference ---
             if pytorch_model is not None:
-                outputs = run_inference_pytorch([image_np], batch_size, pytorch_model, resize_size, threshold)
+                outputs = run_inference_pytorch([image_np], batch_size, pytorch_model, resize_size, threshold, boundaries)
                 prob_np = outputs[0][0]  # (H_model, W_model)
             elif ort_session is not None:
-                prob_np = run_inference_onnx(image_np, ort_session, resize_size, threshold)
+                prob_np = run_inference_onnx(image_np, ort_session, resize_size, threshold, boundaries)
             else:
-                prob_np = run_inference_openvino(image_np, ov_compiled, resize_size, threshold)
+                prob_np = run_inference_openvino(image_np, ov_compiled, resize_size, threshold, boundaries)
 
             # Resize the continuous probability map, then threshold at original resolution.
             prob_pil = Image.fromarray((prob_np * 255).astype(np.uint8))
@@ -179,13 +196,22 @@ def predict_folder(images_path, output_path, resize_size, threshold,
 
             base_name = os.path.splitext(os.path.basename(image_path))[0] + ".png"
 
+            overlay = create_debug_overlay(image_np, mask_np_orig)
+            timings.add_boundaries(start, *boundaries, synchronized_time(device))
             image.save(os.path.join(out_images, base_name))
             mask_pil.save(os.path.join(out_mask, base_name))
-            create_debug_overlay(image_np, mask_np_orig).save(os.path.join(out_debug, base_name))
+            overlay.save(os.path.join(out_debug, base_name))
 
             print(f"[INFO] Processed: {os.path.basename(image_path)}")
         except Exception as e:
             print(f"[ERROR] Could not process {image_path}: {e}")
+
+    active_device = device
+    if ort_session is not None:
+        active_device = ort_session.get_providers()[0]
+    elif ov_compiled is not None:
+        active_device = ov_compiled.get_property("EXECUTION_DEVICES")
+    timings.save(output_path, model_file, engine, active_device, load_ms)
 
 
 # ---------------------------------------------------------------------------
@@ -214,7 +240,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     # --- Load Config ---
-    config_path = os.path.join(PATHS["data"], args.commessa, args.modello, 'config.yaml')
+    config_path = str(project_config_path(args.commessa, args.modello))
     try:
         with open(config_path) as f:
             config = yaml.safe_load(f)
@@ -275,6 +301,7 @@ if __name__ == "__main__":
     ort_session   = None
     ov_compiled   = None
 
+    started = synchronized_time()
     if engine == "openvino":
         try:
             xml_path = args.model_path
@@ -338,8 +365,7 @@ if __name__ == "__main__":
                 in_channels=model_cfg.get("in_channels", 3),
                 out_classes=model_cfg.get("out_classes", 1),
             )
-            pytorch_model.eval()
-            import torch
+            pytorch_model.eval().to("cuda" if torch.cuda.is_available() else "cpu")
             print(f"[INFO] PyTorch inference on {'GPU' if torch.cuda.is_available() else 'CPU'} "
                   f"({'cuda' if torch.cuda.is_available() else 'cpu'}).")
             print(f"[INFO] Inference size from {resize_source}: {resize_size[1]}x{resize_size[0]} (WxH)")
@@ -357,6 +383,9 @@ if __name__ == "__main__":
         pytorch_model=pytorch_model,
         ort_session=ort_session,
         ov_compiled=ov_compiled,
+        model_file=xml_path if engine == "openvino" else onnx_path if engine == "onnx" else ckpt_path,
+        load_ms=(synchronized_time("cuda" if pytorch_model is not None and torch.cuda.is_available() else None)
+                 - started) * 1000,
     )
     print("[INFO] Prediction complete.")
     print("[INFO] Output saved to:")

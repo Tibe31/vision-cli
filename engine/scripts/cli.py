@@ -220,7 +220,7 @@ def _check_model_config(commessa: str, model: dict) -> bool:
     if commessa_dir.is_dir():
         folders = sorted(d.name for d in commessa_dir.iterdir() if d.is_dir())
         if folders:
-            print(f"  Model folders under data/data/{commessa}: {', '.join(folders)}")
+            print(f"  Model folders under {DATA / commessa}: {', '.join(folders)}")
     return False
 
 
@@ -245,7 +245,7 @@ def cmd_new(commessa: str, modello: str, model_type: str) -> None:
     print("\nRegistering the new project with DVC...")
     data_root = Path(PATHS["ai_data_root"])
     cli_utils.run_in_env(
-        "engine", SCRIPTS / "dvc_add_safe.py", [f"data/{commessa}"], cwd=data_root
+        "engine", SCRIPTS / "dvc_add_safe.py", [os.path.relpath(DATA / commessa, data_root)], cwd=data_root
     )
     print(f"Project {commessa} registered with DVC.")
 
@@ -352,6 +352,7 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
     on the validation split (``evaluate_after=False`` / ``--no-evaluate`` to
     skip; task types without an evaluate flow are skipped silently).
     """
+    non_interactive = modello is not None
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
@@ -375,19 +376,30 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
     if not _check_model_config(commessa, model):
         return
 
-    rc = cli_utils.run_in_env(env, script, [commessa, modello])
-    if rc != 0:
-        print(f"[WARN] Training exited with code {rc}; skipping evaluation.")
+    run_dir = (ARTIFACTS / commessa / modello / "runs" / f"train_{uuid4().hex[:12]}").resolve()
+    run_dir.mkdir(parents=True)
+    config_path = DATA / commessa / modello / "config.yaml"
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    detection_types = {"object_detection", "object_detection_rfdetr", "yolo_segmentation", "rfdetr_segmentation"}
+    if model_type in detection_types and not config.get("run_name"):
+        config["run_name"] = run_dir.name
+    split = config.get("auto_split")
+    if split and split.get("enabled"):
+        split["output_dir"] = str(run_dir / "tmp_split")
+    (run_dir / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    print(f"Run: {run_dir.name}\nArtifacts: {run_dir}")
+
+    rc = cli_utils.run_in_env(env, script, [commessa, modello], run_dir=run_dir)
+    if rc:
+        print(f"[ERROR] Training exited with code {rc}.")
+        if non_interactive:
+            raise SystemExit(rc)
         return
 
-    # Automatic post-training evaluation: the freshly saved checkpoint is the
-    # newest one and the validation split just produced by auto_split is the
-    # natural benchmark — metrics land in artifacts/<c>/<m>/metrics/metrics.json
-    # after every run without extra steps (skippable with --no-evaluate).
     eval_script = backend.evaluate_path
     if evaluate_after and eval_script is not None and eval_script.exists():
         print("\n--- Automatic evaluation on the validation split ---")
-        cli_utils.run_in_env(env, eval_script, [commessa, modello])
+        cli_utils.run_in_env(env, eval_script, [commessa, modello], run_dir=run_dir)
 
 
 def _val_split_dir(commessa: str, modello: str) -> Path:
@@ -424,7 +436,8 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
              conf_thres: float | None = None, model_file: str | None = None,
              input_size: list | None = None, mode: str | None = None,
              run: str | None = None, use_onnx: bool = False,
-             use_openvino: bool = False) -> None:
+             use_openvino: bool = False, onnx_precision: str | None = None,
+             images: str | None = None) -> None:
     """Run inference/testing for the selected commessa/modello.
 
     Passing ``modello`` (``vision test <commessa> <modello> [flags]``) selects
@@ -458,9 +471,18 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     # backend + checkpoint, the dataset/classes/test folder stay the project's.
     explicit_model_file = model_file is not None
     runs = _discover_models(commessa, modello, model_type)
-    chosen = _select_run(runs, modello, run, non_interactive)
+    if explicit_model_file and not run:
+        selected_path = Path(model_file).resolve()
+        chosen = next((item for item in runs if item.get("run_dir") in selected_path.parents), None)
+    else:
+        chosen = _select_run(runs, modello, run, non_interactive)
+    if run and chosen is None:
+        raise SystemExit(f"No trained run matches '{run}'.")
+    if onnx_precision and not runs and not explicit_model_file:
+        raise SystemExit("A trained run is required to select an ONNX precision.")
     # --onnx/--openvino without --run: act on the newest model.
-    if chosen is None and (use_onnx or use_openvino) and runs:
+    if (chosen is None and not run and not explicit_model_file and runs
+            and (use_onnx or use_openvino or onnx_precision or runs[0].get("run_dir"))):
         chosen = runs[0]
     env_hint = model.get("env")
     if chosen:
@@ -478,9 +500,16 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
             engines.append(("onnx", chosen["onnx"]))
         if chosen.get("openvino") and model_type in _OPENVINO_TESTABLE:
             engines.append(("openvino", chosen["openvino"]))
-        picked = "openvino" if use_openvino else "onnx" if use_onnx else None
+        if model_type in _ONNX_TESTABLE:
+            onnx_dir = (chosen.get("run_dir") or ARTIFACTS / commessa / modello) / "onnx_models"
+            for precision in ("fp16", "int8"):
+                path = onnx_dir / f"{chosen['run_name']}_{precision}.onnx"
+                if path.is_file():
+                    engines.append((precision, str(path)))
+        picked = onnx_precision or ("openvino" if use_openvino else "onnx" if use_onnx or mode == "onnx" else None)
         if picked is None and not non_interactive and len(engines) > 1:
-            labels = {"base": "base (checkpoint)", "onnx": "ONNX", "openvino": "OpenVINO"}
+            labels = {"base": "base (checkpoint)", "onnx": "ONNX", "openvino": "OpenVINO",
+                      "fp16": "ONNX FP16", "int8": "ONNX INT8"}
             print("\nInference engine:")
             for i, (name, _) in enumerate(engines, 1):
                 print(f"  [{i}] {labels[name]}")
@@ -492,6 +521,8 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
             if picked in avail:
                 model_file = avail[picked]
                 print(f"[INFO] Engine: {picked} -> {model_file}")
+            elif onnx_precision:
+                raise SystemExit(f"ONNX {onnx_precision.upper()} is not available for this run.")
             else:
                 print(f"[WARN] Engine '{picked}' not available for this model; "
                       "using the checkpoint.")
@@ -518,10 +549,19 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     # is refreshed to track the latest one — while a user-provided test folder
     # (no marker) is never touched.
     if run_dir is not None:
-        output_path = run_dir / "output"
+        output_path = run_dir / "inference" / uuid4().hex[:12]
+        model_path = run_dir / "models"
+    if images:
+        test_folder = Path(images).resolve()
+        if not test_folder.is_dir():
+            raise SystemExit(f"Test image folder not found: {test_folder}")
+    elif run_dir is not None and backend.needs_test_folder:
         auto_filled = (test_folder / ".auto_from_val_split").exists()
         if auto_filled or not test_folder.is_dir() or not any(test_folder.iterdir()):
-            test_folder = run_dir / "tmp_split" / "val" / "images"
+            val_split = run_dir / "tmp_split" / "val"
+            if not val_split.is_dir():
+                val_split = DATA / commessa / modello / "dataset" / "val"
+            test_folder = _test_images_source(val_split)
     elif backend.needs_test_folder:
         val_split = _val_split_dir(commessa, modello)
         marker = test_folder / ".auto_from_val_split"
@@ -570,10 +610,13 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         print(f"ERROR: test script not found for '{model_type}'.")
         return
 
-    cli_utils.run_in_env(
+    print(f"Inference output: {output_path}")
+    status = cli_utils.run_in_env(
         env, script, [commessa, modello, str(test_folder), str(output_path), str(model_path), *extra],
         **_run_context(chosen),
     )
+    if status and non_interactive:
+        raise SystemExit(status)
 
 
 def cmd_evaluate(commessa: str | None = None, modello: str | None = None,
@@ -603,6 +646,8 @@ def cmd_evaluate(commessa: str | None = None, modello: str | None = None,
     # Same as `test`: pick which trained model under models/ to evaluate.
     runs = _discover_models(commessa, modello, model_type)
     chosen = _select_run(runs, modello, run, non_interactive)
+    if chosen is None and not run and model_file is None and runs and runs[0].get("run_dir"):
+        chosen = runs[0]
     env_hint = model.get("env")
     if chosen:
         model_type = chosen["model_type"]
@@ -712,9 +757,11 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
 def _run_checkpoint(models_dir: Path, run_name: str) -> Path | None:
     """Newest trained checkpoint file under ``models/<run_name>`` (or None)."""
     run_dir = models_dir / run_name
-    candidates = list(run_dir.rglob("best.pt")) + list(run_dir.rglob("checkpoint_best_total.pth"))
+    candidates = [path for pattern in ("best.pt", "checkpoint_best_total.pth", "best_model*.ckpt")
+                  for path in run_dir.rglob(pattern)]
     if not candidates:
-        candidates = list(run_dir.rglob("*.pt")) + list(run_dir.rglob("*.pth"))
+        candidates = [path for pattern in ("*.pt", "*.pth", "*.ckpt")
+                      for path in run_dir.rglob(pattern)]
     if not candidates:
         return None
     return max(candidates, key=lambda p: p.stat().st_mtime)
@@ -737,13 +784,21 @@ def _infer_model_type(project_type: str, ckpt: Path) -> str:
     return project_type
 
 
-def _find_onnx(onnx_dir: Path, name: str) -> str | None:
+def _find_onnx(onnx_dir: Path, name: str, *, compact: bool = True) -> str | None:
     """Locate a run's exported ONNX (naming differs across backends)."""
-    for cand in (onnx_dir / f"{name}{COMPACT_ONNX_SUFFIX}",
-                 onnx_dir / f"{name}_best.onnx", onnx_dir / f"{name}.onnx"):
+    candidates = [onnx_dir / f"{name}_best.onnx", onnx_dir / f"{name}.onnx"]
+    if compact:
+        candidates.insert(0, onnx_dir / f"{name}{COMPACT_ONNX_SUFFIX}")
+    for cand in candidates:
         if cand.exists():
             return str(cand)
     return None
+
+
+def _single_standard_onnx(onnx_dir: Path) -> str | None:
+    models = [path for path in onnx_dir.glob("*.onnx")
+              if not path.name.endswith((COMPACT_ONNX_SUFFIX, "_fp16.onnx", "_int8.onnx"))]
+    return str(models[0]) if len(models) == 1 else None
 
 
 def _find_openvino(ov_dir: Path, name: str) -> str | None:
@@ -794,14 +849,18 @@ def _discover_models(commessa: str, modello: str, project_type: str) -> list:
             name = run_dir.name
             if not (run_dir / "config.yaml").is_file():
                 continue
-            ckpt = _run_checkpoint(run_dir / "models", name)
+            ckpt = _run_checkpoint(run_dir, "models")
             if ckpt is None:
                 continue
+            onnx_dir = run_dir / "onnx_models"
+            onnx = _find_onnx(onnx_dir, name) or _find_onnx(onnx_dir, ckpt.stem)
+            if onnx is None:
+                onnx = _find_onnx(onnx_dir, modello) or _single_standard_onnx(onnx_dir)
             runs.append({
                 "run_name": name,
                 "model_type": _infer_model_type(project_type, ckpt),
                 "checkpoint": str(ckpt),
-                "onnx": _find_onnx(run_dir / "onnx_models", name),
+                "onnx": onnx,
                 "openvino": _find_openvino(run_dir / "openvino_models", name),
                 "run_dir": run_dir,
                 "_mtime": ckpt.stat().st_mtime,
@@ -884,7 +943,7 @@ def _select_run(runs: list, modello: str, run_arg: str | None,
 # scripts infer the engine from the extension). RF-DETR *segmentation* ONNX
 # (masks) is not supported yet.
 _ONNX_TESTABLE = {"object_detection", "yolo_segmentation", "segmentation",
-                  "classification", "object_detection_rfdetr"}
+                  "classification", "object_detection_rfdetr", "anomaly_detection"}
 
 # Backends whose test script runs the OpenVINO IR (.xml) via --model-path.
 # Ultralytics YOLO runs the IR wrapped in its *_openvino_model layout; the
@@ -1029,7 +1088,9 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
                 metrics = json.loads(metrics_json.read_text(encoding="utf-8")).get("metrics", {})
                 row["mAP50"] = metrics.get("mAP50")
                 row["mAP50_95"] = metrics.get("mAP50-95")
+                row["preprocessing_ms_per_image"] = metrics.get("preprocessing_ms_per_image")
                 row["ms_per_image"] = metrics.get("inference_ms_per_image")
+                row["postprocessing_ms_per_image"] = metrics.get("postprocessing_ms_per_image")
 
     if not results:
         print("[ERROR] No results collected.")
@@ -1303,28 +1364,25 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
     project_type = model.get("type")
 
     chosen = None
+    runs = _discover_models(commessa, modello, project_type)
+    chosen = _select_run(runs, modello, run, non_interactive) or (runs[0] if runs else None)
     if project_type == "anomaly_detection":
-        # Anomaly runs on the exported ONNX + metadata.json (no models/ discovery).
         model_type = project_type
-        onnx = ARTIFACTS / commessa / modello / "onnx_models" / f"{modello}.onnx"
-        if not onnx.exists():
-            print(f"[ERROR] anomaly ONNX not found: {onnx}\n"
-                  "  Export the model first (train with 'optimization.export_mode: onnx').")
-            return
-        model_file = str(onnx)
+        model_file = chosen.get("onnx") if chosen else None
+        if not model_file:
+            onnx = ARTIFACTS / commessa / modello / "onnx_models" / f"{modello}.onnx"
+            if not onnx.is_file():
+                print(f"[ERROR] anomaly ONNX not found: {onnx}")
+                return
+            model_file = str(onnx)
     else:
-        runs = _discover_models(commessa, modello, project_type)
-        if not runs:
-            print(f"[ERROR] No checkpoint found in artifacts/{commessa}/{modello}/models. "
-                  "Train a model first.")
+        if not chosen:
+            print(f"[ERROR] No checkpoint found for {commessa}/{modello}. Train a model first.")
             return
-        chosen = _select_run(runs, modello, run, non_interactive) or runs[0]
         model_type = chosen["model_type"]
-        # Prefer the exported artefact; RF-DETR-seg needs the checkpoint (no exported masks).
-        if model_type == "rfdetr_segmentation":
-            model_file = chosen["checkpoint"]
-        else:
-            model_file = chosen.get("onnx") or chosen.get("openvino") or chosen["checkpoint"]
+        model_file = chosen["checkpoint"]
+        if model_type != "rfdetr_segmentation":
+            model_file = chosen.get("onnx") or chosen.get("openvino") or model_file
 
     backend = backends.get_backend(model_type)
     if backend is None or backend.predictor_path is None:
@@ -1345,7 +1403,8 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
 
 def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
                     run: str | None = None, compact_cpu: bool = False,
-                    size_limit_bytes: int | None = None) -> None:
+                    size_limit_bytes: int | None = None, precision: str | None = None,
+                    calibration_npz: str | None = None, calibration_images: str | None = None) -> None:
     """Export a trained model to ONNX via the backend's export script.
 
     The model is resolved in-process (``model_selector``) and the checkpoint is
@@ -1356,6 +1415,20 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
     """
     if size_limit_bytes is not None and (not compact_cpu or size_limit_bytes <= 0):
         raise SystemExit("--size-limit-bytes requires --compact-cpu and a positive value.")
+    if precision is None and commessa is None:
+        raw = input("ONNX precision [fp32/fp16/int8] (Enter = fp32): ").strip().lower()
+        precision = raw or "fp32"
+        if precision == "int8":
+            calibration_images = input("Calibration image folder (Enter = validation split): ").strip().strip('"')
+    precision = precision or "fp32"
+    if precision not in {"fp32", "fp16", "int8"}:
+        raise SystemExit("ONNX precision must be fp32, fp16, or int8.")
+    if compact_cpu and precision != "fp32":
+        raise SystemExit("--compact-cpu uses its own quantization recipe.")
+    if calibration_npz and not Path(calibration_npz).is_file():
+        raise SystemExit("--calibration-npz must point to a tensor archive.")
+    if calibration_images and not Path(calibration_images).is_dir():
+        raise SystemExit("--calibration-images must point to an image folder.")
     non_interactive = modello is not None
     if commessa is None:
         commessa = _select_commessa()
@@ -1368,13 +1441,6 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
         return
     modello = model.get("model")
     project_type = model.get("type")
-
-    project_backend = backends.get_backend(project_type)
-    if project_backend is not None and project_backend.export is None:
-        print(f"Type '{project_type}' has no dedicated ONNX export.")
-        if project_type == "anomaly_detection":
-            print("anomalib exports the ONNX during its test stage (onnx_models/).")
-        return
 
     runs = _discover_models(commessa, modello, project_type)
     if not runs:
@@ -1390,7 +1456,7 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
     if compact_cpu and model_type != "object_detection_rfdetr":
         raise SystemExit("--compact-cpu requires an RF-DETR detection checkpoint.")
     backend = backends.get_backend(model_type)
-    if backend is None or backend.export_path is None:
+    if backend is None:
         print(f"ERROR: no ONNX export for type '{model_type}'.")
         return
     env_hint = None if chosen and chosen.get("run_dir") else model.get("env")
@@ -1402,7 +1468,51 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
         args.append("--compact-cpu")
     if size_limit_bytes is not None:
         args.extend(["--size-limit-bytes", str(size_limit_bytes)])
-    status = cli_utils.run_in_env(env, backend.export_path, args, **_run_context(chosen))
+    if precision == "fp32":
+        if backend.export_path is None:
+            print(f"This backend exports ONNX during training. Existing ONNX: {chosen.get('onnx')}")
+            return
+        status = cli_utils.run_in_env(env, backend.export_path, args, **_run_context(chosen))
+        if status and non_interactive:
+            raise SystemExit(status)
+        return
+
+    onnx_dir = (chosen.get("run_dir") or ARTIFACTS / commessa / modello) / "onnx_models"
+    stems = [chosen["run_name"], Path(chosen["checkpoint"]).stem]
+    if model_type == "anomaly_detection":
+        stems.append(modello)
+    source = next((path for stem in stems if (path := _find_onnx(onnx_dir, stem, compact=False))), None)
+    if source is None and chosen.get("run_dir"):
+        source = _single_standard_onnx(onnx_dir)
+    if source is None and backend.export_path is not None:
+        status = cli_utils.run_in_env(env, backend.export_path, args, **_run_context(chosen))
+        if status:
+            if non_interactive:
+                raise SystemExit(status)
+            return
+        source = next((path for stem in stems if (path := _find_onnx(onnx_dir, stem, compact=False))), None)
+        if source is None and chosen.get("run_dir"):
+            source = _single_standard_onnx(onnx_dir)
+    if source is None:
+        raise SystemExit("No standard ONNX was found for this run.")
+    output = onnx_dir / f"{chosen['run_name']}_{precision}.onnx"
+    convert_args = [source, str(output), precision]
+    if precision == "int8":
+        if calibration_npz:
+            convert_args.extend(["--calibration-npz", str(Path(calibration_npz).resolve())])
+        else:
+            if calibration_images:
+                images = Path(calibration_images).resolve()
+            elif chosen.get("run_dir") and (chosen["run_dir"] / "tmp_split" / "val").is_dir():
+                images = chosen["run_dir"] / "tmp_split" / "val"
+            else:
+                images = _val_split_dir(commessa, modello)
+                if not images.is_dir():
+                    images = DATA / commessa / modello / "dataset" / "val"
+            if not images.is_dir():
+                raise SystemExit("No validation split found. Provide --calibration-images or --calibration-npz.")
+            convert_args.extend(["--calibration-images", str(_test_images_source(images)), "--backend", model_type])
+    status = cli_utils.run_in_env(env, SCRIPTS / "onnx_precision.py", convert_args)
     if status and non_interactive:
         raise SystemExit(status)
 
@@ -1594,6 +1704,10 @@ def _cfg_export_onnx(p: argparse.ArgumentParser) -> None:
     p.add_argument("--compact-cpu", action="store_true",
                    help="Export compact batch-1 CPU ONNX for RF-DETR Atto, Femto, or Pico.")
     p.add_argument("--size-limit-bytes", type=int, help="Maximum compact ONNX file size in bytes.")
+    p.add_argument("--precision", choices=["fp32", "fp16", "int8"], help="Standard ONNX precision (default: fp32).")
+    calibration = p.add_mutually_exclusive_group()
+    calibration.add_argument("--calibration-npz", help="Preprocessed input tensors for INT8 calibration.")
+    calibration.add_argument("--calibration-images", help="INT8 calibration image folder (default: validation split).")
 
 
 def _add_commessa_modello(p: argparse.ArgumentParser, modello: bool = True) -> None:
@@ -1628,6 +1742,8 @@ def _cfg_test(p: argparse.ArgumentParser) -> None:
     p.add_argument("--run", default=None,
                    help="Test a specific trained model under the project's models/ dir "
                         "(run name, e.g. cmp_rfdetr_nano or a substring like rfdetr_nano).")
+    p.add_argument("--images", help="Directory of test images (overrides the project's test folder).")
+    p.add_argument("--onnx-precision", choices=["fp16", "int8"], help="Select an exported ONNX precision.")
     p.add_argument("--onnx", dest="use_onnx", action="store_true",
                    help="Test the exported ONNX model instead of the base checkpoint.")
     p.add_argument("--openvino", dest="use_openvino", action="store_true",
@@ -1727,14 +1843,16 @@ COMMANDS: list[Command] = [
     Command("test", "Run inference/testing", "4", "Test",
             run=lambda a: cmd_test(a.commessa, a.modello, conf_thres=a.conf_thres,
                                    model_file=a.model_file, input_size=a.input_size, mode=a.mode,
-                                   run=a.run, use_onnx=a.use_onnx, use_openvino=a.use_openvino),
+                                   run=a.run, use_onnx=a.use_onnx, use_openvino=a.use_openvino,
+                                   onnx_precision=a.onnx_precision, images=a.images),
             handler=cmd_test, configure=_cfg_test),
     Command("labeling", "Launch a labeling tool", "5", "Data Labeling",
             run=lambda a: cmd_labeling(), handler=cmd_labeling),
     Command("export-onnx", "Export a model to ONNX", "6", "Export Model to ONNX",
             run=lambda a: cmd_export_onnx(a.commessa, a.modello, run=a.run,
                                           compact_cpu=a.compact_cpu,
-                                          size_limit_bytes=a.size_limit_bytes),
+                                          size_limit_bytes=a.size_limit_bytes, precision=a.precision,
+                                          calibration_npz=a.calibration_npz, calibration_images=a.calibration_images),
             handler=cmd_export_onnx, configure=_cfg_export_onnx),
     Command("export-openvino", "Export a model to OpenVINO + quantize", "7",
             "Export Model to OpenVINO",

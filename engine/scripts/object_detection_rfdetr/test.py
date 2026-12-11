@@ -14,6 +14,7 @@ Usage::
 import argparse
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import yaml
@@ -32,6 +33,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 from config_paths import project_config_path
+from inference_timing import InferenceTimings, synchronized_time
 
 from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
 from object_detection_rfdetr.yolo_coco import is_segmentation
@@ -270,9 +272,13 @@ class _OnnxRFDETR:
         self.resolution = [int(h), int(w)]
         self.postprocess = PostProcess(num_select=300)
 
-    def predict(self, image, threshold: float = 0.5):
+    def predict(self, image, threshold: float = 0.5, boundaries=None):
         batch_np, h, w = _rfdetr_preprocess(image, self.resolution)
+        if boundaries is not None:
+            boundaries.append(synchronized_time())
         outs = self.session.run(None, {self.input_name: batch_np})
+        if boundaries is not None:
+            boundaries.append(synchronized_time())
         named = {o.name: outs[i] for i, o in enumerate(self.session.get_outputs())}
         return _rfdetr_detections(named.get("dets", outs[0]), named.get("labels", outs[1]),
                                   h, w, threshold, self.postprocess)
@@ -297,13 +303,36 @@ class _OpenvinoRFDETR:
         self.postprocess = PostProcess(num_select=300)
         self._by_name = {nm: port for port in self.compiled.outputs for nm in port.get_names()}
 
-    def predict(self, image, threshold: float = 0.5):
+    def predict(self, image, threshold: float = 0.5, boundaries=None):
         batch_np, h, w = _rfdetr_preprocess(image, self.resolution)
+        if boundaries is not None:
+            boundaries.append(synchronized_time())
         res = self.compiled(batch_np)
+        if boundaries is not None:
+            boundaries.append(synchronized_time())
         dets = res[self._by_name["dets"]] if "dets" in self._by_name else res[self.compiled.output(0)]
         logits = res[self._by_name["labels"]] if "labels" in self._by_name else res[self.compiled.output(1)]
         return _rfdetr_detections(dets, logits, h, w, threshold, self.postprocess)
 
+
+
+def timed_prediction(model, image, threshold, boundaries):
+    if isinstance(model, (_OnnxRFDETR, _OpenvinoRFDETR)):
+        return model.predict(image, threshold, boundaries)
+
+    from rfdetr._prediction.core import _predict_batch
+
+    # Instrument the pinned RF-DETR runtime at its forward boundary while
+    # retaining the library's preprocessing, mask decoding and label mapping.
+    context = model._prediction_context()
+
+    def forward(tensor):
+        boundaries.append(synchronized_time(context.device))
+        result = context.run(tensor)
+        boundaries.append(synchronized_time(context.device))
+        return result
+
+    return _predict_batch(lambda: replace(context, run=forward), image, threshold, None, None, True, None)
 
 def test(args: argparse.Namespace) -> None:
     """Run RF-DETR inference on a folder of images."""
@@ -337,6 +366,7 @@ def test(args: argparse.Namespace) -> None:
         print("[ERROR] ONNX/OpenVINO test not supported for RF-DETR segmentation "
               "(detection only). Use the .pth checkpoint.")
         return
+    started = synchronized_time()
     if lower.endswith(".onnx"):
         engine, model = "ONNX", load_onnx_model(weights, device=device)
     elif lower.endswith(".xml"):
@@ -344,8 +374,16 @@ def test(args: argparse.Namespace) -> None:
     else:
         from rfdetr import RFDETR
         engine, model = "PyTorch", RFDETR.from_checkpoint(weights, device=device)
+    timing_device = device if engine == "PyTorch" else None
+    load_ms = (synchronized_time(timing_device) - started) * 1000
+    active_device = device
+    if isinstance(model, _OnnxRFDETR):
+        active_device = model.session.get_providers()[0]
+    elif isinstance(model, _OpenvinoRFDETR):
+        active_device = model.compiled.get_property("EXECUTION_DEVICES")
+    timings = InferenceTimings()
     print(f"[INFO] Task: {task} | Engine: {engine} | "
-          f"Inference on {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
+          f"Inference on {active_device}.")
 
     out_dir = Path(args.outputs_path)
     labels_dir = out_dir / "labels"
@@ -369,8 +407,11 @@ def test(args: argparse.Namespace) -> None:
         height, width = image.shape[:2]
 
         # 3-channel RGB (a path could load as RGBA/4-channel and predict() rejects it).
+        start = synchronized_time(timing_device)
         rgb = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
-        detections = model.predict(rgb, threshold=args.conf_thres)
+        boundaries = []
+        detections = timed_prediction(model, rgb, args.conf_thres, boundaries)
+        timings.add_boundaries(start, *boundaries, synchronized_time(timing_device))
 
         labels = [
             f"{_class_name(names, _to_yolo_class(cls))} {conf:.2f}"
@@ -394,6 +435,7 @@ def test(args: argparse.Namespace) -> None:
         with open(labels_dir / f"{img_path.stem}.txt", "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
 
+    timings.save(out_dir, weights, engine, active_device, load_ms)
     print(f"[INFO] Test complete. Results saved to: {args.outputs_path}")
 
 

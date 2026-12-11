@@ -89,7 +89,7 @@ def dvc_commit_workflow(
         return
 
     repo_root = Path(PATHS["ai_data_root"])
-    target_path = repo_root / "data" / commessa
+    target_path = Path(PATHS["data"]) / commessa
     dvc_file_path = target_path.with_suffix(".dvc")
     gitignore_path = target_path.parent / ".gitignore"
 

@@ -117,12 +117,14 @@ def _fmt(value, spec: str = "") -> str:
 
 def render_table(task: str, project: str, model: str, results: list[dict]) -> str:
     """Render the comparison as a monospace table (returned as a string)."""
-    headers = ["Backend", "mAP50", "mAP50-95", "ms/img", "size (MB)"]
+    headers = ["Backend", "mAP50", "mAP50-95", "Pre (ms/img)", "Infer (ms/img)", "Post (ms/img)", "size (MB)"]
     rows = [[
         r["backend"],
         _fmt(r.get("mAP50"), ".3f"),
         _fmt(r.get("mAP50_95"), ".3f"),
+        _fmt(r.get("preprocessing_ms_per_image"), ".1f"),
         _fmt(r.get("ms_per_image"), ".1f"),
+        _fmt(r.get("postprocessing_ms_per_image"), ".1f"),
         _fmt(r.get("size_mb"), ".1f"),
     ] for r in results]
     widths = [max(len(h), *(len(row[i]) for row in rows)) for i, h in enumerate(headers)]

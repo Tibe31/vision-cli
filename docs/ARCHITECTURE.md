@@ -38,10 +38,10 @@ The refactor had three goals, each of which shaped the current architecture:
 ## Repository layout: two lifecycles, one repo
 
 - **Git** versions the engine, templates, environment locks and DVC pointers.
-- **DVC** snapshots projects under `data/data/`. Dataset blobs live in the
+- **DVC** snapshots projects under `data/datasets/`. Dataset blobs live in the
   configured DVC remote (`data/dvc_storage/` by default).
 - **Local artifacts** live under `data/artifacts/`, outside Git. New
-  comparisons keep their backend runs under `runs/<run-id>/` within the
+  training jobs and comparisons keep their runs under `runs/<run-id>/` within the
   model's artifacts.
 
 YOLO (`dataset/{images,labels}`) is the **single source of truth** for

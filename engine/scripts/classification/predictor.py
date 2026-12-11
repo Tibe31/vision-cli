@@ -7,7 +7,6 @@ the project config (the ONNX/IR don't carry them). Consumed by the Streamlit UI.
 
 import os
 import sys
-from pathlib import Path
 
 scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if scripts_dir not in sys.path:
@@ -18,7 +17,7 @@ from test import load_model, load_onnx, load_openvino
 import numpy as np
 import torch
 import yaml
-from config_paths import PATHS
+from config_paths import project_config_path
 
 
 def _class_names(config: dict, num_classes: int) -> list:
@@ -29,7 +28,7 @@ def _class_names(config: dict, num_classes: int) -> list:
 
 
 def build_predictor(commessa: str, modello: str, model_file: str, device: str):
-    cfg_path = Path(PATHS["data"]) / commessa / modello / "config.yaml"
+    cfg_path = project_config_path(commessa, modello)
     config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {} if cfg_path.exists() else {}
 
     lower = model_file.lower()

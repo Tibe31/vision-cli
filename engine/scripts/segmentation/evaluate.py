@@ -31,8 +31,9 @@ project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from config_paths import PATHS
+from config_paths import PATHS, project_artifacts_path, project_config_path
 from eval_utils import newest_file, resolve_split_dir, save_report
+from inference_timing import InferenceTimings, synchronized_time
 from segmentation.src.models.unet import SegmentationModels
 
 
@@ -50,15 +51,16 @@ def get_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = get_parser().parse_args()
     data_root = Path(PATHS["data"]) / args.commessa / args.modello
-    artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
+    artifacts_root = project_artifacts_path(args.commessa, args.modello)
 
-    with open(data_root / "config.yaml") as f:
+    with open(project_config_path(args.commessa, args.modello)) as f:
         config = yaml.safe_load(f) or {}
     model_cfg = config.get("model", {})
     resize_size = tuple(model_cfg.get("input_size", (512, 512)))
 
     split_dir = resolve_split_dir([
-        data_root / "dataset" / "tmp_split" / args.split,
+        artifacts_root / "tmp_split" / args.split if os.getenv("VISION_RUN_DIR")
+        else data_root / "dataset" / "tmp_split" / args.split,
         data_root / "dataset" / args.split,
     ])
     if split_dir is None or not (split_dir / "images").is_dir():
@@ -98,6 +100,7 @@ def main() -> int:
 
     tp = fp = fn = 0
     per_image_iou, per_image_dice = [], []
+    timings = InferenceTimings()
     with torch.no_grad():
         for img_path in images:
             image = Image.open(img_path).convert("RGB")
@@ -107,11 +110,16 @@ def main() -> int:
             else:
                 gt = np.zeros((image.height, image.width), dtype=bool)  # negative sample
 
-            logits = model(transform(image).unsqueeze(0).to(device))
+            started = synchronized_time(device)
+            inputs = transform(image).unsqueeze(0).to(device)
+            forward = synchronized_time(device)
+            logits = model(inputs)
+            decode = synchronized_time(device)
             prob = logits.sigmoid()[0, 0].cpu().numpy()
             prob_img = Image.fromarray((prob * 255).astype(np.uint8))
             prob_full = np.array(prob_img.resize(image.size, Image.BILINEAR)) / 255.0
             pred = prob_full > args.threshold
+            timings.add_boundaries(started, forward, decode, synchronized_time(device))
 
             i_tp = int(np.logical_and(pred, gt).sum())
             i_fp = int(np.logical_and(pred, ~gt).sum())
@@ -132,6 +140,7 @@ def main() -> int:
         "mean_image_dice": float(np.mean(per_image_dice)),
         "threshold": args.threshold,
     }
+    metrics.update(timings.metrics())
     save_report("segmentation", args.commessa, args.modello, weights,
                 split_dir, len(images), metrics, artifacts_root)
     return 0

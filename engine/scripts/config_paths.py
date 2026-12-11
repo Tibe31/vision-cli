@@ -23,7 +23,7 @@ Command-line usage::
 Example::
 
     python config_paths.py data
-    # → C:/Users/.../vision-cli/data/data
+    # → C:/Users/.../vision-cli/data/datasets
 """
 
 import os
@@ -54,6 +54,19 @@ AI_DATA_ROOT: str = os.getenv("VISION_DATA_ROOT") or os.path.join(
     AI_PROJECTS_ROOT, "data"
 )
 
+def _datasets_path(root: Path) -> Path:
+    datasets = root / "datasets"
+    if datasets.is_dir():
+        return datasets
+    legacy = root / "data"
+    if legacy.is_dir() and any(
+        item.suffix == ".dvc" or (item / "ml_pipeline.yaml").is_file()
+        for item in legacy.iterdir()
+    ):
+        return legacy
+    return datasets
+
+
 # ---------------------------------------------------------------------------
 # Semantic config-file keys
 # These are YAML key names used inside a project's config.yaml — NOT paths.
@@ -82,7 +95,7 @@ PATHS: dict[str, str] = {
     # --- High-level data directories ---
     "scripts": SCRIPTS_DIR,
     "artifacts": os.path.join(AI_DATA_ROOT, "artifacts"),
-    "data": os.path.join(AI_DATA_ROOT, "data"),
+    "data": str(_datasets_path(Path(AI_DATA_ROOT))),
     "templates": os.path.join(AI_DATA_ROOT, "templates"),
     # Shared cache for auto-downloaded pretrained base weights (e.g. Ultralytics
     # yolov5n.pt). Kept out of the repo root and reused across all projects.

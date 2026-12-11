@@ -40,7 +40,10 @@ def export_to_onnx(commessa: str, modello: str, checkpoint: str, *,
     """Export the checkpoint in standard or compact CPU ONNX format and return its path."""
     onnx_dir = project_artifacts_path(commessa, modello) / "onnx_models"
     onnx_dir.mkdir(parents=True, exist_ok=True)
-    run_name = Path(checkpoint).parent.name or Path(checkpoint).stem
+    if os.getenv("VISION_RUN_DIR"):
+        run_name = onnx_dir.parent.name
+    else:
+        run_name = Path(checkpoint).parent.name or Path(checkpoint).stem
     final_onnx = onnx_dir / f"{run_name}_best.onnx"
     export_dir = onnx_dir / f"{run_name}_export"
 

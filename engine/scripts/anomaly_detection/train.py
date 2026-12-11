@@ -26,7 +26,7 @@ from anomalib.data.utils import TestSplitMode
 from anomalib.models import get_model
 from anomalib.utils.callbacks import LoadModelCallback, get_callbacks
 from anomalib.utils.loggers import get_experiment_logger
-from config_paths import PATHS
+from config_paths import PATHS, project_artifacts_path, project_config_path
 from omegaconf import OmegaConf
 from pytorch_lightning import Trainer, seed_everything
 from torch_compat import allow_full_checkpoint_load
@@ -173,13 +173,14 @@ def train(args: Namespace) -> None:
     if args.log_level == "ERROR":
         warnings.filterwarnings("ignore")
 
-    cfg_path = os.path.join(PATHS["data"], args.commessa, args.modello, args.config)
+    cfg_path = (str(project_config_path(args.commessa, args.modello)) if args.config == "config.yaml"
+                   else os.path.join(PATHS["data"], args.commessa, args.modello, args.config))
     config = get_configurable_parameters(model_name=args.model, config_path=cfg_path)
 
     # These must be defined before the normalization try-block so they remain
     # available later even if normalization raises an exception.
     dataset_root = Path(PATHS["data"]) / args.commessa / args.modello / "dataset"
-    artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
+    artifacts_root = project_artifacts_path(args.commessa, args.modello)
 
     try:
         _normalize_config_paths(config, dataset_root, artifacts_root)
@@ -196,7 +197,7 @@ def train(args: Namespace) -> None:
     callbacks = get_callbacks(config)
 
     from pytorch_lightning.callbacks import ModelCheckpoint
-    models_path = os.path.join(PATHS["artifacts"], args.commessa, args.modello, "models")
+    models_path = os.path.join(project_artifacts_path(args.commessa, args.modello), "models")
     os.makedirs(models_path, exist_ok=True)
     print(f"[PATH OVERRIDE] Checkpoints path explicitly set to: {models_path}")
 

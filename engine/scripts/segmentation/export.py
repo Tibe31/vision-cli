@@ -15,7 +15,6 @@ import os
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
 
 import yaml
 
@@ -23,7 +22,7 @@ scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from config_paths import PATHS
+from config_paths import PATHS, project_artifacts_path, project_config_path
 
 
 def main() -> int:
@@ -33,11 +32,11 @@ def main() -> int:
     parser.add_argument("checkpoint", help="Path to the .ckpt checkpoint to export.")
     args = parser.parse_args()
 
-    cfg_path = Path(PATHS["data"]) / args.commessa / args.modello / "config.yaml"
+    cfg_path = project_config_path(args.commessa, args.modello)
     config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
     config["inference"] = {"model_path": os.path.abspath(args.checkpoint)}
 
-    out_dir = Path(PATHS["artifacts"]) / args.commessa / args.modello / "onnx_models"
+    out_dir = project_artifacts_path(args.commessa, args.modello) / "onnx_models"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     tmp = None

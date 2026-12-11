@@ -21,7 +21,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 import torch
-from config_paths import PATHS
+from config_paths import project_artifacts_path
 from model.image_classification_model import ImageClassificationModel
 
 
@@ -32,7 +32,7 @@ def main() -> int:
     parser.add_argument("checkpoint", help="Path to the .pt checkpoint to export.")
     args = parser.parse_args()
 
-    onnx_dir = Path(PATHS["artifacts"]) / args.commessa / args.modello / "onnx_models"
+    onnx_dir = project_artifacts_path(args.commessa, args.modello) / "onnx_models"
     onnx_dir.mkdir(parents=True, exist_ok=True)
     out_path = onnx_dir / f"{Path(args.checkpoint).stem}.onnx"
 

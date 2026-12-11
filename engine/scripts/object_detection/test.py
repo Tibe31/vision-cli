@@ -22,6 +22,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 from config_paths import project_config_path
+from inference_timing import InferenceTimings, synchronized_time
 from shared_utils import select_model_interactively
 
 # Disable Ultralytics' runtime auto-install (hangs offline / on flaky networks);
@@ -140,6 +141,7 @@ def test(args: argparse.Namespace) -> None:
         exist_ok=True,
         save=True,
         save_txt=True,
+        verbose=False,
     )
     imgsz = _imgsz_from_config(args.commessa, args.modello)
     if imgsz is not None:
@@ -153,8 +155,15 @@ def test(args: argparse.Namespace) -> None:
     print(f"[INFO] Inference on {'GPU' if on_gpu else 'CPU'} (device={device}).")
 
     os.makedirs(args.outputs_path, exist_ok=True)
+    started = synchronized_time()
     model = YOLO(weights)
-    model.predict(**predict_kwargs)
+    load_ms = (synchronized_time() - started) * 1000
+    timings = InferenceTimings()
+    for result in model.predict(stream=True, **predict_kwargs):
+        timings.add(result.speed["preprocess"], result.speed["inference"], result.speed["postprocess"])
+    active_device = model.predictor.device if model.predictor is not None else device
+    engine = {".onnx": "ONNX", ".xml": "OpenVINO"}.get(Path(weights_l).suffix, "PyTorch")
+    timings.save(out, args.model_path or weights, engine, active_device, load_ms)
     print(f"[INFO] Test complete. Results saved to: {args.outputs_path}")
 
 

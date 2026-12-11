@@ -181,7 +181,7 @@ engine/
 
 ## Configuration Files
 
-### `data/data/<commessa>/ml_pipeline.yaml`
+### `data/datasets/<commessa>/ml_pipeline.yaml`
 
 Project-level registry. Lists all models for a client project (*commessa*):
 
@@ -196,7 +196,7 @@ models:
     env: classification
 ```
 
-### `data/data/<commessa>/<model>/config.yaml`
+### `data/datasets/<commessa>/<model>/config.yaml`
 
 Model-level hyperparameters. Consumed directly by the task training script:
 
@@ -217,6 +217,18 @@ augmentation:
 ```
 
 ---
+
+## Runs and inference reports
+
+Training writes a configuration snapshot, checkpoints, exports and evaluation
+metrics under `artifacts/<project>/<model>/runs/<run-id>/`. Generated splits
+for newly trained runs live in that run directory. The CLI still discovers
+legacy checkpoints under the model's original `models/` directory.
+
+Each test of an isolated run writes a fresh `inference/<test-id>/timings.json`
+with warm-up and mean milliseconds per image for preprocessing, execution and
+postprocessing. See [ONNX precision and inference timing](../README.md#onnx-precision-and-inference-timing)
+for the FP16 and calibration-based INT8 commands.
 
 ## RF-DETR compact ONNX
 

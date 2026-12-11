@@ -23,6 +23,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 import numpy as np
+from inference_timing import synchronized_time
 from PIL import Image
 
 
@@ -57,14 +58,18 @@ def build_predictor(commessa: str, modello: str, model_file: str, device: str):
     mx = float(metadata.get("max", 1.0))
     engine_label = f"ONNX ({session.get_providers()[0]})"
 
-    def predict(image, conf):
+    def predict(image, conf, boundaries=None):
         img_np = np.array(image)  # RGB HWC
         orig_h, orig_w = img_np.shape[:2]
         processed = np.asarray(transform(image=img_np)["image"], dtype="float32")
         if processed.ndim == 3:
             processed = processed[None]  # add batch dim -> NCHW
 
+        if boundaries is not None:
+            boundaries.append(synchronized_time())
         predictions = np.asarray(session.run(None, {input_name: processed})[0])
+        if boundaries is not None:
+            boundaries.append(synchronized_time())
         if predictions.ndim <= 1 or predictions.size == 1:
             pred_score = float(predictions.reshape(-1)[0])  # classification model
             anomaly_map = None
@@ -72,7 +77,7 @@ def build_predictor(commessa: str, modello: str, model_file: str, device: str):
             anomaly_map = predictions.squeeze()             # segmentation model
             pred_score = float(anomaly_map.reshape(-1).max())
 
-        is_anomaly = bool(pred_score >= image_threshold)
+        is_anomaly = bool(pred_score >= (image_threshold if conf is None else conf))
         norm_score = float(_normalize_min_max(np.array(pred_score), image_threshold, mn, mx))
         result = {"task": "anomaly", "pred_score": norm_score, "is_anomaly": is_anomaly}
 
@@ -88,5 +93,5 @@ def build_predictor(commessa: str, modello: str, model_file: str, device: str):
         return result
 
     meta = {"title": f"anomaly detection — {commessa}/{modello}", "task": "anomaly",
-            "backend": "anomaly_detection", "engine": engine_label, "device": str(device)}
+            "backend": "anomaly_detection", "engine": engine_label, "device": session.get_providers()[0]}
     return predict, meta

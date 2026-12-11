@@ -378,6 +378,10 @@ def test_cmd_test_non_interactive_defaults_skip_prompts(tmp_path, monkeypatch):
 def _train_env(monkeypatch, tmp_path, rc=0, model_type="classification"):
     """Common monkeypatching for cmd_train tests; returns the calls list."""
     monkeypatch.setattr(cli, "DATA", tmp_path)
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    config = tmp_path / "C9" / "st1" / "config.yaml"
+    config.parent.mkdir(parents=True)
+    config.write_text("auto_split: {enabled: true}\n", encoding="utf-8")
     monkeypatch.setattr(
         cli.model_selector, "choose_model",
         lambda commessa, modello=None: {"model": modello or "st1", "type": model_type},
@@ -386,7 +390,7 @@ def _train_env(monkeypatch, tmp_path, rc=0, model_type="classification"):
     calls = []
     monkeypatch.setattr(
         cli.cli_utils, "run_in_env",
-        lambda env, script, args, cwd=None: calls.append(script.name) or rc,
+        lambda env, script, args, *, run_dir: calls.append(script.name) or rc,
     )
     return calls
 
@@ -399,8 +403,10 @@ def test_cmd_train_runs_evaluate_after_success(tmp_path, monkeypatch):
 
 def test_cmd_train_skips_evaluate_on_failure(tmp_path, monkeypatch):
     calls = _train_env(monkeypatch, tmp_path, rc=1)
-    cli.cmd_train("C9", "st1")
-    assert calls == ["train.py"]  # failed training: no evaluation
+    with pytest.raises(SystemExit) as exc:
+        cli.cmd_train("C9", "st1")
+    assert exc.value.code == 1
+    assert calls == ["train.py"]
 
 
 def test_cmd_train_no_evaluate_flag(tmp_path, monkeypatch):

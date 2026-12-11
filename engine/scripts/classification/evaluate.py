@@ -21,8 +21,9 @@ import sys
 
 import numpy as np
 import torch
-from config_paths import PATHS
+from config_paths import PATHS, project_artifacts_path, project_config_path
 from eval_utils import newest_file, resolve_split_dir, save_report
+from inference_timing import InferenceTimings, synchronized_time
 from model.image_classification_model import ImageClassificationModel
 from sklearn.metrics import (
     classification_report,
@@ -49,12 +50,13 @@ def get_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = get_parser().parse_args()
     data_root = os.path.join(PATHS["data"], args.commessa, args.modello)
-    artifacts_root = os.path.join(PATHS["artifacts"], args.commessa, args.modello)
+    artifacts_root = str(project_artifacts_path(args.commessa, args.modello))
 
-    config = Config(os.path.join(data_root, "config.yaml"))
+    config = Config(str(project_config_path(args.commessa, args.modello)))
 
     split_dir = resolve_split_dir([
-        os.path.join(data_root, "tmp_split", args.split),
+        os.path.join(artifacts_root, "tmp_split", args.split)
+        if os.getenv("VISION_RUN_DIR") else os.path.join(data_root, "tmp_split", args.split),
         os.path.join(data_root, config.get(PATHS["training_conf_key"] if args.split == "train"
                                            else PATHS["validation_conf_key"], args.split)),
     ])
@@ -93,9 +95,14 @@ def main() -> int:
 
     y_true, y_pred, y_score = [], [], []
     threshold = float((config.get("test") or {}).get("threshold", 0.5))
+    timings = InferenceTimings()
     with torch.no_grad():
+        started = synchronized_time(device)
         for images, targets in loader:
-            logits = model(images.to(device))
+            images = images.to(device)
+            forward = synchronized_time(device)
+            logits = model(images)
+            decode = synchronized_time(device)
             if binary:
                 scores = torch.sigmoid(logits)[:, 0].cpu().numpy()
                 y_score.extend(scores.tolist())
@@ -103,7 +110,10 @@ def main() -> int:
             else:
                 probs = torch.softmax(logits, dim=1).cpu().numpy()
                 y_pred.extend(probs.argmax(axis=1).tolist())
+            end = synchronized_time(device)
+            timings.add_boundaries(started, forward, decode, end, images=len(images))
             y_true.extend(targets.numpy().tolist())
+            started = synchronized_time(device)
 
     if not y_true:
         print(f"[ERROR] No image found in {split_dir}.")
@@ -135,6 +145,7 @@ def main() -> int:
         metrics["best_f1_threshold"] = float(thresholds[best])
         metrics["best_f1"] = float(f1s[best])
 
+    metrics.update(timings.metrics())
     save_report("classification", args.commessa, args.modello, weights,
                 split_dir, len(y_true), metrics, artifacts_root)
     print("\nConfusion matrix (righe=reali, colonne=predette):")

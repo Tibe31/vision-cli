@@ -22,6 +22,7 @@ from pathlib import Path
 import yaml
 from config_paths import PATHS, project_artifacts_path, project_config_path
 from eval_utils import newest_file, resolve_split_dir, save_report
+from inference_timing import InferenceTimings
 
 # No runtime auto-install (see train.py); everything needed is pinned.
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
@@ -84,7 +85,8 @@ def main() -> int:
         val_kwargs["device"] = args.device
 
     try:
-        results = YOLO(str(weights)).val(**val_kwargs)
+        model = YOLO(str(weights))
+        results = model.val(**val_kwargs)
     finally:
         try:
             os.unlink(data_yaml)
@@ -108,10 +110,11 @@ def main() -> int:
         })
     metrics = {k: float(v) for k, v in metrics.items() if v is not None}
 
-    # Inference latency per image (Ultralytics measures it during val).
-    speed = getattr(results, "speed", None) or {}
-    if speed.get("inference") is not None:
-        metrics["inference_ms_per_image"] = float(speed["inference"])
+    timings = InferenceTimings()
+    predict_kwargs = {key: val_kwargs[key] for key in ("imgsz", "device") if key in val_kwargs}
+    for result in model.predict(images_dir, stream=True, verbose=False, **predict_kwargs):
+        timings.add(result.speed["preprocess"], result.speed["inference"], result.speed["postprocess"])
+    metrics.update(timings.metrics())
 
     num_images = len(list((split_dir / "images").iterdir()))
     save_report("object_detection", args.commessa, args.modello, weights,

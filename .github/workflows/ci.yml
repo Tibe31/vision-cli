@@ -110,10 +110,17 @@ jobs:
       - name: Train (non-interactive, CPU)
         run: uv run --locked --project engine python engine/scripts/cli.py train e2esmoke $env:SMOKE_MODEL
 
+      - name: Locate training run
+        run: |
+          $runs = Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/$env:SMOKE_MODEL/runs"
+          $run = Get-ChildItem $runs -Directory | Select-Object -First 1
+          if (-not $run) { throw "No training run found." }
+          "SMOKE_RUN=$($run.Name)" >> $env:GITHUB_ENV
+
       - name: Export compact CPU ONNX (Atto)
         if: matrix.atto
         run: |
-          $run = "e2esmoke_$env:SMOKE_MODEL"
+          $run = $env:SMOKE_RUN
           uv run --locked --project engine python engine/scripts/cli.py export-onnx e2esmoke $env:SMOKE_MODEL --run $run --compact-cpu --size-limit-bytes 8000000
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $artifact = Get-Item (Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/$env:SMOKE_MODEL/onnx_models/${run}_rfdetr_cpu.onnx")
@@ -121,22 +128,46 @@ jobs:
 
       - name: Inference (non-interactive)
         run: |
-          $inferenceArgs = @("e2esmoke", $env:SMOKE_MODEL)
+          $inferenceArgs = @("e2esmoke", $env:SMOKE_MODEL, "--run", $env:SMOKE_RUN)
           if ("${{ matrix.atto }}" -eq "true") {
-            $inferenceArgs += @("--run", "e2esmoke_$env:SMOKE_MODEL", "--onnx")
+            $inferenceArgs += "--onnx"
           }
           uv run --locked --project engine python engine/scripts/cli.py test @inferenceArgs
 
+      - name: Test FP16 and INT8 ONNX (classification)
+        if: matrix.task == 'classification'
+        run: |
+          foreach ($precision in "fp16", "int8") {
+            uv run --locked --project engine python engine/scripts/cli.py export-onnx e2esmoke $env:SMOKE_MODEL --run $env:SMOKE_RUN --precision $precision
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $model = "${env:SMOKE_RUN}_${precision}.onnx"
+            $onnxPath = Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/$env:SMOKE_MODEL/runs/$env:SMOKE_RUN/onnx_models/$model"
+            if (-not (Test-Path $onnxPath -PathType Leaf)) { throw "Missing $model" }
+            uv run --locked --project engine python engine/scripts/cli.py test e2esmoke $env:SMOKE_MODEL --run $env:SMOKE_RUN --onnx-precision $precision
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $inference = Join-Path (Split-Path (Split-Path $onnxPath)) "inference"
+            $reports = Get-ChildItem $inference -Filter timings.json -File -Recurse |
+              ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json }
+            if (-not ($reports | Where-Object { $_.model -eq $onnxPath -and $_.measured_images -gt 0 })) {
+              throw "No measured inference for $model"
+            }
+          }
+
       - name: Verify artifacts
         run: |
-          $root = Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/$env:SMOKE_MODEL"
+          $root = Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/$env:SMOKE_MODEL/runs/$env:SMOKE_RUN"
           $checkpoint = Get-ChildItem (Join-Path $root "models") -File -Recurse -ErrorAction SilentlyContinue |
             Where-Object { $_.Extension -in ".pt", ".pth", ".ckpt" -and $_.Length -gt 0 } |
             Select-Object -First 1
           if (-not $checkpoint) { throw "No non-empty checkpoint under $root/models" }
-          $image = Get-ChildItem (Join-Path $root "output") -File -Recurse -ErrorAction SilentlyContinue |
+          $image = Get-ChildItem (Join-Path $root "inference") -File -Recurse -ErrorAction SilentlyContinue |
             Where-Object { $_.Extension -in ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff" -and $_.Length -gt 0 } |
             Select-Object -First 1
-          if (-not $image) { throw "No non-empty inference image under $root/output" }
+          if (-not $image) { throw "No non-empty inference image under $root/inference" }
+          $timings = Get-ChildItem (Join-Path $root "inference") -Filter timings.json -File -Recurse |
+            Select-Object -First 1
+          if (-not $timings) { throw "No timing report found." }
+          $report = Get-Content $timings.FullName -Raw | ConvertFrom-Json
+          if (-not $report.warmup) { throw "No timed prediction found." }
           Write-Output "Checkpoint: $($checkpoint.FullName)"
           Write-Output "Inference image: $($image.FullName)"

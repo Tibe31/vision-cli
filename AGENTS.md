@@ -49,7 +49,7 @@ vision-cli/
 │   ├── envs/<task>/ ← one uv project (pyproject + uv.lock + .venv) per task
 │   └── tests/
 ├── data/            ← data. Versioned by DVC.
-│   ├── data/        ← projects: <commessa>/<modello>/{config.yaml, dataset/}
+│   ├── datasets/    ← projects: <commessa>/<modello>/{config.yaml, dataset/}
 │   ├── artifacts/   ← outputs:  <commessa>/<modello>/{models, onnx_models, metrics, output}
 │   ├── templates/   ← per-task config.yaml templates used by `new`
 │   └── pretrained/  ← shared download cache for pretrained weights
@@ -99,10 +99,10 @@ Support environments: `openvino_env` / `openvino_quant` (3.10 — export and INT
 
 ## 4. Config contract
 
-* `data/data/<commessa>/ml_pipeline.yaml` — registry of the models in a project
+* `data/datasets/<commessa>/ml_pipeline.yaml` — registry of the models in a project
   (`model`, `type`, `framework`, `config_file`). The `model` field **must** match the
   model folder name: every path is built from it.
-* `data/data/<commessa>/<modello>/config.yaml` — the per-task training config, created
+* `data/datasets/<commessa>/<modello>/config.yaml` — the per-task training config, created
   from `data/templates/<type>/config.yaml`.
 * Shared knob: **`patience`** (early stopping) works for every trainable task —
   top-level for classification / YOLO / RF-DETR, `training.patience` for segmentation.

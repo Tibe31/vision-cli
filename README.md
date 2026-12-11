@@ -212,11 +212,38 @@ Each new comparison writes its report under
 directory under `runs/<run-id>/` in the same model's artifacts, with its effective
 configuration, generated splits, checkpoint, exports, and metrics. Use the run
 ID from `info` with `test`, `evaluate`, `export-onnx`, or `ui`.
-Standard training and historical runs use the existing paths.
+Each `train` invocation creates a distinct `runs/<run-id>/` directory. Each
+`test` of that run writes predictions and `timings.json` in
+`inference/<test-id>/`. Existing checkpoints in the legacy layout remain
+selectable.
+
+### ONNX precision and inference timing
+
+```bat
+vision.bat export-onnx <project> <model> --run <run-id> --precision fp16
+vision.bat export-onnx <project> <model> --run <run-id> --precision int8 --calibration-images C:\photos\calibration
+vision.bat test <project> <model> --run <run-id> --onnx-precision int8 --images C:\photos\test
+```
+
+FP16 and INT8 are written next to the standard ONNX. INT8 uses static QDQ
+quantization and calibrates on the run's validation split by default. Use
+`--calibration-images` to supply a representative image folder. For dynamic
+spatial inputs or custom preprocessing, `--calibration-npz` accepts a NumPy
+archive with an `images` array (or the ONNX input name) of already preprocessed
+inputs. The compact RF-DETR CPU export uses its own recipe and remains
+available through `--compact-cpu`. RF-DETR instance segmentation uses its
+checkpoint to return masks.
+
+The timing report shows preprocessing, model execution, and postprocessing.
+The first forward pass is recorded as warm-up and excluded from every mean.
+For batch inference this excludes the entire first batch. A test with only a
+warm-up pass shows no steady-state average. Model loading is recorded
+separately where the backend exposes it, and output file writes are omitted
+from the reported stages.
 
 ## Data versioning (DVC)
 
-Datasets live under `data/data/<project>/…` and are tracked with
+Datasets live under `data/datasets/<project>/…` and are tracked with
 [DVC](https://dvc.org/): git stores only the small `.dvc` pointer files, while
 the image blobs live in the DVC remote (`data/dvc_storage/` by default). Use the
 **Salva Modifiche Dati (DVC)** menu entry (or `engine/scripts/dvc_manager.py`)

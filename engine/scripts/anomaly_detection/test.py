@@ -12,6 +12,8 @@ Usage::
 # Copyright (C) 2022 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
+import base64
+import json
 import logging
 import os
 import sys
@@ -27,9 +29,11 @@ from anomalib.config import get_configurable_parameters
 from anomalib.data import get_datamodule
 from anomalib.models import get_model
 from anomalib.utils.callbacks import get_callbacks
-from config_paths import PATHS
+from config_paths import PATHS, project_artifacts_path, project_config_path
+from inference_timing import InferenceTimings, synchronized_time
 from omegaconf import OmegaConf
-from pytorch_lightning import Trainer, seed_everything
+from PIL import Image
+from pytorch_lightning import Callback, Trainer, seed_everything
 from shared_utils import select_model_interactively
 from torch_compat import allow_full_checkpoint_load
 
@@ -134,6 +138,100 @@ def _normalize_config_paths(
             config.project.path = str(artifacts_root)
 
 
+class TimedDataset:
+    def __init__(self, dataset):
+        self.dataset = dataset
+
+    @property
+    def is_setup(self):
+        return self.dataset.is_setup
+
+    @property
+    def task(self):
+        return self.dataset.task
+
+    @property
+    def transform(self):
+        return self.dataset.transform
+
+    def __len__(self):
+        return len(self.dataset)
+
+    def __getitem__(self, index):
+        start = synchronized_time()
+        item = self.dataset[index]
+        item["vision_preprocess_ms"] = (synchronized_time() - start) * 1000
+        return item
+
+
+class AnomalyTiming(Callback):
+    def __init__(self):
+        self.timings = InferenceTimings()
+        self.boundaries = []
+        self.hooks = []
+
+    def on_test_start(self, trainer, pl_module):
+        self.hooks = [
+            pl_module.model.register_forward_pre_hook(
+                lambda *args: self.boundaries.append(synchronized_time(pl_module.device))),
+            pl_module.model.register_forward_hook(
+                lambda *args: self.boundaries.append(synchronized_time(pl_module.device))),
+        ]
+
+    def on_test_batch_start(self, trainer, pl_module, batch, batch_idx, dataloader_idx=0):
+        self.boundaries.clear()
+        self.preprocessing = batch.pop("vision_preprocess_ms")
+        self.batch_start = synchronized_time(pl_module.device)
+
+    def on_test_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx=0):
+        end = synchronized_time(pl_module.device)
+        if len(self.boundaries) == 2:
+            forward, decode = self.boundaries
+            self.timings.add(float(self.preprocessing.sum()) + (forward - self.batch_start) * 1000,
+                             (decode - forward) * 1000, (end - decode) * 1000,
+                             images=len(self.preprocessing))
+
+    def on_test_end(self, trainer, pl_module):
+        for hook in self.hooks:
+            hook.remove()
+
+
+def test_onnx(args, model_path, dataset_root):
+    from anomaly_detection.predictor import build_predictor
+
+    source = Path(args.images_path)
+    if not _has_images(source):
+        source = dataset_root / "test"
+    if not _has_images(source):
+        raise SystemExit(f"No test images found in {source}.")
+    output = Path(args.outputs_path)
+    output.mkdir(parents=True, exist_ok=True)
+    started = synchronized_time()
+    predict, meta = build_predictor(args.commessa, args.modello, model_path, "cpu")
+    load_ms = (synchronized_time() - started) * 1000
+    timings = InferenceTimings()
+    predictions = []
+    for path in sorted(source.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in IMAGE_EXTENSIONS:
+            continue
+        with Image.open(path) as loaded:
+            image = loaded.convert("RGB")
+        start = synchronized_time()
+        boundaries = []
+        result = predict(image, args.threshold, boundaries)
+        timings.add_boundaries(start, *boundaries, synchronized_time())
+        heatmap = result.pop("heatmap_png_base64", None)
+        target = output / path.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if heatmap:
+            target.with_suffix(".png").write_bytes(base64.b64decode(heatmap))
+        else:
+            image.save(target.with_suffix(".png"))
+        predictions.append({"image": str(path.relative_to(source)), **result})
+    (output / "predictions.json").write_text(json.dumps(predictions, indent=2), encoding="utf-8")
+    timings.save(output, model_path, meta["engine"], meta["device"], load_ms)
+
+
 def test(args: Namespace) -> None:
     """Run anomaly detection inference.
 
@@ -151,15 +249,18 @@ def test(args: Namespace) -> None:
         return
     print(f"[INFO] Loading model from: {model_path}")
 
-    cfg_path = Path(PATHS["data"]) / args.commessa / args.modello / "config.yaml"
+    dataset_root = Path(PATHS["data"]) / args.commessa / args.modello / "dataset"
+    if str(model_path).lower().endswith(".onnx"):
+        test_onnx(args, model_path, dataset_root)
+        return
+    cfg_path = project_config_path(args.commessa, args.modello)
     config = get_configurable_parameters(
         model_name=args.modello,
         config_path=cfg_path,
         weight_file=model_path,
     )
 
-    dataset_root = Path(PATHS["data"]) / args.commessa / args.modello / "dataset"
-    artifacts_root = Path(PATHS["artifacts"]) / args.commessa / args.modello
+    artifacts_root = project_artifacts_path(args.commessa, args.modello)
 
     try:
         _normalize_config_paths(
@@ -181,9 +282,14 @@ def test(args: Namespace) -> None:
 
     datamodule = get_datamodule(config)
     model = get_model(config)
-    callbacks = get_callbacks(config)
+    datamodule.prepare_data()
+    datamodule.setup("test")
+    datamodule.test_data = TimedDataset(datamodule.test_data)
+    timing = AnomalyTiming()
+    callbacks = [timing, *get_callbacks(config)]
     trainer = Trainer(callbacks=callbacks, **config.trainer)
     trainer.test(model=model, datamodule=datamodule)
+    timing.timings.save(args.outputs_path, model_path, "PyTorch", model.device)
 
     print(f"[INFO] Test complete. Results saved to: {args.outputs_path}")
 
