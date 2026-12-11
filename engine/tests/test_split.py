@@ -1,7 +1,7 @@
 """Unit tests for the unified dataset splitter (scripts/data_splitter.py).
 
-The splitter only copies files (it never decodes images), so plain files with
-image extensions are enough — no PIL needed.
+The splitter links files without decoding them, so plain files with image
+extensions are enough.
 """
 
 import sys
@@ -87,6 +87,27 @@ def test_split_paired_folders_labels(tmp_path):
     assert n_imgs == 10
     assert n_lbls == 9  # the negative sample has no label, but its image is kept
     assert len(list((out["val"] / "images").iterdir())) == 2
+    for split in out.values():
+        for folder in ("images", "labels"):
+            for path in (split / folder).iterdir():
+                assert path.samefile(src / folder / path.name)
+
+
+def test_split_rejects_jpeg_that_ultralytics_would_modify(tmp_path):
+    source = tmp_path / "dataset"
+    image = source / "images" / "truncated.jpg"
+    image.parent.mkdir(parents=True)
+    original = b"\xff\xd8truncated JPEG"
+    image.write_bytes(original)
+
+    with pytest.raises(ValueError, match="JPEG has a missing end marker"):
+        split_paired_folders(
+            source, tmp_path / "out", companion="labels",
+            companion_for=lambda p: p.with_suffix(".txt").name,
+            val_ratio=0.0, test_ratio=0.0,
+        )
+
+    assert image.read_bytes() == original
 
 
 def test_split_paired_folders_masks_png_only(tmp_path):
@@ -107,7 +128,8 @@ def test_split_paired_folders_masks_png_only(tmp_path):
     # masks keep the same basename as their image
     for split in ("train", "val"):
         for img in (out[split] / "images").iterdir():
-            assert (out[split] / "masks" / img.name).exists()
+            assert img.samefile(src / "images" / img.name)
+            assert (out[split] / "masks" / img.name).samefile(src / "masks" / img.name)
 
 
 def test_split_paired_folders_output_is_recreated(tmp_path):
@@ -141,6 +163,9 @@ def test_split_class_folders_stratified(tmp_path):
     assert len(list((out["val"] / "gatto").iterdir())) == 1
     assert len(list((out["train"] / "cane").iterdir())) == 6
     assert len(list((out["train"] / "gatto").iterdir())) == 3
+    for split in out.values():
+        for image in split.glob("*/*.png"):
+            assert image.samefile(src / image.parent.name / image.name)
 
 
 def test_split_class_folders_min_val_per_class(tmp_path):

@@ -23,6 +23,7 @@ from pathlib import Path
 
 import supervision as sv
 import yaml
+from data_splitter import link_dataset_file
 
 from object_detection_rfdetr.variants import VARIANT_ALIASES
 
@@ -99,13 +100,13 @@ def export_coco(images_dir, labels_dir, names: dict, out_dir) -> tuple[Path, int
 
 
 def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
-    """Materialise an RF-DETR (roboflow) COCO dataset under ``dest_root``.
+    """Write RF-DETR COCO annotations and link the images under ``dest_root``.
 
     Args:
         splits: Maps a roboflow split name (``"train"``, ``"valid"``, ``"test"``)
             to a ``(images_dir, labels_dir)`` pair. ``labels_dir`` may be ``None``
             (all images treated as background). The ``train`` and ``valid``
-            entries are required by RF-DETR; a missing or empty ``test`` split is
+            entries are required by RF-DETR; a missing ``test`` split is
             mirrored from ``valid`` so the dataset stays self-consistent.
         names: YOLO ``{class_id: class_name}`` mapping.
         dest_root: Output directory (recreated fresh on each call).
@@ -141,13 +142,15 @@ def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
             data_yaml_path=str(data_yaml),
         )
         split_dir = dest_root / split_name
+        split_dir.mkdir()
         next_img_id, next_ann_id = dataset.as_coco(
-            images_directory_path=str(split_dir),
             annotations_path=str(split_dir / "_annotations.coco.json"),
             starting_image_id=next_img_id,
             starting_annotation_id=next_ann_id,
         )
-        print(f"[COCO] {split_name}: {len(dataset)} images")
+        for path in dataset.image_paths:
+            link_dataset_file(path, split_dir / Path(path).name)
+        print(f"[COCO] {split_name}: {len(dataset)} linked images")
 
     data_yaml.unlink(missing_ok=True)
 
@@ -159,7 +162,13 @@ def build_coco_dataset(splits: dict, names: dict, dest_root: Path) -> Path:
         if valid_dir.exists():
             if test_dir.exists():
                 shutil.rmtree(test_dir)
-            shutil.copytree(valid_dir, test_dir)
-            print("[COCO] test: copied from 'valid' (no test split).")
+            test_dir.mkdir()
+            for path in valid_dir.iterdir():
+                destination = test_dir / path.name
+                if path.name == "_annotations.coco.json":
+                    shutil.copy2(path, destination)
+                else:
+                    link_dataset_file(path, destination)
+            print("[COCO] test: linked from 'valid' (no test split).")
 
     return dest_root

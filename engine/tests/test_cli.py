@@ -235,10 +235,12 @@ def test_yolo_to_coco_conversion(tmp_path):
     assert ann["category_id"] == 1
     # box: x=(0.5-0.25)*100=25, y=(0.5-0.25)*50=12.5, w=50, h=25
     assert ann["bbox"] == pytest.approx([25.0, 12.5, 50.0, 25.0], abs=1.0)
-    # the image is actually copied next to the annotations
-    assert (dest / "train" / "a.png").exists()
+    assert coco["images"][0]["file_name"] == "a.png"
+    assert (dest / "train" / "a.png").samefile(tmp_path / "train" / "images" / "a.png")
     # a missing test split is mirrored from valid
     assert (dest / "test" / "_annotations.coco.json").exists()
+    assert (dest / "valid" / "a.png").samefile(tmp_path / "val" / "images" / "a.png")
+    assert (dest / "test" / "a.png").samefile(tmp_path / "val" / "images" / "a.png")
 
 
 def test_config_file_folder():

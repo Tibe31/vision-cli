@@ -17,6 +17,7 @@ layout:
 
 Shared guarantees (all splits):
 
+* **Shared files**: splits link to the dataset images and companion files.
 * **Deterministic**: shuffling is seeded (``auto_split.seed``, default 42), so
   re-running a training reproduces the same split.
 * **At least one validation item** per group when the val ratio is > 0 — an
@@ -25,6 +26,7 @@ Shared guarantees (all splits):
   files from a previous split can never leak into the new one.
 """
 
+import os
 import random
 import shutil
 from pathlib import Path
@@ -91,6 +93,34 @@ def _fresh_dir(path):
     return path
 
 
+def link_dataset_file(source, destination):
+    """Expose the same dataset file at an adapter path without copying bytes."""
+    source = Path(source).resolve(strict=True)
+    destination = Path(destination)
+    try:
+        os.link(source, destination)
+    except OSError:
+        try:
+            destination.symlink_to(source)
+        except OSError as exc:
+            raise OSError(
+                f"Cannot link {source} to {destination}. Put datasets and artifacts on the same "
+                "hard-link-capable volume or enable file symbolic links."
+            ) from exc
+    return str(destination)
+
+
+def _reject_repairable_jpeg(path):
+    # Ultralytics may rewrite JPEGs with a missing end marker in-place.
+    # Split files share storage with the original dataset.
+    with path.open("rb") as image:
+        if image.read(2) != b"\xff\xd8":
+            return
+        image.seek(-2, os.SEEK_END)
+        if image.read(2) != b"\xff\xd9":
+            raise ValueError(f"JPEG has a missing end marker. Repair the dataset image before training: {path}")
+
+
 def _list_images(directory, extensions):
     """Return the image files in ``directory`` filtered by extension."""
     return sorted(
@@ -122,7 +152,7 @@ def split_paired_folders(source_root, output_dir, companion, companion_for,
     Returns:
         dict[str, Path]: split name -> ``<output_dir>/<split>`` (each contains
         ``images/`` and ``<companion>/``). Images without a companion file are
-        copied anyway (negative samples).
+        included as negative samples.
     """
     source_root = Path(source_root)
     images_dir = source_root / "images"
@@ -143,15 +173,17 @@ def split_paired_folders(source_root, output_dir, companion, companion_for,
         split_images.mkdir(parents=True, exist_ok=True)
         split_companion.mkdir(parents=True, exist_ok=True)
         for img_path in partition[split]:
-            shutil.copy2(img_path, split_images / img_path.name)
+            if companion == "labels":
+                _reject_repairable_jpeg(img_path)
+            link_dataset_file(img_path, split_images / img_path.name)
             companion_path = companion_dir / companion_for(img_path)
             if companion_path.exists():
-                shutil.copy2(companion_path, split_companion / companion_path.name)
+                link_dataset_file(companion_path, split_companion / companion_path.name)
         result[split] = output_dir / split
 
     counts = {s: len(partition[s]) for s in SPLITS}
     print(f"Split complete: {counts['train']} train, {counts['val']} val, "
-          f"{counts['test']} test images copied.")
+          f"{counts['test']} test images linked.")
     return result
 
 
@@ -193,7 +225,7 @@ def split_class_folders(source_root, output_dir, val_ratio, test_ratio,
             dest = output_dir / split / class_dir.name
             dest.mkdir(parents=True, exist_ok=True)
             for img_path in partition[split]:
-                shutil.copy2(img_path, dest / img_path.name)
+                link_dataset_file(img_path, dest / img_path.name)
 
     return {split: output_dir / split for split in SPLITS}
 

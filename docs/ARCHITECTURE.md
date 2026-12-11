@@ -168,7 +168,8 @@ the `object_detection_rfdetr` model type with its own env.
 - Labels stay in **YOLO** format. `yolo_coco.py` converts the (already
   auto-split) dataset into RF-DETR's COCO layout
   (`{train,valid,test}/_annotations.coco.json`) via `supervision`
-  (`DetectionDataset.from_yolo → as_coco`) just before training. Variant is
+  (`DetectionDataset.from_yolo → as_coco`) just before training. It writes the
+  COCO annotation files and links the source images into each split. Variant is
   chosen in `config.yaml` (`model: rfdetr_nano|small|medium|large`);
   `num_classes` is inferred by RF-DETR from `len(categories)`.
 - **Class mapping:** COCO `category_id = yolo_class + 1` (1-based); `predict`

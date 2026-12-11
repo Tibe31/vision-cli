@@ -57,6 +57,7 @@ import create_project
 import dataset_check
 import model_selector
 from config_paths import PATHS
+from data_splitter import link_dataset_file
 from object_detection_rfdetr.variants import (
     COMPACT_ONNX_SUFFIX,
     DETECTION_VARIANTS,
@@ -421,13 +422,13 @@ def _val_split_dir(commessa: str, modello: str) -> Path:
 
 
 def _test_images_source(val_split: Path) -> Path:
-    """Return what should be copied into the test folder from a validation split.
+    """Return the directory to use for inference on a validation split.
 
     Paired layouts (detection / segmentation) keep the images in
     ``<split>/images`` next to ``labels``/``masks``; the inference scripts want a
     folder **of images** (Ultralytics rejects a directory whose images sit one
     level down), so that sub-folder is the source. Class-folder layouts
-    (classification) are copied as-is — there the sub-directories *are* the
+    (classification) are used as-is — there the sub-directories *are* the
     expected structure.
     """
     images = val_split / "images"
@@ -573,8 +574,9 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         needs_fill = not test_folder.is_dir() or not any(test_folder.iterdir())
         if needs_fill:
             if val_split.is_dir():
-                print(f"Copying validation data into {test_folder}...")
-                shutil.copytree(_test_images_source(val_split), test_folder, dirs_exist_ok=True)
+                print(f"Linking validation images into {test_folder}...")
+                shutil.copytree(_test_images_source(val_split), test_folder,
+                                dirs_exist_ok=True, copy_function=link_dataset_file)
                 marker.write_text("", encoding="utf-8")
             else:
                 print(f"[WARN] test folder is empty and there is no '{val_split}'. "
@@ -582,7 +584,7 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         elif marker.exists() and val_split.is_dir():
             print(f"Refreshing test data from the latest validation split ({test_folder})...")
             shutil.rmtree(test_folder, ignore_errors=True)
-            shutil.copytree(_test_images_source(val_split), test_folder)
+            shutil.copytree(_test_images_source(val_split), test_folder, copy_function=link_dataset_file)
             marker.write_text("", encoding="utf-8")
 
     extra: list = []

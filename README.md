@@ -217,6 +217,11 @@ Each `train` invocation creates a distinct `runs/<run-id>/` directory. Each
 `inference/<test-id>/`. Existing checkpoints in the legacy layout remain
 selectable.
 
+Generated training splits link to images, labels and masks in the dataset.
+RF-DETR also writes COCO annotations and links to the same images. The files
+visible under the run share the dataset's image storage, so keep edits in the
+dataset directory.
+
 ### ONNX precision and inference timing
 
 ```bat

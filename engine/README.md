@@ -222,8 +222,11 @@ augmentation:
 
 Training writes a configuration snapshot, checkpoints, exports and evaluation
 metrics under `artifacts/<project>/<model>/runs/<run-id>/`. Generated splits
-for newly trained runs live in that run directory. The CLI still discovers
-legacy checkpoints under the model's original `models/` directory.
+for newly trained runs live in that run directory and link to their source files.
+The splitter uses hard links when possible and file symlinks otherwise. Keep the
+dataset and artifacts on the same volume if your system restricts symlink
+creation. Split paths are for reading during training and evaluation. The CLI
+still discovers legacy checkpoints under the model's original `models/` directory.
 
 Each test of an isolated run writes a fresh `inference/<test-id>/timings.json`.
 This applies to classification, YOLO and RF-DETR detection, YOLO and RF-DETR
