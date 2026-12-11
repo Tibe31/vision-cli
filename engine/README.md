@@ -113,6 +113,7 @@ uv sync --project envs/classification
 uv sync --project envs/anomaly_detection
 uv sync --project envs/segmentation
 uv sync --project envs/object_detection
+uv sync --locked --project envs/object_detection_rfdetr
 uv sync --project .            REM orchestration env (path resolving, DVC)
 ```
 
@@ -124,6 +125,13 @@ scripts\bat\run_pytest.bat
 
 `run_pytest.bat` syncs the `envs/tests` environment on first use and runs
 pytest from it — no manual activation needed.
+
+GitHub Actions runs Ruff and pytest on every push and pull request targeting
+`main` or `develop`. The fast suite includes real CLI dataset checks on generated
+images for all seven task types. The Windows training and inference matrix runs
+weekly and on manual dispatch. It uses a temporary `VISION_DATA_ROOT` with a
+copy of the templates and checks for a non-empty checkpoint and inference image.
+See the [CI workflow](../.github/workflows/ci.yml).
 
 ### 4 — Launch the platform
 
@@ -207,6 +215,22 @@ augmentation:
 ```
 
 ---
+
+## RF-DETR compact ONNX
+
+RF-DETR detection supports the Plus variants `rfdetr_atto`, `rfdetr_femto`, and
+`rfdetr_pico`. Its uv environment uses PyTorch 2.11 with CUDA 12.8. After training,
+run the following from the repository root.
+
+```bat
+vision.bat export-onnx <project> <model> --run <run> --compact-cpu
+vision.bat test <project> <model> --run <run> --onnx
+```
+
+Add `--size-limit-bytes 8000000` to enforce an exclusive 8 MB size budget on
+the export. The compact ONNX targets ONNX Runtime on CPU, uses opset 23 and
+batch 1, and is stored alongside the standard export. Keep the standard export
+for OpenVINO conversion. The compact export is experimental.
 
 ## Development
 

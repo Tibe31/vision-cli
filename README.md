@@ -164,6 +164,13 @@ The experimental export writes `onnx_models/<run>_rfdetr_cpu.onnx` for batch-1 C
 inference without calibration. The byte limit is optional and should be chosen
 for the model. `test --onnx` and the UI prefer the compact artifact when present.
 RF-DETR Plus weights use Roboflow's Platform Model License.
+In a CPU smoke run with pretrained weights, Atto exported to 7.13 MB, Femto to
+11.77 MB, and Pico to 13.10 MB. Choose the optional byte budget accordingly.
+
+GitHub Actions runs lint and pytest on every push to `develop` and `main`, and
+on pull requests targeting those branches. The fast checks generate synthetic
+images and validate datasets for every backend. Real training and inference
+smoke tests run weekly and on demand. See the [engine test guide](engine/README.md#3--run-the-test-suite).
 
 > Projects are addressed as `<project> <model>` (in the code, `commessa`/`modello`
 > — the platform's industrial job-order origin). The interactive menu is in
