@@ -251,6 +251,22 @@ Subprocesses receive the run directory through `VISION_RUN_DIR` and read the
 original dataset through the normal data root. Each comparison writes a
 separate report under `compare/<comparison-id>/`.
 
+### Timing boundaries
+
+`inference_timing.py` aggregates preprocessing, model execution and
+postprocessing separately. YOLO reads the stage durations supplied by
+Ultralytics. The other backends measure the boundaries around the model or
+runtime call. Explicit PyTorch timers synchronize CUDA at those boundaries so
+the measurement includes completion of asynchronous GPU work. Some backend
+loaders include image decoding in preprocessing. Output file writes are kept
+outside the stage totals.
+
+The first prediction call is retained as warm-up and excluded from the
+per-image means. A batched call excludes the whole first batch. Keep the
+model format, device, input resolution and batch size consistent when
+comparing measurements.
+
+
 ---
 
 ## Reproducibility & validation

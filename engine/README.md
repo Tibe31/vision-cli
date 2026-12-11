@@ -225,10 +225,28 @@ metrics under `artifacts/<project>/<model>/runs/<run-id>/`. Generated splits
 for newly trained runs live in that run directory. The CLI still discovers
 legacy checkpoints under the model's original `models/` directory.
 
-Each test of an isolated run writes a fresh `inference/<test-id>/timings.json`
-with warm-up and mean milliseconds per image for preprocessing, execution and
-postprocessing. See [ONNX precision and inference timing](../README.md#onnx-precision-and-inference-timing)
+Each test of an isolated run writes a fresh `inference/<test-id>/timings.json`.
+This applies to classification, YOLO and RF-DETR detection, YOLO and RF-DETR
+instance segmentation, semantic segmentation, and anomaly detection.
+
+| Field | Meaning |
+|---|---|
+| `model`, `engine`, `device` | Model file and runtime used for this test |
+| `load_ms` | Model or session initialization time, when available |
+| `warmup` | Image count and stage durations for the first forward pass |
+| `measured_images` | Number of images after the warm-up pass |
+| `mean_ms_per_image` | Mean preprocessing, inference and postprocessing times |
+
+The first pass still produces predictions. Its timings appear only under
+`warmup`. For batched backends, steady-state totals are divided by the number
+of measured images. When that count is zero the averages are `null`.
+`evaluate` adds per-stage averages to `metrics.json` for classification,
+detection and segmentation when there are measured samples. Anomaly detection
+reports stage timings through `test`.
+
+See [ONNX precision and inference timing](../README.md#onnx-precision-and-inference-timing)
 for the FP16 and calibration-based INT8 commands.
+
 
 ## RF-DETR compact ONNX
 

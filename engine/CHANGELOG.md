@@ -10,6 +10,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **Per-run training and test artifacts.** Each training has a configuration
+  snapshot and its own artifact directory. Each test of that run saves
+  predictions and `timings.json` in a distinct inference directory.
+- **Inference stage timing.** Test reports include preprocessing, model
+  execution and postprocessing for all seven task types. The first forward
+  pass is saved separately as warm-up. Evaluation and comparison reports also
+  show stage averages where available.
+- **ONNX precision options.** Export FP16 or static INT8 alongside FP32. INT8
+  calibration uses the run's validation split, a supplied image folder, or
+  preprocessed tensors.
+
 - **Custom augmentations for object detection** (`albumentations:` in `config.yaml`):
   the section existed in the YOLO template but **nothing read it** — a user could
   describe a pipeline and it was silently ignored (and the package wasn't even

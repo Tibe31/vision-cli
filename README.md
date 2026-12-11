@@ -34,7 +34,7 @@ PyTorch/SMP, Anomalib) each running in its own isolated environment.
 - 🧪 **Model selection built in** — `compare` trains several backends (YOLO vs RF-DETR, any version/size) on the *same* dataset and reports accuracy **vs** latency **vs** size with a plain-language trade-off verdict, so you pick the right model for *your* data — not a generic benchmark.
 - 🔀 **Format bridging** — `convert-masks` turns a semantic-segmentation dataset (raster masks) into a ready-to-train instance-segmentation project (polygon labels + config) in **one command**, so the same annotated data feeds YOLO-seg / RF-DETR-seg and `compare`.
 - 📦 **Edge-ready export** — ONNX → OpenVINO → **INT8 quantization** with *model-aware* calibration (the input normalization is picked per model family, a detail most "glue-code" pipelines get wrong).
-- 🖼️ **Visual inference UI** — `ui` opens a local **Streamlit** app: upload an image and see the result rendered — bounding boxes, instance polygons, a semantic-mask overlay, the predicted class + probabilities, or the anomaly heat-map + score, depending on the task (plus per-image latency in ms). It reuses each backend's exact postprocessing and the exported ONNX/OpenVINO by default. Covers **classification**, **object detection** (YOLO & RF-DETR), **segmentation** (semantic + instance) and **anomaly detection** — and a **demo mode** (`--demo`) to try a COCO-pretrained model with no project or training.
+- 🖼️ **Visual inference UI** — `ui` opens a local **Streamlit** app: upload an image and see the result rendered — bounding boxes, instance polygons, a semantic-mask overlay, the predicted class + probabilities, or the anomaly heat-map + score, depending on the task (plus the total prediction time for that image). It reuses each backend's exact postprocessing and the exported ONNX/OpenVINO by default. Covers **classification**, **object detection** (YOLO & RF-DETR), **segmentation** (semantic + instance) and **anomaly detection** — and a **demo mode** (`--demo`) to try a COCO-pretrained model with no project or training.
 - 🔁 **Reproducible by construction** — every task runs in its own [uv](https://github.com/astral-sh/uv) environment with a committed lockfile; datasets are versioned with [DVC](https://dvc.org/). Clone → `uv sync` → identical environment, bit for bit.
 - 🖱️ **Interactive *and* scriptable** — a guided menu for humans, plus fully non-interactive subcommands for CI/automation. The CI drives a real `check-dataset → train → evaluate → inference` cycle **for every one of the seven task types**, on synthetic projects built through the same scaffold a user gets.
 - ⏱️ **One early-stopping knob** — `patience` behaves the same across every trainable task (native for YOLO, Lightning `EarlyStopping` for segmentation, `early_stopping_patience` for RF-DETR, a checkpoint-based counter for classification); omit it to train every epoch.
@@ -234,16 +234,37 @@ inputs. The compact RF-DETR CPU export uses its own recipe and remains
 available through `--compact-cpu`. RF-DETR instance segmentation uses its
 checkpoint to return masks.
 
-The timing report shows preprocessing, model execution, and postprocessing.
-The first forward pass is recorded as warm-up and excluded from every mean.
-For batch inference this excludes the entire first batch. A test with only a
-warm-up pass shows no steady-state average. Model loading is recorded
-separately where the backend exposes it, and output file writes are omitted
-from the reported stages.
+### Read the timing report
+
+Run **Test** (menu item 4), or use the CLI with a run ID from **Project Info**
+(menu item 17).
+
+```bat
+vision.bat test <project> <model> --run <run-id> --images C:\photos\test
+```
+
+All seven task types print three averages in milliseconds per image:
+**preprocessing** prepares the model input, **inference** runs the model, and
+**postprocessing** decodes outputs into scores, boxes or masks. The report
+lives at `runs/<run-id>/inference/<test-id>/timings.json` inside the model's
+artifacts. It records the model file, engine, device, number of measured images
+and model load time when available.
+
+The first forward pass is saved as warm-up and excluded from all three means.
+For batch inference, the entire first batch is warm-up. A single-pass test
+shows `n/a` in the terminal and `null` in the JSON. Output file writes are
+excluded from the stage timings.
+
+`compare` shows the three stages side by side for each backend. The Streamlit
+UI shows the total prediction time of the uploaded image, which can include
+warm-up. Use `test` for the stage breakdown and steady-state averages.
+
 
 ## Data versioning (DVC)
 
-Datasets live under `data/datasets/<project>/…` and are tracked with
+New data roots place projects under `data/datasets/<project>/`. Existing roots
+with registered projects under `data/data/` can still use that layout. Datasets
+are tracked with
 [DVC](https://dvc.org/): git stores only the small `.dvc` pointer files, while
 the image blobs live in the DVC remote (`data/dvc_storage/` by default). Use the
 **Salva Modifiche Dati (DVC)** menu entry (or `engine/scripts/dvc_manager.py`)

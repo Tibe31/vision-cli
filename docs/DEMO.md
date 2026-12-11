@@ -19,8 +19,9 @@ Keep the GIF short (~10–15 s) and reasonably small (≈ ≤ 5 MB) so it loads 
 ## 1. Hero GIF → `docs/demo.gif`
 Record one tight, legible flow. Good options (pick one):
 - **Inference UI**: `vision.bat ui <commessa> <modello>` → upload an image → the
-  boxes/mask/heat-map appear (the ms latency shows too). This is the most visual.
-- **CLI end-to-end**: the interactive menu → `train` → the metrics table at the end.
+  boxes/mask/heat-map appear alongside the total prediction time for the image.
+- **CLI end-to-end**: run `train`, then `test --run <run-id>`, and show the
+  three timing averages. Use several images to include samples after warm-up.
 - **Instant playground** (no project/data needed):
   ```bat
   vision.bat demo --task detection --backend yolo --variant yolo11n --images C:\some\photos
