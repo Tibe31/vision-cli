@@ -383,6 +383,8 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
     detection_types = {"object_detection", "object_detection_rfdetr", "yolo_segmentation", "rfdetr_segmentation"}
     if model_type in detection_types and not config.get("run_name"):
         config["run_name"] = run_dir.name
+    if model_type == "anomaly_detection":
+        config.setdefault("visualization", {})["show_images"] = False
     split = config.get("auto_split")
     if split and split.get("enabled"):
         split["output_dir"] = str(run_dir / "tmp_split")

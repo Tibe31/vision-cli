@@ -260,6 +260,7 @@ def test(args: Namespace) -> None:
         weight_file=model_path,
     )
 
+    config.visualization.show_images = False
     artifacts_root = project_artifacts_path(args.commessa, args.modello)
 
     try:
