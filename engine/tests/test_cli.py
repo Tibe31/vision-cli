@@ -451,6 +451,38 @@ def test_cmd_demo_yolo_default_variant(tmp_path, monkeypatch):
     assert ["--task", "detection"] == captured["args"][captured["args"].index("--task"):][:2]
 
 
+@pytest.mark.parametrize("task, variant", [("detection", "pico"), ("segmentation", "small")])
+@pytest.mark.parametrize("ui", [False, True])
+def test_interactive_rfdetr_demo_suggests_variants(tmp_path, monkeypatch, task, variant, ui):
+    prompts = []
+    task_choice = "1" if task == "detection" else "2"
+    answers = iter(
+        ["2", "2", task_choice, variant] if ui else
+        [task_choice, "2", str(tmp_path), variant]
+    )
+
+    def input_answer(prompt):
+        prompts.append(prompt)
+        return next(answers)
+
+    monkeypatch.setattr("builtins.input", input_answer)
+    captured = []
+    if ui:
+        monkeypatch.setattr(cli.cli_utils, "run_streamlit",
+                            lambda env, app, args, **kwargs: captured.extend(args))
+        cli.cmd_ui()
+    else:
+        monkeypatch.setattr(cli.cli_utils, "run_in_env",
+                            lambda env, script, args: captured.extend(args))
+        cli.cmd_demo()
+
+    variant_prompt = prompts[-1]
+    assert ("atto/femto/pico" in variant_prompt) == (task == "detection")
+    assert "nano/small/medium/large" in variant_prompt
+    assert captured[captured.index("--variant") + 1] == variant
+    assert captured[captured.index("--task") + 1] == task
+
+
 def test_cmd_demo_bad_images(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli.cli_utils, "run_in_env",
                         lambda *a, **k: pytest.fail("should not launch"))

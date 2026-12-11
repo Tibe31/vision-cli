@@ -54,7 +54,11 @@ import create_project
 import dataset_check
 import model_selector
 from config_paths import PATHS
-from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
+from object_detection_rfdetr.variants import (
+    COMPACT_ONNX_SUFFIX,
+    DETECTION_VARIANTS,
+    SEGMENTATION_VARIANTS,
+)
 
 SCRIPTS = Path(PATHS["scripts"])
 DATA = Path(PATHS["data"])
@@ -629,6 +633,22 @@ DEMO_BACKENDS = {
 }
 
 
+_DEMO_VARIANT_HELP = (
+    "YOLO size (e.g. yolo11n) or RF-DETR size "
+    f"(detection: {', '.join(DETECTION_VARIANTS)}; "
+    f"segmentation: {', '.join(SEGMENTATION_VARIANTS)})."
+)
+
+
+def _prompt_demo_variant(backend: str, task: str, default: str) -> str:
+    if backend == "rfdetr":
+        variants = SEGMENTATION_VARIANTS if task == "segmentation" else DETECTION_VARIANTS
+        hint = "/".join(variants)
+    else:
+        hint = "yolo11n/s/m, yolov8n, ..."
+    return input(f"Variant/size [{hint}] (Enter = {default}): ").strip() or default
+
+
 def cmd_demo(images: str | None = None, backend: str | None = None,
              variant: str | None = None, output: str | None = None,
              conf: float | None = None, task: str | None = None) -> None:
@@ -664,9 +684,7 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
 
     if not variant:
         default = "yolo11n" if backend == "yolo" else "nano"
-        hint = ("yolo11n/s/m, yolov8n, ..." if backend == "yolo"
-                else "nano/small/medium/large")
-        variant = input(f"Variant/size [{hint}] (Enter = {default}): ").strip() or default
+        variant = _prompt_demo_variant(backend, task, default)
 
     env, script_rel = DEMO_BACKENDS[backend]
     if output is None:
@@ -1202,6 +1220,8 @@ def _cmd_ui_demo(backend: str | None, variant: str | None, task: str, port: int)
     if task not in ("detection", "segmentation"):
         task = "detection"
     env, predictor_rel, default_variant = _UI_DEMO_BACKENDS[backend]
+    if interactive and backend == "rfdetr" and not variant:
+        variant = _prompt_demo_variant(backend, task, default_variant)
     variant = variant or default_variant
     ui_app = SCRIPTS / "ui_app.py"
     print(f"\n COCO DEMO — backend: {backend} | variant: {variant} | task: {task}\n"
@@ -1606,7 +1626,7 @@ def _cfg_demo(p: argparse.ArgumentParser) -> None:
     p.add_argument("--backend", choices=["yolo", "rfdetr"], default=None,
                    help="Model family (default: interactive choice).")
     p.add_argument("--variant", default=None,
-                   help="Model size (yolo11n... / nano|small|medium|large).")
+                   help=_DEMO_VARIANT_HELP)
     p.add_argument("--images", default=None, help="Directory of input images.")
     p.add_argument("--output", default=None, help="Output directory (default: artifacts/_demo/...).")
     p.add_argument("--conf", type=float, default=None, help="Confidence threshold (0-1).")
@@ -1622,7 +1642,7 @@ def _cfg_ui(p: argparse.ArgumentParser) -> None:
     p.add_argument("--backend", choices=["yolo", "rfdetr"], default=None,
                    help="Demo backend (with --demo).")
     p.add_argument("--variant", default=None,
-                   help="Demo model size (with --demo): yolo11n... / nano|small|medium|large.")
+                   help=_DEMO_VARIANT_HELP)
     p.add_argument("--task", choices=["detection", "segmentation"], default="detection",
                    help="Demo task (with --demo); default detection.")
 
