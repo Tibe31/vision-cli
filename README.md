@@ -150,6 +150,12 @@ vision.bat demo --task segmentation --backend rfdetr --variant nano    --images 
 
 ### Compact RF-DETR ONNX for CPU
 
+To export official pretrained detection weights, open `vision.bat`, choose
+**6. Export Model to ONNX**, then **2. Pretrained RF-DETR detection model**.
+Choose a variant, format and destination. The backend loads the official weights
+from its cache or downloads them on first use. This flow works with an empty
+project registry. Standard INT8 also prompts for calibration images.
+
 Set `model: rfdetr_atto`, `rfdetr_femto`, or `rfdetr_pico` in an RF-DETR detection
 project. If the RF-DETR environment already exists, refresh it with
 `uv sync --locked --project engine/envs/object_detection_rfdetr`. After training,

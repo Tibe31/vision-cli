@@ -10,8 +10,35 @@ AI_ENGINE_ROOT = Path(__file__).parent.parent
 SCRIPTS_PATH = AI_ENGINE_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS_PATH))
 
+import cli
 import config_paths
 from object_detection_rfdetr import export as rfdetr_export
+
+
+def test_menu_exports_pretrained_without_project(tmp_path, monkeypatch):
+    output = tmp_path / "chosen" / "atto.onnx"
+    answers = iter(["2", "atto", "fp32", str(output)])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    fake = types.ModuleType("rfdetr")
+
+    class Model:
+        def __init__(self, *, device):
+            assert device == "cpu"
+
+        def export(self, *, output_dir, **kwargs):
+            (Path(output_dir) / "inference_model.onnx").write_bytes(b"fixture")
+
+    fake.RFDETRAtto = Model
+    monkeypatch.setitem(sys.modules, "rfdetr", fake)
+
+    def run_backend(env, script, args):
+        assert env == "object_detection_rfdetr"
+        monkeypatch.setattr(sys, "argv", [str(script), *args])
+        return rfdetr_export.main()
+
+    monkeypatch.setattr(cli.cli_utils, "run_in_env", run_backend)
+    next(command for command in cli.COMMANDS if command.menu_key == "6").menu_run()
+    assert output.read_bytes() == b"fixture"
 
 
 def test_export_loads_metadata_free_official_atto_weights(tmp_path, monkeypatch):

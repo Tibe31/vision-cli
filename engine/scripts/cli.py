@@ -41,6 +41,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 import yaml
@@ -1384,6 +1385,62 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
     )
 
 
+def _export_onnx_interactive() -> None:
+    print("1. Trained project checkpoint\n2. Pretrained RF-DETR detection model")
+    source = input("Model source [1/2] (Enter = 1): ").strip()
+    if source in ("", "1"):
+        cmd_export_onnx()
+        return
+    if source != "2":
+        print("[ERROR] Choose model source 1 or 2.")
+        return
+
+    size = input(f"RF-DETR variant [{'/'.join(DETECTION_VARIANTS)}] (Enter = atto): ").strip().lower() or "atto"
+    if size not in DETECTION_VARIANTS:
+        print("[ERROR] Unknown RF-DETR variant.")
+        return
+    formats = ["fp32", "fp16", "int8"]
+    if size in ("atto", "femto", "pico"):
+        formats.append("compact-cpu")
+    precision = input(f"ONNX format [{'/'.join(formats)}] (Enter = fp32): ").strip().lower() or "fp32"
+    if precision not in formats:
+        print("[ERROR] Unsupported ONNX format.")
+        return
+    calibration = []
+    if precision == "int8":
+        images = input("Calibration image folder: ").strip().strip('"')
+        if not images or not Path(images).is_dir():
+            print("[ERROR] Select an existing calibration image folder.")
+            return
+        calibration = ["--calibration-images", str(Path(images).resolve()), "--backend", "object_detection_rfdetr"]
+    default = ARTIFACTS / "pretrained" / f"rf-detr-{size}_{precision}.onnx"
+    destination = input(f"Output ONNX file (Enter = {default}): ").strip().strip('"')
+    output = Path(destination or default).resolve()
+    if output.suffix.lower() != ".onnx":
+        print("[ERROR] Choose an output file with the .onnx extension.")
+        return
+    if output.exists() and input("Replace existing ONNX file? [y/N]: ").strip().lower() != "y":
+        return
+
+    backend = backends.get_backend("object_detection_rfdetr")
+    env = backends.env_for("object_detection_rfdetr", None)
+    with TemporaryDirectory() as scratch:
+        standard = Path(scratch) / "standard.onnx" if precision in ("fp16", "int8") else output
+        args = ["--pretrained", size, "--output", str(standard)]
+        if precision == "compact-cpu":
+            args.append("--compact-cpu")
+        if cli_utils.run_in_env(env, backend.export_path, args):
+            print("[ERROR] Pretrained model export failed.")
+            return
+        if standard != output:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            if cli_utils.run_in_env(env, SCRIPTS / "onnx_precision.py",
+                                    [str(standard), str(output), precision, *calibration]):
+                print("[ERROR] ONNX precision conversion failed.")
+                return
+    print(f"Pretrained RF-DETR {size} exported to {output}")
+
+
 @input_scope()
 def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
                     run: str | None = None, compact_cpu: bool = False,
@@ -1840,7 +1897,7 @@ COMMANDS: list[Command] = [
                                           compact_cpu=a.compact_cpu,
                                           size_limit_bytes=a.size_limit_bytes, precision=a.precision,
                                           calibration_npz=a.calibration_npz, calibration_images=a.calibration_images),
-            handler=cmd_export_onnx, configure=_cfg_export_onnx),
+            handler=cmd_export_onnx, menu_handler=_export_onnx_interactive, configure=_cfg_export_onnx),
     Command("export-openvino", "Export a model to OpenVINO + quantize", "7",
             "Export Model to OpenVINO",
             run=lambda a: cmd_export_openvino(a.commessa),

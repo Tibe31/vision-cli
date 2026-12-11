@@ -17,9 +17,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
-import shutil
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 # RF-DETR prints Unicode tables; force UTF-8 so the Windows cp1252 codepage does
 # not crash the export with UnicodeEncodeError.
@@ -72,43 +72,54 @@ def export_to_onnx(commessa: str, modello: str, checkpoint: str, *,
         run_name = onnx_dir.parent.name
     else:
         run_name = Path(checkpoint).parent.name or Path(checkpoint).stem
-    final_onnx = onnx_dir / f"{run_name}_best.onnx"
-    export_dir = onnx_dir / f"{run_name}_export"
-
+    suffix = COMPACT_ONNX_SUFFIX if compact_cpu else "_best.onnx"
     model = _load_for_export(str(checkpoint), compact_cpu)
+    return _export_model(model, onnx_dir / f"{run_name}{suffix}", compact_cpu, size_limit_bytes)
+
+
+def _export_model(model, output: Path, compact_cpu: bool, size_limit_bytes: int | None) -> Path:
+    output.parent.mkdir(parents=True, exist_ok=True)
     if compact_cpu:
         export_cpu = getattr(model, "export_cpu_onnx", None)
         if export_cpu is None:
             raise ValueError("Compact CPU ONNX requires RF-DETR Atto, Femto, or Pico.")
-        return Path(export_cpu(
-            onnx_dir, output_name=f"{run_name}{COMPACT_ONNX_SUFFIX}",
-            size_limit_bytes=size_limit_bytes,
-        ))
-
-    # verbose=False: don't dump the whole ONNX graph to the console.
-    model.export(output_dir=str(export_dir), opset_version=17, verbose=False)
-    produced = sorted(export_dir.glob("*.onnx"))
-    if not produced:
-        raise FileNotFoundError(f"No ONNX file produced in {export_dir}")
-    os.replace(produced[0], final_onnx)
-    shutil.rmtree(export_dir, ignore_errors=True)
-    print(f"ONNX conversion complete. Model saved to: {final_onnx}")
-    return final_onnx
+        return Path(export_cpu(output.parent, output_name=output.name, size_limit_bytes=size_limit_bytes))
+    with TemporaryDirectory(dir=output.parent) as scratch:
+        model.export(output_dir=scratch, opset_version=17, verbose=False)
+        files = sorted(Path(scratch).glob("*.onnx"))
+        if not files:
+            raise FileNotFoundError(f"No ONNX file produced in {scratch}")
+        os.replace(files[0], output)
+    print(f"ONNX conversion complete. Model saved to: {output}")
+    return output
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Export an RF-DETR checkpoint to ONNX.")
-    parser.add_argument("commessa")
-    parser.add_argument("modello")
-    parser.add_argument("checkpoint", help="Path to the .pth checkpoint to export.")
+    parser.add_argument("commessa", nargs="?")
+    parser.add_argument("modello", nargs="?")
+    parser.add_argument("--pretrained", choices=DETECTION_VARIANTS)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("checkpoint", nargs="?", help="Path to the .pth checkpoint to export.")
     parser.add_argument("--compact-cpu", action="store_true", help="Export compact batch-1 CPU ONNX.")
     parser.add_argument("--size-limit-bytes", type=int, help="Maximum compact ONNX file size in bytes.")
     args = parser.parse_args()
     if args.size_limit_bytes is not None and (not args.compact_cpu or args.size_limit_bytes <= 0):
         parser.error("--size-limit-bytes requires --compact-cpu and a positive value.")
     try:
-        path = export_to_onnx(args.commessa, args.modello, args.checkpoint,
-                              compact_cpu=args.compact_cpu, size_limit_bytes=args.size_limit_bytes)
+        if args.pretrained:
+            if not args.output or any((args.commessa, args.modello, args.checkpoint)):
+                parser.error("--pretrained requires --output and takes no project or checkpoint")
+            import rfdetr
+
+            variant = getattr(rfdetr, DETECTION_VARIANTS[args.pretrained])
+            model = variant(device="cpu")
+            path = _export_model(model, args.output, args.compact_cpu, args.size_limit_bytes)
+        else:
+            if not all((args.commessa, args.modello, args.checkpoint)) or args.output:
+                parser.error("Provide a project, model and checkpoint, or use --pretrained with --output")
+            path = export_to_onnx(args.commessa, args.modello, args.checkpoint,
+                                  compact_cpu=args.compact_cpu, size_limit_bytes=args.size_limit_bytes)
         if args.compact_cpu:
             print(f"Compact CPU ONNX saved to: {path} ({path.stat().st_size} bytes)")
     except Exception as exc:  # noqa: BLE001
