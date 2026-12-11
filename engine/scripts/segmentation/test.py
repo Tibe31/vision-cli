@@ -142,10 +142,8 @@ def predict_folder(images_path, output_path, resize_size, threshold,
       output_path/debug/  -- original with red mask overlay
     resize_size: (H, W) used for model inference.
     """
-    out_images = os.path.join(output_path, "images")
     out_mask   = os.path.join(output_path, "mask")
     out_debug  = os.path.join(output_path, "debug")
-    os.makedirs(out_images, exist_ok=True)
     os.makedirs(out_mask,   exist_ok=True)
     os.makedirs(out_debug,  exist_ok=True)
 
@@ -198,7 +196,6 @@ def predict_folder(images_path, output_path, resize_size, threshold,
 
             overlay = create_debug_overlay(image_np, mask_np_orig)
             timings.add_boundaries(start, *boundaries, synchronized_time(device))
-            image.save(os.path.join(out_images, base_name))
             mask_pil.save(os.path.join(out_mask, base_name))
             overlay.save(os.path.join(out_debug, base_name))
 

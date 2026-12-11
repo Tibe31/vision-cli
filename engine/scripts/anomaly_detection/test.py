@@ -225,8 +225,6 @@ def test_onnx(args, model_path, dataset_root):
         target.parent.mkdir(parents=True, exist_ok=True)
         if heatmap:
             target.with_suffix(".png").write_bytes(base64.b64decode(heatmap))
-        else:
-            image.save(target.with_suffix(".png"))
         predictions.append({"image": str(path.relative_to(source)), **result})
     (output / "predictions.json").write_text(json.dumps(predictions, indent=2), encoding="utf-8")
     timings.save(output, model_path, meta["engine"], meta["device"], load_ms)

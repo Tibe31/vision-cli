@@ -964,7 +964,7 @@ def test_compare_keeps_run_config_and_metrics_isolated(tmp_path, monkeypatch, ca
         assert config.read_text(encoding="utf-8") == "model: yolo11n\n"
         assert metrics.read_text(encoding="utf-8") == "original metrics"
         saved = cli.yaml.safe_load((run_dir / "config.yaml").read_text(encoding="utf-8"))
-        assert Path(saved["auto_split"]["output_dir"]) == run_dir / "tmp_split"
+        assert Path(saved["auto_split"]["output_dir"]) == tmp_path / "dataset_views" / "smoke" / "model" / run_dir.name / "tmp_split"
         checkpoint = run_dir / "models" / "weights" / "best.pt"
         if script.name == "train.py":
             seen.append(run_dir)

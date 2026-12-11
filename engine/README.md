@@ -221,12 +221,11 @@ augmentation:
 ## Runs and inference reports
 
 Training writes a configuration snapshot, checkpoints, exports and evaluation
-metrics under `artifacts/<project>/<model>/runs/<run-id>/`. Generated splits
-for newly trained runs live in that run directory and link to their source files.
-The splitter uses hard links when possible and file symlinks otherwise. Keep the
-dataset and artifacts on the same volume if your system restricts symlink
-creation. Split paths are for reading during training and evaluation. The CLI
-still discovers legacy checkpoints under the model's original `models/` directory.
+metrics under `artifacts/<project>/<model>/runs/<run-id>/`. Generated splits and RF-DETR COCO inputs live under
+`data/dataset_views/<project>/<model>/<run-id>/`. The splitter uses hard links
+where supported and symbolic links otherwise. Keep this directory available for
+evaluation and calibration. Place custom inference inputs in the project's
+`test_folder/` or pass `--images`. Older runs can read their original split paths.
 
 ### Training checkpoints
 

@@ -1,8 +1,7 @@
 """Classification inference/testing entry point (PyTorch).
 
 Loads a trained ``.pt`` checkpoint, runs inference over a folder of
-class-labelled images, saves the annotated images (filename prefixed with the
-score for binary or the predicted class for multi-class), and prints a
+class-labelled images, writes class predictions and scores to predictions.json, and prints a
 confusion matrix (plus the optimal F1 threshold for binary problems).
 
 Usage::
@@ -13,6 +12,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import sys
@@ -174,8 +174,7 @@ def main() -> None:
         if os.path.isdir(os.path.join(args.images_path, d))
     )
     class_to_idx = {name: idx for idx, name in enumerate(class_names)}
-    for cls_name in class_names:
-        os.makedirs(os.path.join(args.outputs_path, str(cls_name)), exist_ok=True)
+    predictions = []
 
     count = 0
     gt_labels, pred_labels, pred_probs = [], [], []
@@ -214,21 +213,20 @@ def main() -> None:
                     score = float(torch.sigmoid(logits)[0, 0])
                     pred_probs.append(score)
                     pred_idx = 1 if score >= threshold else 0
-                    prefix = f"{score:.6f}"
                 else:
                     probs = torch.softmax(logits, dim=1)[0]
                     pred_idx = int(probs.argmax())
                     score = float(probs[pred_idx])
-                    prefix = str(pred_idx)
 
             timings.add_boundaries(start, forward, decode, synchronized_time(timing_device))
             gt_labels.append(class_to_idx[true_class])
             pred_labels.append(int(pred_idx))
 
-            base_name = "_".join(img_name.split("_")[1:]) if "_" in img_name else img_name
-            out_path = os.path.join(args.outputs_path, str(true_class), f"{prefix}_{base_name}")
-            cv2.imwrite(out_path, image_bgr)
+            predictions.append({"image": f"{true_class}/{img_name}", "predicted_class_index": pred_idx,
+                                "score": score})
 
+    with open(os.path.join(args.outputs_path, "predictions.json"), "w", encoding="utf-8") as report:
+        json.dump(predictions, report, indent=2)
     timings.save(args.outputs_path, model_path, engine,
                  timing_device or (session.get_providers()[0] if session else compiled.get_property("EXECUTION_DEVICES")),
                  load_ms)

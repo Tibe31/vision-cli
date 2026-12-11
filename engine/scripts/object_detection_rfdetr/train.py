@@ -40,7 +40,13 @@ scripts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from config_paths import PATHS, project_artifacts_path, project_config_path, training_models_path
+from config_paths import (
+    PATHS,
+    dataset_view_dir,
+    project_artifacts_path,
+    project_config_path,
+    training_models_path,
+)
 from data_splitter import perform_auto_split
 from onnx_utils import add_onnx_metadata
 
@@ -159,7 +165,9 @@ def train(args: argparse.Namespace) -> None:
 
     # Build the COCO dataset (roboflow layout) from the project's YOLO splits.
     splits = _resolve_splits(config, args.commessa, args.modello)
-    coco_root = artifacts_root / "models" / "_rfdetr_coco"
+    project = Path(PATHS["data"]) / args.commessa / args.modello
+    view = dataset_view_dir(project, artifacts_root) if os.getenv("VISION_RUN_DIR") else project
+    coco_root = view / "_rfdetr_coco"
     build_coco_dataset(splits, names, coco_root)
 
     train_kwargs = dict(

@@ -42,8 +42,6 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
     data_path = Path(PATHS["data"])
     commessa_data_path = data_path / commessa
     modello_data_path = commessa_data_path / modello
-    artifacts_path = Path(PATHS["artifacts"])
-    modello_artifacts_path = artifacts_path / commessa / modello
     templates_path = Path(PATHS["templates"])
 
     # Create Directories
@@ -51,7 +49,7 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
     try:
         dataset_path = modello_data_path / "dataset"
         os.makedirs(dataset_path, exist_ok=True)
-        os.makedirs(modello_artifacts_path / "test_folder", exist_ok=True)
+        os.makedirs(modello_data_path / "test_folder", exist_ok=True)
 
         if model_type.lower() in ('object_detection', 'object_detection_rfdetr', 'yolo_segmentation', 'rfdetr_segmentation'):
             os.makedirs(dataset_path / "images", exist_ok=True)

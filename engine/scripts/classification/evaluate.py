@@ -21,7 +21,7 @@ import sys
 
 import numpy as np
 import torch
-from config_paths import PATHS, project_artifacts_path, project_config_path
+from config_paths import PATHS, project_artifacts_path, project_config_path, run_split_dir
 from eval_utils import newest_file, resolve_split_dir, save_report
 from inference_timing import InferenceTimings, synchronized_time
 from model.image_classification_model import ImageClassificationModel
@@ -55,7 +55,7 @@ def main() -> int:
     config = Config(str(project_config_path(args.commessa, args.modello)))
 
     split_dir = resolve_split_dir([
-        os.path.join(artifacts_root, "tmp_split", args.split)
+        run_split_dir(data_root, artifacts_root) / args.split
         if os.getenv("VISION_RUN_DIR") else os.path.join(data_root, "tmp_split", args.split),
         os.path.join(data_root, config.get(PATHS["training_conf_key"] if args.split == "train"
                                            else PATHS["validation_conf_key"], args.split)),

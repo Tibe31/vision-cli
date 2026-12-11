@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 import yaml
-from config_paths import PATHS, project_artifacts_path, project_config_path
+from config_paths import PATHS, project_artifacts_path, project_config_path, run_split_dir
 from eval_utils import newest_file, resolve_split_dir, save_report
 from inference_timing import InferenceTimings
 
@@ -48,7 +48,7 @@ def main() -> int:
     with open(project_config_path(args.commessa, args.modello)) as f:
         config = yaml.safe_load(f) or {}
 
-    candidates = [artifacts_root / "tmp_split" / args.split] if os.getenv("VISION_RUN_DIR") else [
+    candidates = [run_split_dir(data_root, artifacts_root) / args.split] if os.getenv("VISION_RUN_DIR") else [
         data_root / "tmp_split" / args.split,
         data_root / "dataset" / args.split,
     ]

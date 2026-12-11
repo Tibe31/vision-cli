@@ -106,9 +106,10 @@ def test_project_creation(created_project):
     assert (data_path / modello).is_dir()
     assert (data_path / "ml_pipeline.yaml").is_file()
     assert (data_path / modello / "config.yaml").is_file()
+    assert (data_path / modello / "test_folder").is_dir()
     assert not (data_path / modello / "onnx_models").exists()
     artifacts = tmp_ai_data / "artifacts" / commessa / modello
-    assert {path.name for path in artifacts.iterdir()} == {"test_folder"}
+    assert not artifacts.exists() or not any(artifacts.iterdir())
     print("--- PASSATO ---")
 
 

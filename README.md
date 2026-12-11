@@ -210,7 +210,7 @@ resolved dataset, configuration, artifacts, and checkpoints.
 Each new comparison writes its report under
 `artifacts/<project>/<model>/compare/<comparison-id>/`. Each backend gets a
 directory under `runs/<run-id>/` in the same model's artifacts, with its effective
-configuration, generated splits, checkpoint, exports, and metrics. Use the run
+configuration, checkpoint, exports, and metrics. Use the run
 ID from `info` with `test`, `evaluate`, `export-onnx`, or `ui`.
 Each `train` invocation creates a distinct `runs/<run-id>/` directory and saves
 the effective training configuration there as `config.yaml`. Each
@@ -220,10 +220,10 @@ anomaly detection and RF-DETR save their checkpoints directly in `models/`.
 Ultralytics YOLO saves detection and instance segmentation weights in
 `models/weights/`. See the [checkpoint filenames by task](engine/README.md#training-checkpoints).
 
-Generated training splits link to images, labels and masks in the dataset.
-RF-DETR also writes COCO annotations and links to the same images. The files
-visible under the run share the dataset's image storage, so keep edits in the
-dataset directory.
+Dataset images live under the data root. Training splits and the RF-DETR COCO
+layout use links under `data/dataset_views/<project>/<model>/<run-id>/`.
+Inference writes predictions, timing reports and task-specific visualizations
+under artifacts. Classification records per-image scores in `predictions.json`.
 
 ### ONNX precision and inference timing
 

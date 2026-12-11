@@ -56,8 +56,7 @@ import compare_utils
 import create_project
 import dataset_check
 import model_selector
-from config_paths import PATHS
-from data_splitter import link_dataset_file
+from config_paths import PATHS, dataset_view_dir, run_split_dir
 from object_detection_rfdetr.variants import (
     COMPACT_ONNX_SUFFIX,
     DETECTION_VARIANTS,
@@ -388,7 +387,7 @@ def cmd_train(commessa: str | None = None, modello: str | None = None,
         config.setdefault("visualization", {})["show_images"] = False
     split = config.get("auto_split")
     if split and split.get("enabled"):
-        split["output_dir"] = str(run_dir / "tmp_split")
+        split["output_dir"] = str(dataset_view_dir(DATA / commessa / modello, run_dir) / "tmp_split")
     (run_dir / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
     print(f"Run: {run_dir.name}\nArtifacts: {run_dir}")
 
@@ -542,15 +541,15 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         return
 
     run_dir = chosen.get("run_dir") if chosen else None
-    test_folder = ARTIFACTS / commessa / modello / "test_folder"
+    test_folder = DATA / commessa / modello / "test_folder"
+    legacy_folder = ARTIFACTS / commessa / modello / "test_folder"
+    if not test_folder.is_dir() and legacy_folder.is_dir():
+        test_folder = legacy_folder
     output_path = ARTIFACTS / commessa / modello / "output"
     model_path = ARTIFACTS / commessa / modello / "models"
 
-    # Auto-populate the test folder from the validation split. A marker file
-    # records that the folder was auto-filled (not hand-populated by the user):
-    # a later re-training can produce a different split, so an auto-filled folder
-    # is refreshed to track the latest one — while a user-provided test folder
-    # (no marker) is never touched.
+    # Older auto-filled test folders have a marker. Read validation inputs
+    # directly for those folders and for projects without custom test images.
     if run_dir is not None:
         output_path = run_dir / "inference" / uuid4().hex[:12]
         model_path = run_dir / "models"
@@ -561,31 +560,14 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
     elif run_dir is not None and backend.needs_test_folder:
         auto_filled = (test_folder / ".auto_from_val_split").exists()
         if auto_filled or not test_folder.is_dir() or not any(test_folder.iterdir()):
-            val_split = run_dir / "tmp_split" / "val"
+            val_split = run_split_dir(DATA / commessa / modello, run_dir) / "val"
             if not val_split.is_dir():
                 val_split = DATA / commessa / modello / "dataset" / "val"
             test_folder = _test_images_source(val_split)
     elif backend.needs_test_folder:
         val_split = _val_split_dir(commessa, modello)
-        marker = test_folder / ".auto_from_val_split"
-        # "Missing" must include *empty*: `new` scaffolds an empty test_folder, so
-        # a plain is_dir() check meant the auto-fill never ran and inference died
-        # with "no images found".
-        needs_fill = not test_folder.is_dir() or not any(test_folder.iterdir())
-        if needs_fill:
-            if val_split.is_dir():
-                print(f"Linking validation images into {test_folder}...")
-                shutil.copytree(_test_images_source(val_split), test_folder,
-                                dirs_exist_ok=True, copy_function=link_dataset_file)
-                marker.write_text("", encoding="utf-8")
-            else:
-                print(f"[WARN] test folder is empty and there is no '{val_split}'. "
-                      "Put the images to test in it, or train once with auto_split.")
-        elif marker.exists() and val_split.is_dir():
-            print(f"Refreshing test data from the latest validation split ({test_folder})...")
-            shutil.rmtree(test_folder, ignore_errors=True)
-            shutil.copytree(_test_images_source(val_split), test_folder, copy_function=link_dataset_file)
-            marker.write_text("", encoding="utf-8")
+        if not test_folder.is_dir() or not any(test_folder.iterdir()) or (test_folder / ".auto_from_val_split").exists():
+            test_folder = _test_images_source(val_split)
 
     extra: list = []
     if conf_thres is not None:
@@ -1063,7 +1045,7 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
             epochs=epochs, seed=int(split.get("seed", 42)),
         )
         cfg["auto_split"].update({
-            "output_dir": str(run_dir / "tmp_split"),
+            "output_dir": str(dataset_view_dir(DATA / commessa / modello, run_dir) / "tmp_split"),
             "val_split": split.get("val_split", 0.1),
             "test_split": split.get("test_split", 0.0),
         })
@@ -1506,8 +1488,8 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
         else:
             if calibration_images:
                 images = Path(calibration_images).resolve()
-            elif chosen.get("run_dir") and (chosen["run_dir"] / "tmp_split" / "val").is_dir():
-                images = chosen["run_dir"] / "tmp_split" / "val"
+            elif chosen.get("run_dir") and (run_split_dir(DATA / commessa / modello, chosen["run_dir"]) / "val").is_dir():
+                images = run_split_dir(DATA / commessa / modello, chosen["run_dir"]) / "val"
             else:
                 images = _val_split_dir(commessa, modello)
                 if not images.is_dir():
@@ -1553,7 +1535,7 @@ def cmd_export_openvino(commessa: str | None = None) -> None:
         None,
     )
     export_root = selected_run["run_dir"] if selected_run else project_artifacts
-    candidates = (export_root / "tmp_split" / "val",) if selected_run else (
+    candidates = (run_split_dir(DATA / commessa / modello, export_root) / "val",) if selected_run else (
         DATA / commessa / modello / "dataset" / "val",
         DATA / commessa / modello / "tmp_split" / "val",
     )

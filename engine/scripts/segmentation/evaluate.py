@@ -31,7 +31,7 @@ project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from config_paths import PATHS, project_artifacts_path, project_config_path
+from config_paths import PATHS, project_artifacts_path, project_config_path, run_split_dir
 from eval_utils import newest_file, resolve_split_dir, save_report
 from inference_timing import InferenceTimings, synchronized_time
 from segmentation.src.models.unet import SegmentationModels
@@ -59,7 +59,7 @@ def main() -> int:
     resize_size = tuple(model_cfg.get("input_size", (512, 512)))
 
     split_dir = resolve_split_dir([
-        artifacts_root / "tmp_split" / args.split if os.getenv("VISION_RUN_DIR")
+        run_split_dir(data_root, artifacts_root) / args.split if os.getenv("VISION_RUN_DIR")
         else data_root / "dataset" / "tmp_split" / args.split,
         data_root / "dataset" / args.split,
     ])

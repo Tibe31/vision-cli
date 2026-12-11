@@ -42,7 +42,7 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 import yaml
-from config_paths import PATHS, project_artifacts_path, project_config_path
+from config_paths import PATHS, project_artifacts_path, project_config_path, run_split_dir
 from eval_utils import newest_file, resolve_split_dir, save_report
 from inference_timing import InferenceTimings, synchronized_time
 
@@ -132,7 +132,7 @@ def main() -> int:
     data_root = Path(PATHS["data"]) / args.commessa / args.modello
     artifacts_root = project_artifacts_path(args.commessa, args.modello)
 
-    candidates = [artifacts_root / "tmp_split" / args.split] if os.getenv("VISION_RUN_DIR") else [
+    candidates = [run_split_dir(data_root, artifacts_root) / args.split] if os.getenv("VISION_RUN_DIR") else [
         data_root / "tmp_split" / args.split,
         data_root / "dataset" / args.split,
     ]

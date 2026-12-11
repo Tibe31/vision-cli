@@ -160,14 +160,20 @@ jobs:
             Where-Object { $_.Extension -in ".pt", ".pth", ".ckpt" -and $_.Length -gt 0 } |
             Select-Object -First 1
           if (-not $checkpoint) { throw "No non-empty checkpoint under $root/models" }
-          $image = Get-ChildItem (Join-Path $root "inference") -File -Recurse -ErrorAction SilentlyContinue |
-            Where-Object { $_.Extension -in ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff" -and $_.Length -gt 0 } |
-            Select-Object -First 1
-          if (-not $image) { throw "No non-empty inference image under $root/inference" }
+          foreach ($dir in "tmp_split", "models/_rfdetr_coco") {
+            if (Test-Path (Join-Path $root $dir)) { throw "Dataset view found under artifacts: $dir" }
+          }
+          if ("${{ matrix.task }}" -eq "classification") {
+            $scores = Get-ChildItem (Join-Path $root "inference") -Recurse -Filter predictions.json
+            if (-not $scores) { throw "Missing classification predictions" }
+          } elseif ("${{ matrix.task }}" -ne "anomaly_detection") {
+            $images = Get-ChildItem (Join-Path $root "inference") -Recurse -File |
+              Where-Object { $_.Extension -in ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff" -and $_.Length -gt 0 }
+            if (-not $images) { throw "Missing inference visualizations" }
+          }
           $timings = Get-ChildItem (Join-Path $root "inference") -Filter timings.json -File -Recurse |
             Select-Object -First 1
           if (-not $timings) { throw "No timing report found." }
           $report = Get-Content $timings.FullName -Raw | ConvertFrom-Json
           if (-not $report.warmup) { throw "No timed prediction found." }
           Write-Output "Checkpoint: $($checkpoint.FullName)"
-          Write-Output "Inference image: $($image.FullName)"
