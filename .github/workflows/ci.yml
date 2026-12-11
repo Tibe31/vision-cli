@@ -38,7 +38,7 @@ jobs:
           enable-cache: true
 
       - name: Sync the "tests" environment
-        run: uv sync --project engine/envs/tests
+        run: uv sync --locked --project engine/envs/tests
 
       - name: Run test suite
         shell: cmd
@@ -89,8 +89,15 @@ jobs:
 
       - name: Provision environments
         run: |
-          uv sync --project engine
-          uv sync --project engine/envs/${{ matrix.env }}
+          uv sync --locked --project engine
+          uv sync --locked --project engine/envs/${{ matrix.env }}
+
+      - name: Prepare isolated data root
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "vision-e2e"
+          New-Item -ItemType Directory -Path $root
+          Copy-Item data/templates (Join-Path $root "templates") -Recurse
+          "VISION_DATA_ROOT=$root" >> $env:GITHUB_ENV
 
       - name: Generate synthetic project
         run: uv run --project engine/envs/${{ matrix.env }} python engine/tests/e2e/make_project.py ${{ matrix.task }} e2esmoke ${{ matrix.task }}
@@ -106,14 +113,15 @@ jobs:
         run: uv run --project engine python engine/scripts/cli.py test e2esmoke ${{ matrix.task }}
 
       - name: Verify artifacts
-        shell: bash
         run: |
-          set -e
-          root="data/artifacts/e2esmoke/${{ matrix.task }}"
-          # A trained checkpoint must exist (.pt / .pth / .ckpt, flat or per-run).
-          found=$(find "$root/models" -type f \( -name '*.pt' -o -name '*.pth' -o -name '*.ckpt' \) | head -1)
-          [ -n "$found" ] || { echo "No checkpoint under $root/models"; find "$root" -maxdepth 3; exit 1; }
-          echo "checkpoint: $found"
-          # Inference must have produced something.
-          [ -d "$root/output" ] && [ -n "$(ls -A "$root/output")" ] || { echo "Empty $root/output"; exit 1; }
-          echo "E2E OK (${{ matrix.task }}): checkpoint + inference output present"
+          $root = Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/${{ matrix.task }}"
+          $checkpoint = Get-ChildItem (Join-Path $root "models") -File -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -in ".pt", ".pth", ".ckpt" -and $_.Length -gt 0 } |
+            Select-Object -First 1
+          if (-not $checkpoint) { throw "No non-empty checkpoint under $root/models" }
+          $image = Get-ChildItem (Join-Path $root "output") -File -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -in ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff" -and $_.Length -gt 0 } |
+            Select-Object -First 1
+          if (-not $image) { throw "No non-empty inference image under $root/output" }
+          Write-Output "Checkpoint: $($checkpoint.FullName)"
+          Write-Output "Inference image: $($image.FullName)"

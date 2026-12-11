@@ -1149,6 +1149,7 @@ def cmd_check_dataset(commessa: str | None = None, modello: str | None = None) -
     labels, class-count mismatch, masks without an image), so a broken dataset
     is caught in seconds instead of after a wasted training run.
     """
+    non_interactive = modello is not None
     if commessa is None:
         commessa = _select_commessa()
     if not commessa:
@@ -1156,6 +1157,8 @@ def cmd_check_dataset(commessa: str | None = None, modello: str | None = None) -
         return
     model = model_selector.choose_model(commessa, modello)
     if not model:
+        if non_interactive:
+            raise SystemExit(1)
         return
     modello = model.get("model")
     model_type = model.get("type")
@@ -1171,6 +1174,8 @@ def cmd_check_dataset(commessa: str | None = None, modello: str | None = None) -
 
     report = dataset_check.check_dataset(model_type, project_dir, config)
     print(dataset_check.render(report, f"{commessa}/{modello} ({model_type})"))
+    if non_interactive and not report.ok:
+        raise SystemExit(1)
 
 
 # COCO-pretrained demo backends for the UI: backend -> (env, predictor, default variant).
