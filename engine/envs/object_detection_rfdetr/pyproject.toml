@@ -13,11 +13,14 @@ version = "0"
 requires-python = "==3.11.*"
 dependencies = [
     # Keep the training and export dependencies in the RF-DETR task environment.
-    "rfdetr[train,onnx]>=1.13,<2",
-    "rfdetr-plus[onnx]>=1.3,<2",
+    "rfdetr[train]>=1.13,<2",
+    "rfdetr-plus>=1.3,<2",
     "torch==2.11.0",
     "torchvision==0.26.0",
-    "onnxruntime",
+    # 1.26.0 is the last CUDA 12.8 build line, compatible with the cu128 PyTorch
+    # wheels above. 1.27+ PyPI wheels use CUDA 13 by default.
+    "onnxruntime-gpu==1.26.0",
+    "onnx",
     "opencv-python-headless",
     "openvino>=2026.2.1",
     "streamlit>=1.61.1",

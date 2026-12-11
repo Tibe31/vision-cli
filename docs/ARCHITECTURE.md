@@ -68,6 +68,11 @@ Environments are **provisioned on demand** at first use (`uv sync`); nothing is
 installed into the system Python. The orchestrator itself runs in the `engine`
 env and launches each task as a **subprocess** using that task's interpreter.
 
+`engine/envs/onnx_inspect` is a small support environment used to read ONNX model
+metadata before the CLI chooses YOLO or RF-DETR. It keeps backend detection
+independent of either ML stack and avoids loading a large task environment just
+to inspect a model file.
+
 Consequence worth knowing: because the CLI launches a task's interpreter
 *directly* (rather than *activating* its venv), the venv's `Scripts`/`bin`
 directory is not automatically on `PATH`. Tasks that shell out to a console
@@ -87,8 +92,9 @@ give.
   index (Blackwell), Python 3.11.
 - **object_detection** — `ultralytics==8.3.166` + `onnx>=1.12,<1.18` (avoids
   Ultralytics' runtime AutoUpdate) + `onnxslim` + `onnxruntime`, on cu128 torch.
-- **object_detection_rfdetr** — `rfdetr[train]` on cu128 torch (rfdetr does not
-  pin torch, so it accepts the cu128 build).
+- **object_detection_rfdetr** — `rfdetr[train]` and
+  `onnxruntime-gpu==1.26.0` on cu128 torch (rfdetr does not pin torch; ORT 1.26
+  uses CUDA 12.8 and cuDNN 9, matching the cu128 stack).
 
 All the GPU-capable envs use CUDA-12.8 wheels so training runs natively on a
 **Blackwell (RTX 50xx / sm_120)** GPU on Windows — see the [GPU matrix](#gpu-support-matrix).
@@ -304,9 +310,11 @@ comparing measurements.
 | anomaly_detection | ⬜ CPU (pinned to Anomalib 0.7 / Lightning 1.9) |
 
 Inference is transparent about the real device: every `test` prints GPU/CPU.
-The one exception is segmentation in `--mode onnx`, which runs on CPU because
-its env ships `onnxruntime` (not `-gpu`); it now requests CUDA only when
-available and **warns** on fallback instead of silently switching.
+Standard RF-DETR detection ONNX uses the CUDA-enabled ONNX Runtime package and
+selects its CUDA provider when available; the compact RF-DETR ONNX remains CPU-only.
+Segmentation in `--mode onnx` still runs on CPU because its environment ships
+`onnxruntime` (not `-gpu`); it requests CUDA only when available and warns on
+fallback instead of silently switching.
 
 ---
 

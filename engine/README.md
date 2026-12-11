@@ -304,7 +304,11 @@ vision.bat test <project> <model> --run <run> --onnx
 Add `--size-limit-bytes 8000000` to enforce an exclusive 8 MB size budget on
 the export. The compact ONNX targets ONNX Runtime on CPU, uses opset 23 and
 batch 1, and is stored alongside the standard export. Keep the standard export
-for OpenVINO conversion. The compact export is experimental.
+for OpenVINO conversion. The standard RF-DETR ONNX can use CUDA through the
+RF-DETR environment's `onnxruntime-gpu`; the test command selects CUDA when the
+CUDA execution provider is available. The compact export is experimental and
+remains CPU-only. If the RF-DETR environment predates this runtime change, run
+`uv sync --locked --project engine/envs/object_detection_rfdetr`.
 
 ## Development
 

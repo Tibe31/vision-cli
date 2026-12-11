@@ -752,12 +752,17 @@ def _test_exported_onnx_interactive() -> None:
     ):
         print(f"[ERROR] No supported images found in: {images}")
         return
-    print("ONNX backend:\n  1. RF-DETR\n  2. Ultralytics YOLO")
-    backend_choice = input("Backend [1/2] (Enter = 1): ").strip()
-    backend_type = {"": "object_detection_rfdetr", "1": "object_detection_rfdetr",
-                    "2": "object_detection"}.get(backend_choice)
-    if backend_type is None:
-        print("[ERROR] Choose backend 1 or 2.")
+    info_script = SCRIPTS / "onnx_model_info.py"
+    raw_info = cli_utils.run_capture("onnx_inspect", info_script, [str(model_path)])
+    try:
+        model_info = json.loads(raw_info) if raw_info else {}
+    except json.JSONDecodeError:
+        model_info = {}
+    backend_type = model_info.get("backend")
+    if backend_type not in {"object_detection", "object_detection_rfdetr"}:
+        reason = model_info.get("error", "ONNX metadata could not be read.")
+        print(f"[ERROR] Cannot identify the model backend automatically: {reason}")
+        print("Re-export the model with Vision CLI to include backend metadata.")
         return
     device = input("Device [cpu/cuda] (Enter = automatic): ").strip().lower()
     if device and device not in ("cpu", "cuda", "cuda:0"):
@@ -769,7 +774,9 @@ def _test_exported_onnx_interactive() -> None:
             "--model-path", str(model_path)]
     if device:
         args.extend(["--device", device])
-    print(f"\nModel: {model_path}\nImages: {images}\nOutput: {output}\n")
+    print(f"\nModel: {model_path}\nBackend: {backend_type}\n"
+          f"Variant: {model_info.get('variant') or 'unknown'}\n"
+          f"Images: {images}\nOutput: {output}\n")
     cli_utils.run_in_env(backends.env_for(backend_type, None), backend.test_path, args)
 
 

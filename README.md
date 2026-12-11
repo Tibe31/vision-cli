@@ -161,10 +161,13 @@ Atto, Femto, and Pico also offer compact CPU export. The default destination is
 `data/artifacts/pretrained/`.
 
 To try an exported ONNX model on your own images, choose **11. Demo Pretrained
-Model (COCO)**, then **2. Test an exported ONNX model**. Enter the ONNX file,
-the image folder, and the backend used to export it. Annotated results and
-timings go under `data/artifacts/_demo/`. No project or `test_folder/` is
-required.
+Model (COCO)**, then **2. Test an exported ONNX model**. Enter the ONNX file and
+image folder; the CLI detects YOLO vs RF-DETR from the model metadata. Standard
+RF-DETR ONNX uses CUDA when available and otherwise reports CPU fallback. To
+refresh its runtime after updating the repository, run
+`uv sync --locked --project engine/envs/object_detection_rfdetr`. Annotated
+results and timings go under `data/artifacts/_demo/`. No project or
+`test_folder/` is required.
 
 For compact export from a trained run, set `model: rfdetr_atto`,
 `rfdetr_femto`, or `rfdetr_pico` in an RF-DETR detection project. If the RF-DETR environment already exists, refresh it with

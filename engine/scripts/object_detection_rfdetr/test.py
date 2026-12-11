@@ -12,6 +12,7 @@ Usage::
 """
 
 import argparse
+import json
 import os
 import sys
 from dataclasses import replace
@@ -202,23 +203,20 @@ def _detections_to_yolo_seg(detections, width: int, height: int) -> list[str]:
     return lines
 
 
-# ImageNet normalisation used by RF-DETR's preprocessing.
-_MEANS = (0.485, 0.456, 0.406)
-_STDS = (0.229, 0.224, 0.225)
-
-
 def _rfdetr_preprocess(image, resolution):
     """Reproduce ``RFDETR.predict`` preprocessing; return (batch_np, orig_h, orig_w)."""
     import numpy as np
-    import torchvision.transforms.functional as F
     from PIL import Image
+    from rfdetr.export.inference import preprocess_to_nchw
 
     if not isinstance(image, Image.Image):
         image = Image.fromarray(np.asarray(image))
-    t = F.to_tensor(image.convert("RGB"))  # [0,1], CHW
-    h, w = t.shape[1:]
-    batch = F.normalize(F.resize(t, resolution).unsqueeze(0), _MEANS, _STDS)
-    return batch.numpy(), int(h), int(w)
+    image = image.convert("RGB")
+    height, width = image.height, image.width
+    batch = preprocess_to_nchw(
+        image, height=resolution[0], width=resolution[1], channels=3
+    )
+    return batch, int(height), int(width)
 
 
 def _rfdetr_detections(dets, logits, orig_h, orig_w, threshold, postprocess):
@@ -249,6 +247,21 @@ def load_onnx_model(weights, device):
     return _OnnxRFDETR(weights, device=device)
 
 
+def _onnx_pretrained_names(weights):
+    """Return RF-DETR's embedded class labels for exported pretrained models."""
+    try:
+        import onnx
+        model = onnx.load(str(weights), load_external_data=False)
+        metadata = {item.key: item.value for item in model.metadata_props}
+        details = json.loads(metadata.get("rfdetr_inference", "{}"))
+        names = details.get("class_id_to_name")
+        if isinstance(names, dict) and names:
+            return {int(key): value for key, value in names.items()}, True
+    except Exception:  # noqa: BLE001
+        pass
+    return {}, False
+
+
 class _OnnxRFDETR:
     """ONNX-Runtime stand-in for ``RFDETR`` with a matching ``predict`` (detection).
 
@@ -260,13 +273,51 @@ class _OnnxRFDETR:
     """
 
     def __init__(self, onnx_path: str, device: str = "cpu"):
+        device = str(device)
+        available = None
+        if device == "auto":
+            import onnxruntime as ort
+            available = ort.get_available_providers()
+            wants_cuda = "CUDAExecutionProvider" in available
+        else:
+            wants_cuda = device.startswith("cuda")
+        if wants_cuda:
+            # PyTorch's CUDA wheel provides the CUDA/cuDNN DLLs consumed by ORT.
+            # Import it before session creation so Windows resolves those DLLs.
+            import torch  # noqa: F401
         import onnxruntime as ort
         from rfdetr.models.postprocess import PostProcess
 
-        providers = ["CPUExecutionProvider"]
-        if str(device) != "cpu" and "CUDAExecutionProvider" in ort.get_available_providers():
-            providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
-        self.session = ort.InferenceSession(onnx_path, providers=providers)
+        available = available or ort.get_available_providers()
+        if wants_cuda and "CUDAExecutionProvider" not in available:
+            raise RuntimeError(
+                "CUDA was requested, but this ONNX Runtime installation has no "
+                "CUDAExecutionProvider. Install the CUDA-enabled RF-DETR environment."
+            )
+        providers = (["CUDAExecutionProvider", "CPUExecutionProvider"]
+                     if wants_cuda else ["CPUExecutionProvider"])
+        options = ort.SessionOptions()
+        # Half-precision graphs emit one warning per unsupported CPU constant-fold
+        # node. Extended optimizations retain common fusions while avoiding slow
+        # layout rewrites for this fixed-shape detector graph.
+        options.log_severity_level = 3
+        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
+        # ORT's default worker threads busy-spin between inference calls and contend
+        # with torch/torchvision preprocessing in this process.
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        options.add_session_config_entry("session.inter_op.allow_spinning", "0")
+        try:
+            self.session = ort.InferenceSession(onnx_path, sess_options=options, providers=providers)
+        except Exception as exc:  # noqa: BLE001
+            if device != "auto" or not wants_cuda:
+                raise RuntimeError(f"Could not initialize ONNX Runtime on {device}: {exc}") from exc
+            print(f"[WARN] CUDA session initialization failed ({exc}); retrying ONNX on CPU.")
+            try:
+                self.session = ort.InferenceSession(
+                    onnx_path, sess_options=options, providers=["CPUExecutionProvider"]
+                )
+            except Exception as cpu_exc:  # noqa: BLE001
+                raise RuntimeError(f"Could not initialize ONNX Runtime on CPU: {cpu_exc}") from cpu_exc
         self.input_name = self.session.get_inputs()[0].name
         _, _, h, w = self.session.get_inputs()[0].shape  # (batch, C, H, W)
         self.resolution = [int(h), int(w)]
@@ -361,6 +412,9 @@ def test(args: argparse.Namespace) -> None:
     lower = str(weights).lower()
     if lower.endswith(COMPACT_ONNX_SUFFIX):
         device = "cpu"
+    elif lower.endswith(".onnx") and args.device is None:
+        import onnxruntime as ort
+        device = "auto" if "CUDAExecutionProvider" in ort.get_available_providers() else "cpu"
     exported = lower.endswith((".onnx", ".xml"))
     if exported and seg:
         print("[ERROR] ONNX/OpenVINO test not supported for RF-DETR segmentation "
@@ -368,7 +422,15 @@ def test(args: argparse.Namespace) -> None:
         return
     started = synchronized_time()
     if lower.endswith(".onnx"):
-        engine, model = "ONNX", load_onnx_model(weights, device=device)
+        try:
+            engine, model = "ONNX", load_onnx_model(weights, device=device)
+        except RuntimeError as exc:
+            print(f"[ERROR] {exc}")
+            return
+        if device == "cpu":
+            import onnxruntime as ort
+            if "CUDAExecutionProvider" not in ort.get_available_providers():
+                print("[WARN] CUDAExecutionProvider is unavailable; ONNX inference is running on CPU.")
     elif lower.endswith(".xml"):
         engine, model = "OpenVINO", _OpenvinoRFDETR(weights, device=device)
     else:
@@ -384,6 +446,9 @@ def test(args: argparse.Namespace) -> None:
     timings = InferenceTimings()
     print(f"[INFO] Task: {task} | Engine: {engine} | "
           f"Inference on {active_device}.")
+    direct_class_ids = False
+    if engine == "ONNX" and not names:
+        names, direct_class_ids = _onnx_pretrained_names(weights)
 
     out_dir = Path(args.outputs_path)
     labels_dir = out_dir / "labels"
@@ -414,7 +479,7 @@ def test(args: argparse.Namespace) -> None:
         timings.add_boundaries(start, *boundaries, synchronized_time(timing_device))
 
         labels = [
-            f"{_class_name(names, _to_yolo_class(cls))} {conf:.2f}"
+            f"{_class_name(names, int(cls) if direct_class_ids else _to_yolo_class(cls))} {conf:.2f}"
             for cls, conf in zip(
                 detections.class_id if detections.class_id is not None else [],
                 detections.confidence if detections.confidence is not None else [],
