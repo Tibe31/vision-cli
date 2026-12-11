@@ -51,10 +51,6 @@ def scaffold_project(commessa, modello, model_type, num_classes=None, class_name
     try:
         dataset_path = modello_data_path / "dataset"
         os.makedirs(dataset_path, exist_ok=True)
-        os.makedirs(modello_data_path / "onnx_models", exist_ok=True)
-        os.makedirs(modello_artifacts_path / "models", exist_ok=True)
-        os.makedirs(modello_artifacts_path / "onnx_models", exist_ok=True)
-        os.makedirs(modello_artifacts_path / "logs", exist_ok=True)
         os.makedirs(modello_artifacts_path / "test_folder", exist_ok=True)
 
         if model_type.lower() in ('object_detection', 'object_detection_rfdetr', 'yolo_segmentation', 'rfdetr_segmentation'):
