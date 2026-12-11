@@ -1,3 +1,4 @@
+import hashlib
 import sys
 import types
 from pathlib import Path
@@ -11,6 +12,30 @@ sys.path.insert(0, str(SCRIPTS_PATH))
 
 import config_paths
 from object_detection_rfdetr import export as rfdetr_export
+
+
+def test_export_loads_metadata_free_official_atto_weights(tmp_path, monkeypatch):
+    checkpoint = tmp_path / "rf-detr-atto.pth"
+    checkpoint.write_bytes(b"official fixture")
+    expected = hashlib.md5(checkpoint.read_bytes()).hexdigest()
+
+    def missing_metadata(*args, **kwargs):
+        raise ValueError("Checkpoint records no 'args' or 'model_config'")
+
+    fake = types.ModuleType("rfdetr")
+    fake.RFDETR = types.SimpleNamespace(from_checkpoint=missing_metadata)
+    fake.RFDETRAtto = lambda **kwargs: kwargs
+    registry = types.ModuleType("rfdetr_plus.assets.model_weights")
+    registry.ModelWeights = types.SimpleNamespace(get_md5=lambda name: expected)
+    monkeypatch.setitem(sys.modules, "rfdetr", fake)
+    monkeypatch.setitem(sys.modules, registry.__name__, registry)
+    assert rfdetr_export._load_for_export(str(checkpoint), True) == {
+        "pretrain_weights": str(checkpoint), "device": "cpu",
+    }
+
+    checkpoint.write_bytes(b"custom weights")
+    with pytest.raises(ValueError, match="records no"):
+        rfdetr_export._load_for_export(str(checkpoint), False)
 
 
 def _install_fake_rfdetr(monkeypatch, *, produce_onnx: bool):

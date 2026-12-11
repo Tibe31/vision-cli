@@ -1,7 +1,9 @@
 """Export a trained RF-DETR ``.pth`` checkpoint to ONNX (Roboflow rfdetr).
 
 ``RFDETR.from_checkpoint`` infers the correct variant (nano/small/.../seg) from
-the checkpoint itself, so no config lookup is needed. The ONNX is named
+the checkpoint itself. Official Atto, Femto and Pico weights without architecture
+metadata are loaded with their variant class after checking the registered digest.
+The ONNX is named
 ``<run>_best.onnx`` (from the run folder) to match the train-time naming and
 stay discoverable by the model picker.
 
@@ -13,6 +15,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import shutil
 import sys
@@ -32,7 +35,32 @@ if scripts_dir not in sys.path:
 
 from config_paths import project_artifacts_path
 
-from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
+from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX, DETECTION_VARIANTS
+
+
+def _load_for_export(checkpoint: str, compact_cpu: bool):
+    import rfdetr
+
+    options = {"device": "cpu"} if compact_cpu else {}
+    try:
+        return rfdetr.RFDETR.from_checkpoint(checkpoint, **options)
+    except ValueError as exc:
+        path = Path(checkpoint)
+        size = path.stem.removeprefix("rf-detr-")
+        if ("records no 'args' or 'model_config'" not in str(exc)
+                or size not in ("atto", "femto", "pico")):
+            raise
+        from rfdetr_plus.assets.model_weights import ModelWeights
+
+        expected = ModelWeights.get_md5(path.name)
+        digest = hashlib.md5()
+        with path.open("rb") as weights:
+            for block in iter(lambda: weights.read(1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() != expected:
+            raise
+        variant = getattr(rfdetr, DETECTION_VARIANTS[size])
+        return variant(pretrain_weights=str(path.resolve()), **options)
 
 
 def export_to_onnx(commessa: str, modello: str, checkpoint: str, *,
@@ -47,10 +75,8 @@ def export_to_onnx(commessa: str, modello: str, checkpoint: str, *,
     final_onnx = onnx_dir / f"{run_name}_best.onnx"
     export_dir = onnx_dir / f"{run_name}_export"
 
-    from rfdetr import RFDETR
-
+    model = _load_for_export(str(checkpoint), compact_cpu)
     if compact_cpu:
-        model = RFDETR.from_checkpoint(str(checkpoint), device="cpu")
         export_cpu = getattr(model, "export_cpu_onnx", None)
         if export_cpu is None:
             raise ValueError("Compact CPU ONNX requires RF-DETR Atto, Femto, or Pico.")
@@ -59,7 +85,6 @@ def export_to_onnx(commessa: str, modello: str, checkpoint: str, *,
             size_limit_bytes=size_limit_bytes,
         ))
 
-    model = RFDETR.from_checkpoint(str(checkpoint))
     # verbose=False: don't dump the whole ONNX graph to the console.
     model.export(output_dir=str(export_dir), opset_version=17, verbose=False)
     produced = sorted(export_dir.glob("*.onnx"))

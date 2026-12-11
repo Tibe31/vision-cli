@@ -164,6 +164,11 @@ The experimental export writes `onnx_models/<run>_rfdetr_cpu.onnx` for batch-1 C
 inference without calibration. The byte limit is optional and should be chosen
 for the model. `test --onnx` and the UI prefer the compact artifact when present.
 RF-DETR Plus weights use Roboflow's Platform Model License.
+The standard and compact exporters accept the official pretrained files
+`rf-detr-atto.pth`, `rf-detr-femto.pth` and `rf-detr-pico.pth` under their
+original names. For weights without architecture metadata, the exporter verifies
+the file against the RF-DETR+ registry before loading the corresponding variant.
+
 In a CPU smoke run with pretrained weights, Atto exported to 7.13 MB, Femto to
 11.77 MB, and Pico to 13.10 MB. Choose the optional byte budget accordingly.
 
