@@ -228,10 +228,24 @@ dataset and artifacts on the same volume if your system restricts symlink
 creation. Split paths are for reading during training and evaluation. The CLI
 still discovers legacy checkpoints under the model's original `models/` directory.
 
-For isolated training and comparison runs, RF-DETR writes checkpoints in
-`runs/<run-id>/models/` and Ultralytics writes them in
-`runs/<run-id>/models/weights/`. The CLI also discovers checkpoints in older
-runs with a nested training directory.
+### Training checkpoints
+
+Paths below are relative to `data/artifacts/<project>/<model>/runs/<run-id>/`.
+Open the run's `config.yaml` for the effective training settings. Use
+`vision.bat info <project> <model>` to find the checkpoint, including in older
+runs that repeat the run ID under `models/`.
+
+| Task type | Checkpoint within the run |
+|---|---|
+| `classification` | `models/<model_name>.pt` |
+| `object_detection` (YOLO) | `models/weights/best.pt` |
+| `yolo_segmentation` | `models/weights/best.pt` |
+| `object_detection_rfdetr` | `models/checkpoint_best_total.pth` |
+| `rfdetr_segmentation` | `models/checkpoint_best_total.pth` |
+| `segmentation` (semantic) | `models/best_model.ckpt` with the supplied template. Set `output.checkpoint_name` to customize the filename. |
+| `anomaly_detection` | `models/model.ckpt` with the default PaDiM configuration |
+
+### Inference reports
 
 Each test of an isolated run writes a fresh `inference/<test-id>/timings.json`.
 This applies to classification, YOLO and RF-DETR detection, YOLO and RF-DETR

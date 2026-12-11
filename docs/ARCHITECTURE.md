@@ -42,7 +42,9 @@ The refactor had three goals, each of which shaped the current architecture:
   configured DVC remote (`data/dvc_storage/` by default).
 - **Local artifacts** live under `data/artifacts/`, outside Git. New
   training jobs and comparisons keep their runs under `runs/<run-id>/` within the
-  model's artifacts.
+  model's artifacts. Each run owns its configuration snapshot and its `models/`
+  directory. Backends can keep their native checkpoint filenames because the
+  run directory already isolates them. See the [checkpoint layout by task](../engine/README.md#training-checkpoints).
 
 YOLO (`dataset/{images,labels}`) is the **single source of truth** for
 annotations; any COCO export is a derived deliverable, never a second master
