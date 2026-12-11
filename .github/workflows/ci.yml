@@ -2,15 +2,7 @@ name: Run Test Suite
 
 on:
   push:
-    branches: [main, develop]
-  pull_request:
-    branches: [main, develop]
-  # The e2e smoke job (real train + inference through the CLI) is heavy — the
-  # classification env pulls the pinned CUDA torch wheel (~2.7 GB, cached by
-  # setup-uv after the first run) — so it runs on demand and weekly, not per PR.
-  workflow_dispatch:
-  schedule:
-    - cron: "0 5 * * 1"  # Mondays 05:00 UTC
+    branches: [develop]
 
 jobs:
   lint:
@@ -45,7 +37,7 @@ jobs:
         run: |
           call engine\scripts\bat\run_pytest.bat
 
-  # Real end-to-end smoke, one job per task type. Each job generates a tiny
+  # Real end-to-end smoke for each task type and a dedicated Atto run. Each job generates a tiny
   # synthetic project (via the real `create_project` scaffold) and drives the
   # actual CLI through a full train -> auto-evaluate -> inference cycle on CPU.
   #
@@ -56,7 +48,6 @@ jobs:
   # gives independent pass/fail signals; fail-fast is off so one broken backend
   # doesn't hide the others.
   e2e-smoke:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -71,13 +62,20 @@ jobs:
             env: object_detection
           - task: object_detection_rfdetr
             env: object_detection_rfdetr
+          - task: object_detection_rfdetr
+            env: object_detection_rfdetr
+            model: rfdetr_atto
+            atto: true
           - task: rfdetr_segmentation
             env: object_detection_rfdetr
           - task: segmentation
             env: segmentation
           - task: anomaly_detection
             env: anomaly_detection
-    name: e2e-smoke (${{ matrix.task }})
+    name: e2e-smoke (${{ matrix.model || matrix.task }})
+    env:
+      CUDA_VISIBLE_DEVICES: "-1"
+      SMOKE_MODEL: ${{ matrix.model || matrix.task }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -100,21 +98,38 @@ jobs:
           "VISION_DATA_ROOT=$root" >> $env:GITHUB_ENV
 
       - name: Generate synthetic project
-        run: uv run --project engine/envs/${{ matrix.env }} python engine/tests/e2e/make_project.py ${{ matrix.task }} e2esmoke ${{ matrix.task }}
+        run: |
+          $generatorArgs = @("${{ matrix.task }}", "e2esmoke", $env:SMOKE_MODEL)
+          if ("${{ matrix.atto }}" -eq "true") { $generatorArgs += "--rfdetr-atto" }
+          uv run --locked --project engine/envs/${{ matrix.env }} python engine/tests/e2e/make_project.py @generatorArgs
 
       - name: Check dataset (health check)
-        run: uv run --project engine python engine/scripts/cli.py check-dataset e2esmoke ${{ matrix.task }}
+        run: uv run --locked --project engine python engine/scripts/cli.py check-dataset e2esmoke $env:SMOKE_MODEL
 
       # Trains and, for every task that has one, runs the evaluation automatically.
       - name: Train (non-interactive, CPU)
-        run: uv run --project engine python engine/scripts/cli.py train e2esmoke ${{ matrix.task }}
+        run: uv run --locked --project engine python engine/scripts/cli.py train e2esmoke $env:SMOKE_MODEL
+
+      - name: Export compact CPU ONNX (Atto)
+        if: matrix.atto
+        run: |
+          $run = "e2esmoke_$env:SMOKE_MODEL"
+          uv run --locked --project engine python engine/scripts/cli.py export-onnx e2esmoke $env:SMOKE_MODEL --run $run --compact-cpu --size-limit-bytes 8000000
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $artifact = Get-Item (Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/$env:SMOKE_MODEL/onnx_models/${run}_rfdetr_cpu.onnx")
+          if ($artifact.Length -le 0 -or $artifact.Length -ge 8000000) { throw "Invalid compact ONNX size" }
 
       - name: Inference (non-interactive)
-        run: uv run --project engine python engine/scripts/cli.py test e2esmoke ${{ matrix.task }}
+        run: |
+          $inferenceArgs = @("e2esmoke", $env:SMOKE_MODEL)
+          if ("${{ matrix.atto }}" -eq "true") {
+            $inferenceArgs += @("--run", "e2esmoke_$env:SMOKE_MODEL", "--onnx")
+          }
+          uv run --locked --project engine python engine/scripts/cli.py test @inferenceArgs
 
       - name: Verify artifacts
         run: |
-          $root = Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/${{ matrix.task }}"
+          $root = Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/$env:SMOKE_MODEL"
           $checkpoint = Get-ChildItem (Join-Path $root "models") -File -Recurse -ErrorAction SilentlyContinue |
             Where-Object { $_.Extension -in ".pt", ".pth", ".ckpt" -and $_.Length -gt 0 } |
             Select-Object -First 1

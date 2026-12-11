@@ -177,7 +177,10 @@ def main() -> int:
     parser.add_argument("model_type", choices=create_project.ALGORITHMS)
     parser.add_argument("commessa", help="Project number (e.g. e2esmoke)")
     parser.add_argument("modello", help="Station/model name (e.g. st1)")
+    parser.add_argument("--rfdetr-atto", action="store_true", help="Use Atto for RF-DETR detection.")
     args = parser.parse_args()
+    if args.rfdetr_atto and args.model_type != "object_detection_rfdetr":
+        parser.error("--rfdetr-atto requires object_detection_rfdetr.")
 
     rng = random.Random(0)
     root = Path(PATHS["data"]) / args.commessa / args.modello
@@ -191,8 +194,12 @@ def main() -> int:
 
     cfg_path = root / "config.yaml"
     config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    config = _fast_config(args.model_type, config)
+    if args.rfdetr_atto:
+        config["model"] = "rfdetr_atto"
+        config.pop("resolution", None)  # Keep Atto's native resolution for compact export.
     cfg_path.write_text(
-        yaml.safe_dump(_fast_config(args.model_type, config), sort_keys=False),
+        yaml.safe_dump(config, sort_keys=False),
         encoding="utf-8",
     )
 

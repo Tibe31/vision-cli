@@ -144,8 +144,8 @@ going through the real `create_project` scaffold, then patches the config for a 
 run. The CI job `e2e-smoke` runs a matrix over all seven task types
 (`check-dataset` → `train` → `test` → assert artifacts) with `fail-fast: false`.
 
-It is `workflow_dispatch` / `schedule` only — **trigger it manually** from the Actions
-tab after non-trivial changes.
+CI runs lint, pytest and the smoke matrix on pushes to `develop`. An additional
+Atto job verifies compact CPU ONNX export and inference under an 8 MB budget.
 
 To reproduce locally **without touching real data**, relocate the data root and copy the
 templates in (they are resolved from that root):

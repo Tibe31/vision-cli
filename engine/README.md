@@ -126,11 +126,13 @@ scripts\bat\run_pytest.bat
 `run_pytest.bat` syncs the `envs/tests` environment on first use and runs
 pytest from it — no manual activation needed.
 
-GitHub Actions runs Ruff and pytest on every push and pull request targeting
-`main` or `develop`. The fast suite includes real CLI dataset checks on generated
-images for all seven task types. The Windows training and inference matrix runs
-weekly and on manual dispatch. It uses a temporary `VISION_DATA_ROOT` with a
-copy of the templates and checks for a non-empty checkpoint and inference image.
+The sole GitHub Actions trigger is a push to `develop`. Each push runs Ruff,
+pytest and the Windows training and inference matrix. Pytest exercises dataset
+validation through the CLI on generated images for all seven task types. The
+matrix includes an additional RF-DETR Atto run that exports compact CPU ONNX
+under 8 MB and uses it for inference. Each matrix job uses a temporary
+`VISION_DATA_ROOT` with a copy of the templates and checks for a non-empty
+checkpoint and inference image.
 See the [CI workflow](../.github/workflows/ci.yml).
 
 ### 4 — Launch the platform

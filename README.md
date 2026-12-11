@@ -167,10 +167,11 @@ RF-DETR Plus weights use Roboflow's Platform Model License.
 In a CPU smoke run with pretrained weights, Atto exported to 7.13 MB, Femto to
 11.77 MB, and Pico to 13.10 MB. Choose the optional byte budget accordingly.
 
-GitHub Actions runs lint and pytest on every push to `develop` and `main`, and
-on pull requests targeting those branches. The fast checks generate synthetic
-images and validate datasets for every backend. Real training and inference
-smoke tests run weekly and on demand. See the [engine test guide](engine/README.md#3--run-the-test-suite).
+Every push to `develop` runs lint, pytest, and the Windows training and
+inference smoke matrix. Pytest generates synthetic images to validate datasets
+for every backend. The matrix also trains RF-DETR Atto, exports its compact CPU
+ONNX under 8 MB, and runs inference with that file.
+See the [engine test guide](engine/README.md#3--run-the-test-suite).
 
 > Projects are addressed as `<project> <model>` (in the code, `commessa`/`modello`
 > — the platform's industrial job-order origin). The interactive menu is in
