@@ -965,13 +965,13 @@ def test_compare_keeps_run_config_and_metrics_isolated(tmp_path, monkeypatch, ca
         assert metrics.read_text(encoding="utf-8") == "original metrics"
         saved = cli.yaml.safe_load((run_dir / "config.yaml").read_text(encoding="utf-8"))
         assert Path(saved["auto_split"]["output_dir"]) == run_dir / "tmp_split"
+        checkpoint = run_dir / "models" / "weights" / "best.pt"
         if script.name == "train.py":
             seen.append(run_dir)
-            checkpoint = run_dir / "models" / run_dir.name / "best.pt"
             checkpoint.parent.mkdir(parents=True)
             checkpoint.write_bytes(b"checkpoint")
         else:
-            assert args[2:] == ["--model-path", str(run_dir / "models" / run_dir.name / "best.pt")]
+            assert args[2:] == ["--model-path", str(checkpoint)]
             report = run_dir / "metrics" / "metrics.json"
             report.parent.mkdir()
             report.write_text(json.dumps({"metrics": {"mAP50": len(seen) / 10}}), encoding="utf-8")
@@ -991,6 +991,24 @@ def test_compare_keeps_run_config_and_metrics_isolated(tmp_path, monkeypatch, ca
     output = capsys.readouterr().out
     assert f"Config: {config}" in output
     assert all(f"Run {run_dir.name}:" in output for run_dir in seen)
+
+
+def test_discover_rf_detr_checkpoints_in_existing_and_new_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path)
+    runs_dir = tmp_path / "smoke" / "model" / "runs"
+    expected = {}
+    for name in ("train_old", "train_new"):
+        run_dir = runs_dir / name
+        models_dir = run_dir / "models"
+        checkpoint_dir = models_dir / name if name == "train_old" else models_dir
+        checkpoint_dir.mkdir(parents=True)
+        (run_dir / "config.yaml").touch()
+        checkpoint = checkpoint_dir / "checkpoint_best_total.pth"
+        checkpoint.touch()
+        expected[name] = str(checkpoint)
+
+    runs = cli._discover_models("smoke", "model", "object_detection_rfdetr")
+    assert {run["run_name"]: run["checkpoint"] for run in runs} == expected
 
 
 def test_menu_keys_are_contiguous_from_one():

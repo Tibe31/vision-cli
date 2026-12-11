@@ -214,8 +214,9 @@ configuration, generated splits, checkpoint, exports, and metrics. Use the run
 ID from `info` with `test`, `evaluate`, `export-onnx`, or `ui`.
 Each `train` invocation creates a distinct `runs/<run-id>/` directory. Each
 `test` of that run writes predictions and `timings.json` in
-`inference/<test-id>/`. Existing checkpoints in the legacy layout remain
-selectable.
+`inference/<test-id>/`. New RF-DETR checkpoints are stored directly in
+`models/`, and Ultralytics keeps its checkpoints in `models/weights/`.
+Existing checkpoints in the legacy layout remain selectable.
 
 Generated training splits link to images, labels and masks in the dataset.
 RF-DETR also writes COCO annotations and links to the same images. The files

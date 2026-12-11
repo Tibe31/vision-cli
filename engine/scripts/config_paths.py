@@ -129,6 +129,12 @@ def project_artifacts_path(commessa: str, modello: str) -> Path:
     return Path(PATHS["artifacts"]) / commessa / modello
 
 
+def training_models_path(artifacts_root: Path, run_name: str) -> Path:
+    """Resolve the checkpoint directory for isolated and standalone training."""
+    models_dir = artifacts_root / "models"
+    return models_dir if os.getenv("VISION_RUN_DIR") else models_dir / run_name
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         key = sys.argv[1]

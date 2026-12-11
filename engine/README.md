@@ -228,6 +228,11 @@ dataset and artifacts on the same volume if your system restricts symlink
 creation. Split paths are for reading during training and evaluation. The CLI
 still discovers legacy checkpoints under the model's original `models/` directory.
 
+For isolated training and comparison runs, RF-DETR writes checkpoints in
+`runs/<run-id>/models/` and Ultralytics writes them in
+`runs/<run-id>/models/weights/`. The CLI also discovers checkpoints in older
+runs with a nested training directory.
+
 Each test of an isolated run writes a fresh `inference/<test-id>/timings.json`.
 This applies to classification, YOLO and RF-DETR detection, YOLO and RF-DETR
 instance segmentation, semantic segmentation, and anomaly detection.

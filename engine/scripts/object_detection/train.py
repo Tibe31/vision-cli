@@ -32,7 +32,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 import pretrained_cache
-from config_paths import PATHS, project_artifacts_path, project_config_path
+from config_paths import PATHS, project_artifacts_path, project_config_path, training_models_path
 from data_splitter import perform_auto_split
 from onnx_utils import add_onnx_metadata
 
@@ -149,6 +149,7 @@ def train(args: argparse.Namespace) -> None:
     imgsz = config.get("imgsz", config.get("img", 640))
     artifacts_root = project_artifacts_path(args.commessa, args.modello)
     run_name = config.get("run_name", f"{args.commessa}_{args.modello}")
+    output_dir = training_models_path(artifacts_root, run_name)
 
     data = _resolve_dataset(config, args.commessa, args.modello)
     data_yaml = _write_data_yaml(data, artifacts_root / "models")
@@ -161,8 +162,8 @@ def train(args: argparse.Namespace) -> None:
         epochs=config.get("epochs", 100),
         imgsz=imgsz,
         batch=config.get("batch", 16),
-        project=str(artifacts_root / "models"),
-        name=run_name,
+        project=str(output_dir.parent),
+        name=output_dir.name,
         exist_ok=True,
         **hyp_kwargs,
     )

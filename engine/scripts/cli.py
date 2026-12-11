@@ -758,14 +758,13 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
     cli_utils.run_in_env(env, SCRIPTS / script_rel, extra)
 
 
-def _run_checkpoint(models_dir: Path, run_name: str) -> Path | None:
-    """Newest trained checkpoint file under ``models/<run_name>`` (or None)."""
-    run_dir = models_dir / run_name
+def _run_checkpoint(models_dir: Path) -> Path | None:
+    """Find the newest trained checkpoint in the given directory tree."""
     candidates = [path for pattern in ("best.pt", "checkpoint_best_total.pth", "best_model*.ckpt")
-                  for path in run_dir.rglob(pattern)]
+                  for path in models_dir.rglob(pattern)]
     if not candidates:
         candidates = [path for pattern in ("*.pt", "*.pth", "*.ckpt")
-                      for path in run_dir.rglob(pattern)]
+                      for path in models_dir.rglob(pattern)]
     if not candidates:
         return None
     return max(candidates, key=lambda p: p.stat().st_mtime)
@@ -835,7 +834,7 @@ def _discover_models(commessa: str, modello: str, project_type: str) -> list:
     if models_dir.is_dir():
         for entry in models_dir.iterdir():
             if entry.is_dir():
-                ckpt = _run_checkpoint(models_dir, entry.name)
+                ckpt = _run_checkpoint(entry)
                 if ckpt is not None:
                     found[entry.name] = ckpt
             elif entry.suffix.lower() in (".pt", ".pth", ".ckpt"):
@@ -853,7 +852,7 @@ def _discover_models(commessa: str, modello: str, project_type: str) -> list:
             name = run_dir.name
             if not (run_dir / "config.yaml").is_file():
                 continue
-            ckpt = _run_checkpoint(run_dir, "models")
+            ckpt = _run_checkpoint(run_dir / "models")
             if ckpt is None:
                 continue
             onnx_dir = run_dir / "onnx_models"
@@ -1076,7 +1075,7 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
         results.append(row)
         print(f"\n=== [{backend}] type={model_type} env={env} run={run_name} ===")
         rc = cli_utils.run_in_env(env, be.train_path, [commessa, modello], run_dir=run_dir)
-        ckpt = _run_checkpoint(run_dir / "models", run_name)
+        ckpt = _run_checkpoint(run_dir / "models")
         if rc or not ckpt:
             print(f"[WARN] No usable training result for '{backend}' (exit code {rc}).")
             continue
