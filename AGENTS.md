@@ -192,8 +192,9 @@ Every entry below is a bug that actually shipped here.
    `folder`, `dataset.path` for mvtec/btech. Set **both**.
 5. **`new` scaffolds an empty `test_folder`.** Treat "missing" as *missing or empty*,
    otherwise the auto-fill never triggers and inference dies with "no images found".
-6. **The splitters disagree on their output location**: classification/detection write
-   to `<project>/tmp_split`, segmentation to `<project>/dataset/tmp_split`.
+6. **Isolated runs persist split membership only**: `split.json` stores paths
+   relative to the project dataset. `split_storage.input_scope()` rebuilds
+   temporary links for training, evaluation, and export calibration.
 7. **Ultralytics refuses a directory whose images sit one level down.** When seeding a
    test folder from a paired split, copy `<split>/images`, not the split root.
 8. **Never prompt in a documented non-interactive path.** A scripted run has no stdin:

@@ -10,6 +10,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **Pretrained RF-DETR ONNX export from the menu.** Export official detection
+  variants without a project or trained checkpoint. Choose a variant, FP32,
+  FP16, INT8, or compact CPU format, and an output path. INT8 uses supplied
+  calibration images. Atto, Femto, and Pico support compact CPU export.
+- **Dataset inputs stay out of artifacts.** Isolated training runs save automatic
+  split membership as dataset-relative paths in `split.json`. Training,
+  evaluation, calibration, and RF-DETR COCO conversion create linked input
+  layouts in temporary storage and release them at command completion.
 - **Per-run training and test artifacts.** Each training has a configuration
   snapshot and its own artifact directory. Each test of that run saves
   predictions and `timings.json` in a distinct inference directory.

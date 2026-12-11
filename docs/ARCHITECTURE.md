@@ -45,7 +45,8 @@ The refactor had three goals, each of which shaped the current architecture:
   model's artifacts. Each run owns its configuration snapshot and its `models/`
   directory. Backends can keep their native checkpoint filenames because the
   run directory already isolates them. The run stores automatic split membership in
-  `split.json`. Backends materialize split and COCO layouts in temporary storage.
+  `split.json`. Backends materialize split and COCO layouts with temporary links
+  that are released after each command.
   See the [checkpoint layout by task](../engine/README.md#training-checkpoints).
 
 YOLO (`dataset/{images,labels}`) is the **single source of truth** for

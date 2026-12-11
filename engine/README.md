@@ -224,9 +224,12 @@ Training writes a configuration snapshot, checkpoints, exports and evaluation
 metrics under `artifacts/<project>/<model>/runs/<run-id>/`. For automatic splits,
 `split.json` records dataset-relative paths and split membership. Keep the source
 files at those paths for later evaluation and INT8 calibration. Backend input
-folders and RF-DETR COCO layouts use temporary links for the command lifetime.
-Place custom inference inputs in the project's
-`test_folder/` or pass `--images`. Older runs can read their original split paths.
+folders and RF-DETR COCO annotations with linked source images use temporary
+storage for the command lifetime. No dataset images or links are retained in
+artifacts. Place custom inference inputs in the project's `test_folder/` or
+pass `--images`. Evaluation, export calibration, and inference rebuild temporary
+input folders from the saved manifest. Keep dataset files at their recorded paths.
+Older runs can read their original split paths.
 
 ### Training checkpoints
 
@@ -268,6 +271,15 @@ reports stage timings through `test`.
 
 See [ONNX precision and inference timing](../README.md#onnx-precision-and-inference-timing)
 for the FP16 and calibration-based INT8 commands.
+
+### Exporting pretrained RF-DETR
+
+Choose **Export Model to ONNX**, then **Pretrained RF-DETR detection model**
+from the interactive menu. Select a variant, format, and output path. The default
+destination is `data/artifacts/pretrained/rf-detr-<variant>_<precision>.onnx`.
+Weights are downloaded into the RF-DETR environment cache on first use. FP16
+and INT8 convert a standard FP32 export. INT8 requires calibration images.
+Atto, Femto, and Pico also support compact CPU ONNX export.
 
 
 ## RF-DETR compact ONNX

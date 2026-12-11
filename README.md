@@ -156,8 +156,12 @@ Choose a variant, format and destination. The backend loads the official weights
 from its cache or downloads them on first use. This flow works with an empty
 project registry. Standard INT8 also prompts for calibration images.
 
-Set `model: rfdetr_atto`, `rfdetr_femto`, or `rfdetr_pico` in an RF-DETR detection
-project. If the RF-DETR environment already exists, refresh it with
+FP16 converts the standard ONNX graph. INT8 requires calibration images.
+Atto, Femto, and Pico also offer compact CPU export. The default destination is
+`data/artifacts/pretrained/`.
+
+For a trained run, set `model: rfdetr_atto`, `rfdetr_femto`, or `rfdetr_pico`
+in an RF-DETR detection project. If the RF-DETR environment already exists, refresh it with
 `uv sync --locked --project engine/envs/object_detection_rfdetr`. After training,
 export the selected run and test it with ONNX Runtime.
 
