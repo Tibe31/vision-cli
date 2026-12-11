@@ -123,7 +123,7 @@ jobs:
           $run = $env:SMOKE_RUN
           uv run --locked --project engine python engine/scripts/cli.py export-onnx e2esmoke $env:SMOKE_MODEL --run $run --compact-cpu --size-limit-bytes 8000000
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $artifact = Get-Item (Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/$env:SMOKE_MODEL/onnx_models/${run}_rfdetr_cpu.onnx")
+          $artifact = Get-Item (Join-Path $env:VISION_DATA_ROOT "artifacts/e2esmoke/$env:SMOKE_MODEL/runs/$run/onnx_models/${run}_rfdetr_cpu.onnx")
           if ($artifact.Length -le 0 -or $artifact.Length -ge 8000000) { throw "Invalid compact ONNX size" }
 
       - name: Inference (non-interactive)
