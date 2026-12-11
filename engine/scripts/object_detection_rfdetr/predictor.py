@@ -21,9 +21,10 @@ scripts_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
-from test import _class_name, _OnnxRFDETR, _OpenvinoRFDETR, _read_config, _to_yolo_class
+from test import _class_name, _OpenvinoRFDETR, _read_config, _to_yolo_class, load_onnx_model
 
-from object_detection_rfdetr.yolo_coco import is_segmentation
+from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
+from object_detection_rfdetr.yolo_coco import is_segmentation, resolve_variant_class_name
 
 
 def _mask_to_polygon(mask):
@@ -46,13 +47,15 @@ def build_predictor(commessa: str, modello: str, model_file: str, device: str):
     seg = is_segmentation(config.get("model", ""))
 
     lower = model_file.lower()
+    if lower.endswith(COMPACT_ONNX_SUFFIX):
+        device = "cpu"
     if lower.endswith((".onnx", ".xml")):
         # The exported RF-DETR formats produce boxes only — masks aren't exported.
         if seg:
             raise SystemExit("[UI] RF-DETR segmentation cannot be served from ONNX/OpenVINO "
                              "(masks are not exported). Use the .pth checkpoint.")
         if lower.endswith(".onnx"):
-            engine, model = "ONNX", _OnnxRFDETR(model_file, device=device)
+            engine, model = "ONNX", load_onnx_model(model_file, device=device)
         else:
             engine, model = "OpenVINO", _OpenvinoRFDETR(model_file, device=device)
     else:
@@ -98,20 +101,10 @@ def build_demo_predictor(variant: str, task: str, device: str):
     """
     variant = (variant or "nano").lower()
     seg = task == "segmentation"
-    from rfdetr import (
-        RFDETRLarge,
-        RFDETRMedium,
-        RFDETRNano,
-        RFDETRSegLarge,
-        RFDETRSegMedium,
-        RFDETRSegNano,
-        RFDETRSegSmall,
-        RFDETRSmall,
-    )
-    det = {"nano": RFDETRNano, "small": RFDETRSmall, "medium": RFDETRMedium, "large": RFDETRLarge}
-    segm = {"nano": RFDETRSegNano, "small": RFDETRSegSmall,
-            "medium": RFDETRSegMedium, "large": RFDETRSegLarge}
-    cls = (segm if seg else det).get(variant, RFDETRSegNano if seg else RFDETRNano)
+    import rfdetr
+
+    key = f"seg_{variant}" if seg else variant
+    cls = getattr(rfdetr, resolve_variant_class_name(key, "seg_nano" if seg else "nano"))
     model = cls(device=device)
     task_label = "instance_segmentation" if seg else "detection"
 

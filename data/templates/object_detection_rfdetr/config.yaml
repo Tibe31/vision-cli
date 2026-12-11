@@ -12,6 +12,7 @@ names:
   0: oggetto
 nc: 1
 
+# Plus detection variants: rfdetr_atto | rfdetr_femto | rfdetr_pico
 # Model variant: rfdetr_nano | rfdetr_small | rfdetr_medium | rfdetr_large
 # (nano = fastest, large = most accurate). Pretrained COCO weights are
 # auto-downloaded to ~/.roboflow/models on first use.

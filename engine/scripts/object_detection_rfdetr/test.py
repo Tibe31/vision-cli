@@ -33,6 +33,7 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 
+from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
 from object_detection_rfdetr.yolo_coco import is_segmentation
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
@@ -238,6 +239,14 @@ def _rfdetr_detections(dets, logits, orig_h, orig_w, threshold, postprocess):
     )
 
 
+def load_onnx_model(weights, device):
+    if str(weights).lower().endswith(COMPACT_ONNX_SUFFIX):
+        from rfdetr import RFDETRInference
+
+        return RFDETRInference(weights, device="cpu")
+    return _OnnxRFDETR(weights, device=device)
+
+
 class _OnnxRFDETR:
     """ONNX-Runtime stand-in for ``RFDETR`` with a matching ``predict`` (detection).
 
@@ -321,20 +330,22 @@ def test(args: argparse.Namespace) -> None:
     # The engine is implied by the model file's extension: .onnx -> ONNX Runtime,
     # .xml -> OpenVINO (both detection only), otherwise the PyTorch .pth checkpoint.
     lower = str(weights).lower()
+    if lower.endswith(COMPACT_ONNX_SUFFIX):
+        device = "cpu"
     exported = lower.endswith((".onnx", ".xml"))
     if exported and seg:
         print("[ERROR] ONNX/OpenVINO test not supported for RF-DETR segmentation "
               "(detection only). Use the .pth checkpoint.")
         return
     if lower.endswith(".onnx"):
-        engine, model = "ONNX", _OnnxRFDETR(weights, device=device)
+        engine, model = "ONNX", load_onnx_model(weights, device=device)
     elif lower.endswith(".xml"):
         engine, model = "OpenVINO", _OpenvinoRFDETR(weights, device=device)
     else:
         from rfdetr import RFDETR
         engine, model = "PyTorch", RFDETR.from_checkpoint(weights, device=device)
     print(f"[INFO] Task: {task} | Engine: {engine} | "
-          f"Inferenza su {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
+          f"Inference on {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
 
     out_dir = Path(args.outputs_path)
     labels_dir = out_dir / "labels"

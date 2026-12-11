@@ -148,6 +148,23 @@ vision.bat demo --task detection    --backend yolo   --variant yolo11n --images 
 vision.bat demo --task segmentation --backend rfdetr --variant nano    --images C:\photos
 ```
 
+### Compact RF-DETR ONNX for CPU
+
+Set `model: rfdetr_atto`, `rfdetr_femto`, or `rfdetr_pico` in an RF-DETR detection
+project. If the RF-DETR environment already exists, refresh it with
+`uv sync --locked --project engine/envs/object_detection_rfdetr`. After training,
+export the selected run and test it with ONNX Runtime.
+
+```bat
+vision.bat export-onnx 1230 st1 --run my_run --compact-cpu --size-limit-bytes 8000000
+vision.bat test 1230 st1 --run my_run --onnx
+```
+
+The experimental export writes `onnx_models/<run>_rfdetr_cpu.onnx` for batch-1 CPU
+inference without calibration. The byte limit is optional and should be chosen
+for the model. `test --onnx` and the UI prefer the compact artifact when present.
+RF-DETR Plus weights use Roboflow's Platform Model License.
+
 > Projects are addressed as `<project> <model>` (in the code, `commessa`/`modello`
 > — the platform's industrial job-order origin). The interactive menu is in
 > Italian; the subcommands are language-neutral.

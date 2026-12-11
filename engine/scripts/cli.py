@@ -54,6 +54,7 @@ import create_project
 import dataset_check
 import model_selector
 from config_paths import PATHS
+from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
 
 SCRIPTS = Path(PATHS["scripts"])
 DATA = Path(PATHS["data"])
@@ -710,7 +711,8 @@ def _infer_model_type(project_type: str, ckpt: Path) -> str:
 
 def _find_onnx(onnx_dir: Path, name: str) -> str | None:
     """Locate a run's exported ONNX (naming differs across backends)."""
-    for cand in (onnx_dir / f"{name}_best.onnx", onnx_dir / f"{name}.onnx"):
+    for cand in (onnx_dir / f"{name}{COMPACT_ONNX_SUFFIX}",
+                 onnx_dir / f"{name}_best.onnx", onnx_dir / f"{name}.onnx"):
         if cand.exists():
             return str(cand)
     return None
@@ -850,7 +852,7 @@ def cmd_compare(commessa: str | None = None, modello: str | None = None,
             "Backends to compare, comma-separated.\n"
             "  YOLO:  yolo11n / yolov8s / yolov5m / yolov9c ...  "
             "(v5/v8/v9/v10/v11, size n<s<m<l<x; -seg ONLY v8/v11: yolo11n-seg, yolov8s-seg)\n"
-            "  RF-DETR:  rfdetr_nano|small|medium|large  "
+            "  RF-DETR:  rfdetr_atto|femto|pico|nano|small|medium|large  "
             "(rfdetr_seg_* for segmentation)\n"
             "  e.g. detection:    yolo11n,yolov8n,rfdetr_nano\n"
             "  e.g. segmentation: yolo11n-seg,rfdetr_seg_nano\n> "
@@ -1280,7 +1282,9 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
     )
 
 
-def cmd_export_onnx(commessa: str | None = None, modello: str | None = None) -> None:
+def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
+                    run: str | None = None, compact_cpu: bool = False,
+                    size_limit_bytes: int | None = None) -> None:
     """Export a trained model to ONNX via the backend's export script.
 
     The model is resolved in-process (``model_selector``) and the checkpoint is
@@ -1289,6 +1293,8 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None) -> 
     the backend's ``export.py`` is launched in its env with the checkpoint. No
     stdout handshake: the CLI knows the model type and checkpoint directly.
     """
+    if size_limit_bytes is not None and (not compact_cpu or size_limit_bytes <= 0):
+        raise SystemExit("--size-limit-bytes requires --compact-cpu and a positive value.")
     non_interactive = modello is not None
     if commessa is None:
         commessa = _select_commessa()
@@ -1314,9 +1320,14 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None) -> 
         print(f"[ERROR] No checkpoint found in artifacts/{commessa}/{modello}/models. "
               "Train a model first.")
         return
-    chosen = _select_run(runs, modello, None, non_interactive) or runs[0]
+    chosen = _select_run(runs, modello, run, non_interactive)
+    if run and chosen is None:
+        raise SystemExit(f"No trained run matches '{run}'.")
+    chosen = chosen or runs[0]
     model_type = chosen["model_type"]
 
+    if compact_cpu and model_type != "object_detection_rfdetr":
+        raise SystemExit("--compact-cpu requires an RF-DETR detection checkpoint.")
     backend = backends.get_backend(model_type)
     if backend is None or backend.export_path is None:
         print(f"ERROR: no ONNX export for type '{model_type}'.")
@@ -1324,7 +1335,14 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None) -> 
     env = backends.env_for(model_type, model.get("env"))
     print(f"\n Project: {commessa}\n Model: {modello}\n Type: {model_type}\n"
           f" Checkpoint: {chosen['checkpoint']}\n")
-    cli_utils.run_in_env(env, backend.export_path, [commessa, modello, chosen["checkpoint"]])
+    args = [commessa, modello, chosen["checkpoint"]]
+    if compact_cpu:
+        args.append("--compact-cpu")
+    if size_limit_bytes is not None:
+        args.extend(["--size-limit-bytes", str(size_limit_bytes)])
+    status = cli_utils.run_in_env(env, backend.export_path, args)
+    if status and non_interactive:
+        raise SystemExit(status)
 
 
 def cmd_export_openvino(commessa: str | None = None) -> None:
@@ -1497,6 +1515,14 @@ class Command:
 _PICK_HELP = "Model name from ml_pipeline.yaml; skips the interactive picker."
 
 
+def _cfg_export_onnx(p: argparse.ArgumentParser) -> None:
+    _add_commessa_modello(p)
+    p.add_argument("--run", help="Select a trained run by name or substring.")
+    p.add_argument("--compact-cpu", action="store_true",
+                   help="Export compact batch-1 CPU ONNX for RF-DETR Atto, Femto, or Pico.")
+    p.add_argument("--size-limit-bytes", type=int, help="Maximum compact ONNX file size in bytes.")
+
+
 def _add_commessa_modello(p: argparse.ArgumentParser, modello: bool = True) -> None:
     """Add the optional ``commessa [modello]`` positionals shared by most commands."""
     p.add_argument("commessa", nargs="?")
@@ -1562,7 +1588,7 @@ def _cfg_compare(p: argparse.ArgumentParser) -> None:
     _add_commessa_modello(p)
     p.add_argument("--backends", dest="backends_arg", default=None,
                    help="Comma-separated model strings: any YOLO (yolo11n, yolov8s, "
-                        "yolov5m, ...) and/or rfdetr_nano|small|medium|large. "
+                        "yolov5m, ...) and/or rfdetr_atto|femto|pico|nano|small|medium|large. "
                         "e.g. yolov5n,yolov8n,yolo11n,rfdetr_nano")
     p.add_argument("--epochs", type=int, default=None,
                    help=f"Shared epochs for a fair comparison (same for every "
@@ -1633,8 +1659,10 @@ COMMANDS: list[Command] = [
     Command("labeling", "Launch a labeling tool", "5", "Data Labeling",
             run=lambda a: cmd_labeling(), handler=cmd_labeling),
     Command("export-onnx", "Export a model to ONNX", "6", "Export Model to ONNX",
-            run=lambda a: cmd_export_onnx(a.commessa, a.modello),
-            handler=cmd_export_onnx, configure=_add_commessa_modello),
+            run=lambda a: cmd_export_onnx(a.commessa, a.modello, run=a.run,
+                                          compact_cpu=a.compact_cpu,
+                                          size_limit_bytes=a.size_limit_bytes),
+            handler=cmd_export_onnx, configure=_cfg_export_onnx),
     Command("export-openvino", "Export a model to OpenVINO + quantize", "7",
             "Export Model to OpenVINO",
             run=lambda a: cmd_export_openvino(a.commessa),

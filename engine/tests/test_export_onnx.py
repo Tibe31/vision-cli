@@ -67,3 +67,34 @@ def test_rfdetr_export_raises_when_no_onnx(monkeypatch, tmp_path):
 
     with pytest.raises(FileNotFoundError):
         rfdetr_export.export_to_onnx("9", "st1", str(ckpt))
+
+def test_rfdetr_compact_export_keeps_standard_onnx(monkeypatch, tmp_path):
+    monkeypatch.setitem(config_paths.PATHS, "artifacts", str(tmp_path))
+    fake = types.ModuleType("rfdetr")
+
+    class FakeAtto:
+        @classmethod
+        def from_checkpoint(cls, path, *, device):
+            assert device == "cpu"
+            return cls()
+
+        def export_cpu_onnx(self, output_dir, *, output_name, size_limit_bytes):
+            assert size_limit_bytes == 8_000_000
+            path = output_dir / output_name
+            path.write_bytes(b"compact")
+            return path
+
+    fake.RFDETR = FakeAtto
+    monkeypatch.setitem(sys.modules, "rfdetr", fake)
+    standard = tmp_path / "9/st1/onnx_models/run_best.onnx"
+    standard.parent.mkdir(parents=True)
+    standard.write_bytes(b"standard")
+    checkpoint = tmp_path / "9/st1/models/run/checkpoint_best_total.pth"
+
+    path = rfdetr_export.export_to_onnx(
+        "9", "st1", str(checkpoint), compact_cpu=True, size_limit_bytes=8_000_000,
+    )
+
+    assert path == standard.with_name("run_rfdetr_cpu.onnx")
+    assert path.read_bytes() == b"compact"
+    assert standard.read_bytes() == b"standard"

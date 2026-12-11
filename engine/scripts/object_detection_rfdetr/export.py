@@ -10,6 +10,8 @@ Usage::
     python export.py <commessa> <modello> <checkpoint.pth>
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import shutil
@@ -30,9 +32,12 @@ if scripts_dir not in sys.path:
 
 from config_paths import PATHS
 
+from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
 
-def export_to_onnx(commessa: str, modello: str, checkpoint: str) -> Path:
-    """Export ``checkpoint`` to ``onnx_models/<run>_best.onnx`` and return its path."""
+
+def export_to_onnx(commessa: str, modello: str, checkpoint: str, *,
+                   compact_cpu: bool = False, size_limit_bytes: int | None = None) -> Path:
+    """Export the checkpoint in standard or compact CPU ONNX format and return its path."""
     onnx_dir = Path(PATHS["artifacts"]) / commessa / modello / "onnx_models"
     onnx_dir.mkdir(parents=True, exist_ok=True)
     run_name = Path(checkpoint).parent.name or Path(checkpoint).stem
@@ -40,6 +45,16 @@ def export_to_onnx(commessa: str, modello: str, checkpoint: str) -> Path:
     export_dir = onnx_dir / f"{run_name}_export"
 
     from rfdetr import RFDETR
+
+    if compact_cpu:
+        model = RFDETR.from_checkpoint(str(checkpoint), device="cpu")
+        export_cpu = getattr(model, "export_cpu_onnx", None)
+        if export_cpu is None:
+            raise ValueError("Compact CPU ONNX requires RF-DETR Atto, Femto, or Pico.")
+        return Path(export_cpu(
+            onnx_dir, output_name=f"{run_name}{COMPACT_ONNX_SUFFIX}",
+            size_limit_bytes=size_limit_bytes,
+        ))
 
     model = RFDETR.from_checkpoint(str(checkpoint))
     # verbose=False: don't dump the whole ONNX graph to the console.
@@ -58,9 +73,16 @@ def main() -> int:
     parser.add_argument("commessa")
     parser.add_argument("modello")
     parser.add_argument("checkpoint", help="Path to the .pth checkpoint to export.")
+    parser.add_argument("--compact-cpu", action="store_true", help="Export compact batch-1 CPU ONNX.")
+    parser.add_argument("--size-limit-bytes", type=int, help="Maximum compact ONNX file size in bytes.")
     args = parser.parse_args()
+    if args.size_limit_bytes is not None and (not args.compact_cpu or args.size_limit_bytes <= 0):
+        parser.error("--size-limit-bytes requires --compact-cpu and a positive value.")
     try:
-        export_to_onnx(args.commessa, args.modello, args.checkpoint)
+        path = export_to_onnx(args.commessa, args.modello, args.checkpoint,
+                              compact_cpu=args.compact_cpu, size_limit_bytes=args.size_limit_bytes)
+        if args.compact_cpu:
+            print(f"Compact CPU ONNX saved to: {path} ({path.stat().st_size} bytes)")
     except Exception as exc:  # noqa: BLE001
         print(f"--- ERROR during ONNX conversion ---\nError: {exc}", file=sys.stderr)
         return 1

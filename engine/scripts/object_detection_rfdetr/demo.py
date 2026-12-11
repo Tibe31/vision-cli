@@ -19,6 +19,11 @@ import sys
 import time
 from pathlib import Path
 
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+
+from object_detection_rfdetr.variants import VARIANT_ALIASES
+
 # UTF-8 console (RF-DETR prints Unicode tables; cp1252 would crash).
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -33,7 +38,7 @@ def get_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="RF-DETR COCO-pretrained demo on a folder of images.")
     parser.add_argument("--images", required=True, help="Directory of input images.")
     parser.add_argument("--output", required=True, help="Directory for annotated results.")
-    parser.add_argument("--variant", default="nano", choices=["nano", "small", "medium", "large"],
+    parser.add_argument("--variant", default="nano", choices=[name for name in VARIANT_ALIASES if "_" not in name],
                         help="RF-DETR size (auto-downloaded COCO weights); default nano.")
     parser.add_argument("--task", choices=["detection", "segmentation"], default="detection",
                         help="detection (boxes) or segmentation (masks); default detection.")
@@ -43,7 +48,11 @@ def get_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    args = get_parser().parse_args()
+    parser = get_parser()
+    args = parser.parse_args()
+    key = f"seg_{args.variant}" if args.task == "segmentation" else args.variant
+    if key not in VARIANT_ALIASES:
+        parser.error(f"{args.variant} is only available for detection.")
     images_dir = Path(args.images)
     if not images_dir.is_dir():
         print(f"[ERROR] Images folder not found: {args.images}")
@@ -58,30 +67,16 @@ def main() -> int:
         return 1
 
     import cv2
+    import rfdetr
     import supervision as sv
     import torch
     from PIL import Image
-    from rfdetr import (
-        RFDETRLarge,
-        RFDETRMedium,
-        RFDETRNano,
-        RFDETRSegLarge,
-        RFDETRSegMedium,
-        RFDETRSegNano,
-        RFDETRSegSmall,
-        RFDETRSmall,
-    )
 
-    detection_variants = {"nano": RFDETRNano, "small": RFDETRSmall,
-                          "medium": RFDETRMedium, "large": RFDETRLarge}
-    segmentation_variants = {"nano": RFDETRSegNano, "small": RFDETRSegSmall,
-                             "medium": RFDETRSegMedium, "large": RFDETRSegLarge}
-    variants = segmentation_variants if args.task == "segmentation" else detection_variants
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     print(f"[INFO] RF-DETR COCO-pretrained demo ({args.task}): {args.variant}")
     print(f"[INFO] Inference on {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
 
-    model = variants[args.variant](device=device)  # auto-downloads COCO weights
+    model = getattr(rfdetr, VARIANT_ALIASES[key])(device=device)  # auto-downloads COCO weights
     use_cuda = torch.cuda.is_available() and str(device) != "cpu"
 
     out_dir = Path(args.output)

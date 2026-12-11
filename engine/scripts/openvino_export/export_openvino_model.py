@@ -12,6 +12,7 @@ if scripts_dir not in sys.path:
     sys.path.append(scripts_dir)
 
 from config_paths import PATHS
+from object_detection_rfdetr.variants import COMPACT_ONNX_SUFFIX
 
 
 def eprint(*args, **kwargs):
@@ -119,11 +120,15 @@ def main():
                 raise FileNotFoundError(f"The 'onnx_models' folder does not exist in: {onnx_models_path}")
 
             eprint(f"\nLooking for ONNX models in: {onnx_models_path}")
-            item_list = sorted(glob.glob(str(onnx_models_path / "**/*.onnx"), recursive=True), key=os.path.getctime, reverse=True)
+            candidates = glob.glob(str(onnx_models_path / "**/*.onnx"), recursive=True)
+            item_list = sorted(
+                (path for path in candidates if not path.lower().endswith(COMPACT_ONNX_SUFFIX)),
+                key=os.path.getctime, reverse=True,
+            )
             item_type_str = "model (.onnx)"
 
             if not item_list:
-                raise FileNotFoundError(f"No ONNX model file (.onnx) found in {onnx_models_path}")
+                raise FileNotFoundError(f"No ONNX model eligible for OpenVINO conversion found in {onnx_models_path}")
 
             selected_item = select_item_from_list(item_list, item_type_str)
             if not selected_item:

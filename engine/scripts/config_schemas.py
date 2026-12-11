@@ -22,6 +22,7 @@ from __future__ import annotations
 import difflib
 from typing import Any, Dict, List, Literal, Optional, Union
 
+from object_detection_rfdetr.variants import VARIANT_ALIASES
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 # YAML keys named "model" clash with pydantic's protected "model_" namespace.
@@ -171,12 +172,7 @@ class ODConfig(BaseModel):
 # RF-DETR
 # ---------------------------------------------------------------------------
 
-_RFDETR_VARIANTS = {
-    "rfdetr_nano", "nano", "rfdetr_small", "small",
-    "rfdetr_medium", "medium", "rfdetr_large", "large",
-    "rfdetr_seg_nano", "seg_nano", "rfdetr_seg_small", "seg_small",
-    "rfdetr_seg_medium", "seg_medium", "rfdetr_seg_large", "seg_large",
-}
+_RFDETR_VARIANTS = VARIANT_ALIASES.keys()
 
 
 class RFDETRConfig(BaseModel):
