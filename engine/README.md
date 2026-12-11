@@ -274,12 +274,15 @@ for the FP16 and calibration-based INT8 commands.
 
 ### Exporting pretrained RF-DETR
 
-Choose **Export Model to ONNX**, then **Pretrained RF-DETR detection model**
-from the interactive menu. Select a variant, format, and output path. The default
-destination is `data/artifacts/pretrained/rf-detr-<variant>_<precision>.onnx`.
-Weights are downloaded into the RF-DETR environment cache on first use. FP16
-and INT8 convert a standard FP32 export. INT8 requires calibration images.
-Atto, Femto, and Pico also support compact CPU ONNX export.
+Choose **Export Model to ONNX** from the interactive menu. Pretrained Ultralytics
+YOLO supports detection and instance segmentation. Enter a model name such as
+`yolo11n`, `yolo11s`, `yolov8n`, or `yolov8s`. For segmentation, choose the
+task and append `-seg` if it is absent. Pretrained RF-DETR export currently
+supports detection variants. Both backends download weights on first use and
+work without a project or training run. FP16 converts the standard ONNX graph.
+INT8 requires calibration images. RF-DETR Atto, Femto, and Pico also support
+compact CPU ONNX export. The default destination is
+`data/artifacts/pretrained/<model>_<precision>.onnx`.
 
 
 ## RF-DETR compact ONNX

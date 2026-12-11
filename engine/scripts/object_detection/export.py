@@ -24,6 +24,7 @@ from config_paths import project_artifacts_path, project_config_path
 
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
+from pretrained_cache import cache_cwd  # noqa: E402
 from ultralytics import YOLO  # noqa: E402
 
 
@@ -38,22 +39,42 @@ def _imgsz(commessa: str, modello: str):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Export a YOLO checkpoint to ONNX.")
-    parser.add_argument("commessa")
-    parser.add_argument("modello")
-    parser.add_argument("checkpoint", help="Path to the .pt checkpoint to export.")
+    parser.add_argument("commessa", nargs="?")
+    parser.add_argument("modello", nargs="?")
+    parser.add_argument("checkpoint", nargs="?", help="Path to the .pt checkpoint to export.")
+    parser.add_argument("--pretrained", help="Pretrained Ultralytics weight name, such as yolo11n.pt.")
+    parser.add_argument("--task", choices=("detection", "segmentation"), default="detection")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
 
-    onnx_dir = project_artifacts_path(args.commessa, args.modello) / "onnx_models"
-    onnx_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"{onnx_dir.parent.name}_best" if os.getenv("VISION_RUN_DIR") else Path(args.checkpoint).stem
-    out_path = onnx_dir / f"{stem}.onnx"
-
     try:
-        exported = Path(YOLO(str(args.checkpoint)).export(
-            format="onnx", opset=12, imgsz=_imgsz(args.commessa, args.modello)))
+        if args.pretrained:
+            if not args.output or any((args.commessa, args.modello, args.checkpoint)):
+                parser.error("--pretrained requires --output and takes no project or checkpoint")
+            model_name = args.pretrained
+            if not Path(model_name).suffix:
+                model_name += ".pt"
+            if args.task == "segmentation" and "-seg" not in model_name.lower():
+                model_name = f"{Path(model_name).stem}-seg{Path(model_name).suffix}"
+            out_path = args.output.resolve()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            image_size = 640
+            with cache_cwd():
+                model = YOLO(model_name)
+        else:
+            if not all((args.commessa, args.modello, args.checkpoint)) or args.output:
+                parser.error("Provide a project, model and checkpoint, or use --pretrained with --output")
+            onnx_dir = project_artifacts_path(args.commessa, args.modello) / "onnx_models"
+            onnx_dir.mkdir(parents=True, exist_ok=True)
+            stem = f"{onnx_dir.parent.name}_best" if os.getenv("VISION_RUN_DIR") else Path(args.checkpoint).stem
+            out_path = onnx_dir / f"{stem}.onnx"
+            model = YOLO(str(args.checkpoint))
+            image_size = _imgsz(args.commessa, args.modello)
+        exported = Path(model.export(format="onnx", opset=12, imgsz=image_size))
         if not exported.exists():
             raise FileNotFoundError(f"ONNX file not found after export: {exported}")
-        os.replace(exported, out_path)
+        if exported.resolve() != out_path.resolve():
+            os.replace(exported, out_path)
         print(f"ONNX conversion complete. Model saved to: {out_path}")
     except Exception as exc:  # noqa: BLE001
         print(f"--- ERROR during ONNX conversion ---\nError: {exc}", file=sys.stderr)

@@ -1386,21 +1386,38 @@ def cmd_ui(commessa: str | None = None, modello: str | None = None,
 
 
 def _export_onnx_interactive() -> None:
-    print("1. Trained project checkpoint\n2. Pretrained RF-DETR detection model")
-    source = input("Model source [1/2] (Enter = 1): ").strip()
+    print("1. Trained project checkpoint")
+    print("2. Pretrained Ultralytics YOLO model")
+    print("3. Pretrained RF-DETR detection model")
+    source = input("Model source [1/2/3] (Enter = 1): ").strip()
     if source in ("", "1"):
         cmd_export_onnx()
         return
-    if source != "2":
-        print("[ERROR] Choose model source 1 or 2.")
+    if source not in ("2", "3"):
+        print("[ERROR] Choose model source 1, 2, or 3.")
         return
 
-    size = input(f"RF-DETR variant [{'/'.join(DETECTION_VARIANTS)}] (Enter = atto): ").strip().lower() or "atto"
-    if size not in DETECTION_VARIANTS:
-        print("[ERROR] Unknown RF-DETR variant.")
-        return
+    rfdetr = source == "3"
+    if rfdetr:
+        variant = input(f"RF-DETR variant [{'/'.join(DETECTION_VARIANTS)}] (Enter = atto): ").strip().lower() or "atto"
+        if variant not in DETECTION_VARIANTS:
+            print("[ERROR] Unknown RF-DETR variant.")
+            return
+        model_name = f"rf-detr-{variant}"
+        backend_type = "object_detection_rfdetr"
+    else:
+        task = input("Task [detection/segmentation] (Enter = detection): ").strip().lower() or "detection"
+        if task not in ("detection", "segmentation"):
+            print("[ERROR] Choose detection or segmentation.")
+            return
+        examples = "yolo11n, yolo11s, yolov8n, yolov8s"
+        model_name = input(f"Ultralytics model name (for example {examples}): ").strip() or "yolo11n"
+        if task == "segmentation" and "-seg" not in model_name.lower():
+            model_name += "-seg"
+        backend_type = "yolo_segmentation" if task == "segmentation" else "object_detection"
+
     formats = ["fp32", "fp16", "int8"]
-    if size in ("atto", "femto", "pico"):
+    if rfdetr and variant in ("atto", "femto", "pico"):
         formats.append("compact-cpu")
     precision = input(f"ONNX format [{'/'.join(formats)}] (Enter = fp32): ").strip().lower() or "fp32"
     if precision not in formats:
@@ -1412,8 +1429,8 @@ def _export_onnx_interactive() -> None:
         if not images or not Path(images).is_dir():
             print("[ERROR] Select an existing calibration image folder.")
             return
-        calibration = ["--calibration-images", str(Path(images).resolve()), "--backend", "object_detection_rfdetr"]
-    default = ARTIFACTS / "pretrained" / f"rf-detr-{size}_{precision}.onnx"
+        calibration = ["--calibration-images", str(Path(images).resolve()), "--backend", backend_type]
+    default = ARTIFACTS / "pretrained" / f"{model_name.replace('/', '_')}_{precision}.onnx"
     destination = input(f"Output ONNX file (Enter = {default}): ").strip().strip('"')
     output = Path(destination or default).resolve()
     if output.suffix.lower() != ".onnx":
@@ -1422,11 +1439,16 @@ def _export_onnx_interactive() -> None:
     if output.exists() and input("Replace existing ONNX file? [y/N]: ").strip().lower() != "y":
         return
 
-    backend = backends.get_backend("object_detection_rfdetr")
-    env = backends.env_for("object_detection_rfdetr", None)
+    backend = backends.get_backend(backend_type)
+    env = backends.env_for(backend_type, None)
     with TemporaryDirectory() as scratch:
         standard = Path(scratch) / "standard.onnx" if precision in ("fp16", "int8") else output
-        args = ["--pretrained", size, "--output", str(standard)]
+        if rfdetr:
+            args = ["--pretrained", variant, "--output", str(standard)]
+        else:
+            args = ["--pretrained", model_name, "--task",
+                    "segmentation" if backend_type == "yolo_segmentation" else "detection",
+                    "--output", str(standard)]
         if precision == "compact-cpu":
             args.append("--compact-cpu")
         if cli_utils.run_in_env(env, backend.export_path, args):
@@ -1438,7 +1460,7 @@ def _export_onnx_interactive() -> None:
                                     [str(standard), str(output), precision, *calibration]):
                 print("[ERROR] ONNX precision conversion failed.")
                 return
-    print(f"Pretrained RF-DETR {size} exported to {output}")
+    print(f"Pretrained {model_name} exported to {output}")
 
 
 @input_scope()
