@@ -1,7 +1,9 @@
 """Convert a standard ONNX model to an OpenVINO IR (.xml and .bin)."""
 
 import argparse
+import json
 import os
+import sys
 import tempfile
 from pathlib import Path
 
@@ -16,6 +18,11 @@ def convert(source: Path, output: Path, precision: str = "fp16") -> Path:
 
     import openvino as ov
 
+    scripts = str(Path(__file__).resolve().parents[1])
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from onnx_model_info import inspect_model
+
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
         temporary_xml = Path(scratch) / output.name
@@ -23,6 +30,15 @@ def convert(source: Path, output: Path, precision: str = "fp16") -> Path:
                       compress_to_fp16=precision == "fp16")
         os.replace(temporary_xml.with_suffix(".bin"), output.with_suffix(".bin"))
         os.replace(temporary_xml, output)
+    try:
+        info = inspect_model(source)
+    except ValueError:
+        info = None
+    sidecar = output.with_suffix(".json")
+    if info is not None:
+        sidecar.write_text(json.dumps(info, indent=2), encoding="utf-8")
+    elif sidecar.exists():
+        sidecar.unlink()
     return output
 
 

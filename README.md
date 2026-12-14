@@ -160,10 +160,12 @@ FP16 converts the standard ONNX graph. INT8 requires calibration images.
 Atto, Femto, and Pico also offer compact CPU export. The default destination is
 `data/artifacts/pretrained/`.
 
-To try an exported ONNX model on your own images, choose **11. Demo Pretrained
-Model (COCO)**, then **2. Test an exported ONNX model**. Enter the ONNX file and
-image folder; the CLI detects YOLO vs RF-DETR from the model metadata. Standard
-RF-DETR ONNX uses CUDA when available and otherwise reports CPU fallback. To
+To try an exported model on your own images, choose **11. Demo Pretrained
+Model (COCO)**, then **2. Test an exported ONNX model** or **3. Test an exported
+OpenVINO model**. Enter the `.onnx` or `.xml` file and image folder; the CLI
+detects YOLO vs RF-DETR from the export metadata. Keep the OpenVINO `.xml`,
+`.bin`, and `.json` files together; the JSON stores the backend and class names.
+Standard RF-DETR ONNX uses CUDA when available and otherwise reports CPU fallback. To
 refresh its runtime after updating the repository, run
 `uv sync --locked --project engine/envs/object_detection_rfdetr`. Annotated
 results and timings go under `data/artifacts/_demo/`. No project or

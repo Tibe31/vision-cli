@@ -499,6 +499,39 @@ def test_openvino_int8_uses_explicit_calibration_folder(tmp_path, monkeypatch):
     assert calls[1][1][calls[1][1].index("--output") + 1] == str(tmp_path / "model_int8.xml")
 
 
+@pytest.mark.parametrize("backend_type, expected_device", [
+    ("object_detection_rfdetr", ["--device", "auto"]),
+    ("object_detection", []),
+])
+def test_demo_menu_runs_exported_openvino(tmp_path, monkeypatch,
+                                         backend_type, expected_device):
+    xml = tmp_path / "pretrained.xml"
+    xml.touch()
+    xml.with_suffix(".bin").touch()
+    xml.with_suffix(".json").write_text(
+        json.dumps({"backend": backend_type, "task": "detect",
+                    "variant": "atto", "names": {"1": "person"}}), encoding="utf-8"
+    )
+    images = tmp_path / "images"
+    images.mkdir()
+    (images / "sample.jpg").touch()
+    answers = iter(["3", str(xml), str(images), "auto"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    launched = []
+    monkeypatch.setattr(cli.cli_utils, "run_in_env",
+                        lambda env, script, args, **kw: launched.append((env, list(args))) or 0)
+
+    cli._demo_interactive()
+
+    assert launched[0][0] == backend_type
+    assert launched[0][1][launched[0][1].index("--model-path") + 1] == str(xml)
+    if expected_device:
+        assert launched[0][1][-2:] == expected_device
+    else:
+        assert "--device" not in launched[0][1]
+
+
 def _train_env(monkeypatch, tmp_path, rc=0, model_type="classification"):
     """Common monkeypatching for cmd_train tests; returns the calls list."""
     monkeypatch.setattr(cli, "DATA", tmp_path)

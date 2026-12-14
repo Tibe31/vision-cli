@@ -248,8 +248,14 @@ def load_onnx_model(weights, device):
 
 
 def _onnx_pretrained_names(weights):
-    """Return RF-DETR's embedded class labels for exported pretrained models."""
+    """Return embedded or sidecar class labels for exported pretrained models."""
     try:
+        if str(weights).lower().endswith(".xml"):
+            details = json.loads(Path(weights).with_suffix(".json").read_text(encoding="utf-8"))
+            names = details.get("names")
+            if isinstance(names, dict) and names:
+                return {int(key): value for key, value in names.items()}, True
+            return {}, False
         import onnx
         model = onnx.load(str(weights), load_external_data=False)
         metadata = {item.key: item.value for item in model.metadata_props}
@@ -451,7 +457,7 @@ def test(args: argparse.Namespace) -> None:
     print(f"[INFO] Task: {task} | Engine: {engine} | "
           f"Inference on {active_device}.")
     direct_class_ids = False
-    if engine == "ONNX" and not names:
+    if engine in ("ONNX", "OpenVINO") and not names:
         names, direct_class_ids = _onnx_pretrained_names(weights)
 
     out_dir = Path(args.outputs_path)

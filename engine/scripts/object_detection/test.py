@@ -10,6 +10,7 @@ Usage::
 """
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -121,12 +122,21 @@ def test(args: argparse.Namespace) -> None:
     # Engine from the extension: .onnx and OpenVINO IR (.xml) run natively in
     # Ultralytics. A bare IR must first be wrapped into an *_openvino_model folder.
     weights_l = str(weights).lower()
+    model_task = None
     if weights_l.endswith(".xml"):
         cfg = _read_config(args.commessa, args.modello)
-        task = "segment" if "seg" in str(cfg.get("model", "")).lower() else "detect"
+        try:
+            info = json.loads(Path(weights).with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            info = {}
+        task = info.get("task") or ("segment" if "seg" in str(cfg.get("model", "")).lower()
+                                    else "detect")
+        model_task = task
+        names = info.get("names") or cfg.get("names", {})
+        names = {int(key): value for key, value in names.items()}
+        image_size = info.get("imgsz") or _imgsz_from_config(args.commessa, args.modello)
         weights = _openvino_model_dir(
-            weights, _imgsz_from_config(args.commessa, args.modello),
-            cfg.get("names", {}), task)
+            weights, image_size, names, task)
         print("[INFO] Engine: OpenVINO")
     elif weights_l.endswith(".onnx"):
         print("[INFO] Engine: ONNX")
@@ -171,7 +181,7 @@ def test(args: argparse.Namespace) -> None:
 
     os.makedirs(args.outputs_path, exist_ok=True)
     started = synchronized_time()
-    model = YOLO(weights)
+    model = YOLO(weights, task=model_task) if model_task else YOLO(weights)
     load_ms = (synchronized_time() - started) * 1000
     timings = InferenceTimings()
     for result in model.predict(stream=True, **predict_kwargs):

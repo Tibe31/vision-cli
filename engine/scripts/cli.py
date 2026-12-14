@@ -780,10 +780,14 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
     cli_utils.run_in_env(env, SCRIPTS / script_rel, extra)
 
 
-def _test_exported_onnx_interactive() -> None:
-    model_path = Path(input("ONNX model file: ").strip().strip('"')).expanduser().resolve()
-    if not model_path.is_file() or model_path.suffix.lower() != ".onnx":
-        print(f"[ERROR] ONNX model file not found: {model_path}")
+def _test_exported_model_interactive(extension: str) -> None:
+    label = "ONNX" if extension == ".onnx" else "OpenVINO"
+    model_path = Path(input(f"{label} model file ({extension}): ").strip().strip('"')).expanduser().resolve()
+    if not model_path.is_file() or model_path.suffix.lower() != extension:
+        print(f"[ERROR] {label} model file not found: {model_path}")
+        return
+    if extension == ".xml" and not model_path.with_suffix(".bin").is_file():
+        print(f"[ERROR] OpenVINO weights file not found: {model_path.with_suffix('.bin')}")
         return
     images = Path(input("Folder with images to test: ").strip().strip('"')).expanduser().resolve()
     if not images.is_dir() or not any(
@@ -792,27 +796,42 @@ def _test_exported_onnx_interactive() -> None:
     ):
         print(f"[ERROR] No supported images found in: {images}")
         return
-    info_script = SCRIPTS / "onnx_model_info.py"
-    raw_info = cli_utils.run_capture("onnx_inspect", info_script, [str(model_path)])
-    try:
-        model_info = json.loads(raw_info) if raw_info else {}
-    except json.JSONDecodeError:
-        model_info = {}
+    if extension == ".onnx":
+        info_script = SCRIPTS / "onnx_model_info.py"
+        raw_info = cli_utils.run_capture("onnx_inspect", info_script, [str(model_path)])
+        try:
+            model_info = json.loads(raw_info) if raw_info else {}
+        except json.JSONDecodeError:
+            model_info = {}
+    else:
+        try:
+            model_info = json.loads(model_path.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            model_info = {}
     backend_type = model_info.get("backend")
     if backend_type not in {"object_detection", "object_detection_rfdetr"}:
-        reason = model_info.get("error", "ONNX metadata could not be read.")
+        reason = model_info.get("error", f"{label} metadata could not be read.")
         print(f"[ERROR] Cannot identify the model backend automatically: {reason}")
         print("Re-export the model with Vision CLI to include backend metadata.")
         return
-    device = input("Device [cpu/cuda] (Enter = automatic): ").strip().lower()
-    if device and device not in ("cpu", "cuda", "cuda:0"):
+    if extension == ".xml":
+        options = "auto/cpu/gpu" if backend_type == "object_detection_rfdetr" else "auto/cpu"
+        device = input(f"Device [{options}] (Enter = auto): ").strip().lower() or "auto"
+        if device not in options.split("/"):
+            print(f"[ERROR] Device must be one of {options}.")
+            return
+    else:
+        device = input("Device [cpu/cuda] (Enter = automatic): ").strip().lower()
+    if extension == ".onnx" and device and device not in ("cpu", "cuda", "cuda:0"):
         print("[ERROR] Device must be cpu, cuda, or cuda:0.")
         return
     backend = backends.get_backend(backend_type)
     output = ARTIFACTS / "_demo" / f"{model_path.stem}_{uuid4().hex[:8]}"
     args = ["_pretrained", model_path.stem, str(images), str(output), str(model_path),
             "--model-path", str(model_path)]
-    if device:
+    if extension == ".xml" and backend_type == "object_detection_rfdetr":
+        args.extend(["--device", "cuda" if device == "gpu" else device])
+    elif device and device != "auto":
         args.extend(["--device", device])
     print(f"\nModel: {model_path}\nBackend: {backend_type}\n"
           f"Variant: {model_info.get('variant') or 'unknown'}\n"
@@ -821,14 +840,18 @@ def _test_exported_onnx_interactive() -> None:
 
 
 def _demo_interactive() -> None:
-    print("1. Try a COCO-pretrained model\n2. Test an exported ONNX model")
-    choice = input("Choose an option [1/2] (Enter = 1): ").strip()
+    print("1. Try a COCO-pretrained model\n"
+          "2. Test an exported ONNX model\n"
+          "3. Test an exported OpenVINO model")
+    choice = input("Choose an option [1/2/3] (Enter = 1): ").strip()
     if choice in ("", "1"):
         cmd_demo()
     elif choice == "2":
-        _test_exported_onnx_interactive()
+        _test_exported_model_interactive(".onnx")
+    elif choice == "3":
+        _test_exported_model_interactive(".xml")
     else:
-        print("[ERROR] Choose option 1 or 2.")
+        print("[ERROR] Choose option 1, 2, or 3.")
 
 
 def _run_checkpoint(models_dir: Path) -> Path | None:

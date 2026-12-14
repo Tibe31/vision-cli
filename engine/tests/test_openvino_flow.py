@@ -1,4 +1,5 @@
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -31,10 +32,15 @@ def test_export_openvino(tmp_path, monkeypatch):
         p.with_suffix(".bin").touch()
 
     monkeypatch.setattr(openvino, "save_model", fake_save_model)
+    inspector = types.ModuleType("onnx_model_info")
+    inspector.inspect_model = lambda path: {"backend": "object_detection_rfdetr",
+                                            "task": "detect", "names": {"1": "person"}}
+    monkeypatch.setitem(sys.modules, "onnx_model_info", inspector)
     sys.argv = ["", "--source", str(source), "--output", str(output), "--precision", "fp32"]
     export_openvino_model.main()
     assert output.is_file()
     assert output.with_suffix(".bin").is_file()
+    assert '"object_detection_rfdetr"' in output.with_suffix(".json").read_text()
 
 
 def test_yolo_calibration_preserves_aspect_ratio_with_letterbox():
@@ -65,6 +71,7 @@ def test_quantization(monkeypatch, tmp_path, normalization):
     model_path = tmp_path / "openvino_models" / "tiny.xml"
     model_path.parent.mkdir(parents=True)
     ov.save_model(model, str(model_path))
+    model_path.with_suffix(".json").write_text('{"backend": "object_detection"}', encoding="utf-8")
 
     # Real calibration image (the torchvision transform pipeline opens it).
     val_dir = tmp_path / "val_images"
@@ -83,6 +90,9 @@ def test_quantization(monkeypatch, tmp_path, normalization):
     quant_openvino.main()
 
     assert (output_dir / f"{TEST_MODELLO}_quantized.xml").is_file()
+    assert (output_dir / f"{TEST_MODELLO}_quantized.json").read_text(encoding="utf-8") == (
+        '{"backend": "object_detection"}'
+    )
 
 
 @pytest.mark.parametrize("bad_val", ["", "does_not_exist"])

@@ -2,6 +2,7 @@
 import argparse
 import os
 import random
+import shutil
 from pathlib import Path
 
 import nncf
@@ -262,6 +263,9 @@ def main():
     output_model_path = str(args.output or Path(args.output_dir) / f"{args.model_name}_quantized.xml")
 
     ov.save_model(quantized_model, output_model_path)
+    metadata = Path(args.model).with_suffix(".json")
+    if metadata.is_file():
+        shutil.copy2(metadata, Path(output_model_path).with_suffix(".json"))
 
     print(f"Quantized model saved to: {output_model_path}")
 
