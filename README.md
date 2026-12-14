@@ -291,6 +291,22 @@ excluded from the stage timings.
 The pretrained RF-DETR demo excludes its first successful prediction from the
 displayed average as well. With only one image, it reports `n/a`.
 
+In **4. Test**, choose `auto`, `cpu`, or `cuda` for classification, YOLO,
+RF-DETR, and semantic segmentation. `vision.bat test <project> <model>
+--device cpu|cuda|auto` provides the same choice in scripts. Anomaly detection
+is CPU only. An explicit CUDA request fails if the selected runtime has no GPU
+provider; `auto` selects an available device. In **11. Demo Pretrained Model**,
+the same device choice is available for YOLO and RF-DETR.
+
+Input size can be overridden with `--input-size HEIGHT WIDTH` for YOLO and
+semantic segmentation **checkpoints**. The menu offers this only for those
+checkpoints. YOLO otherwise uses the project's `imgsz` (or Ultralytics'
+default); semantic segmentation uses `model.input_size` from `config.yaml`.
+RF-DETR and classification use their trained architecture's input resolution.
+ONNX and OpenVINO models use the shape embedded at export, so resize them by
+exporting a new model with the desired input shape. The pretrained YOLO demo
+also accepts `--input-size HEIGHT WIDTH`.
+
 `compare` shows the three stages side by side for each backend. The Streamlit
 UI shows the total prediction time of the uploaded image, which can include
 warm-up. Use `test` for the stage breakdown and steady-state averages.

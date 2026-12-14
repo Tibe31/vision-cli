@@ -439,7 +439,7 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
              input_size: list | None = None, mode: str | None = None,
              run: str | None = None, use_onnx: bool = False,
              use_openvino: bool = False, onnx_precision: str | None = None,
-             images: str | None = None) -> None:
+             images: str | None = None, device: str | None = None) -> None:
     """Run inference/testing for the selected commessa/modello.
 
     Passing ``modello`` (``vision test <commessa> <modello> [flags]``) selects
@@ -452,8 +452,9 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
             flag, ``--conf-thres`` or ``--threshold``).
         model_file: Explicit checkpoint/model path, skips the task script's
             interactive selection (forwarded as ``--model-path``).
-        input_size: ``[H, W]`` inference size override (segmentation only).
+        input_size: ``[H, W]`` inference size override for supported checkpoints.
         mode: ``pytorch``/``onnx`` inference engine (segmentation only).
+        device: ``auto``, ``cpu`` or ``cuda`` for supported backends.
     """
     non_interactive = modello is not None
     if commessa is None:
@@ -576,13 +577,31 @@ def cmd_test(commessa: str | None = None, modello: str | None = None,
         conf = input("\nEnter the confidence/threshold (0-1) or press Enter for defaults: ").strip()
         if conf:
             extra += [backend.test_conf_flag, conf]
-    if backend.supports_input_size:
+    exported_model = bool((model_file and str(model_file).lower().endswith((".onnx", ".xml")))
+                          or mode == "onnx")
+    if input_size is not None and (len(input_size) != 2 or any(v <= 0 for v in input_size)):
+        raise SystemExit("Input size must be two positive integers: HEIGHT WIDTH.")
+    if input_size and (not backend.supports_input_size or exported_model):
+        raise SystemExit("Input size can only be overridden for YOLO or semantic segmentation checkpoints; "
+                         "exported models use their embedded input shape.")
+    if backend.supports_input_size and not exported_model:
         if input_size:
             extra += ["--input-size", *[str(v) for v in input_size]]
         elif not non_interactive:
-            size = input("Inference input size 'H W' (e.g. 1024 1024) or Enter for default: ").strip()
+            size = input("Inference input size 'H W' or Enter for model/config default: ").strip()
             if size:
-                extra += ["--input-size", *size.split()]
+                values = size.split()
+                if len(values) != 2 or not all(v.isdigit() and int(v) > 0 for v in values):
+                    raise SystemExit("Input size must be two positive integers: HEIGHT WIDTH.")
+                extra += ["--input-size", *values]
+    if device is None and not non_interactive and backend.supports_device:
+        device = input("Device [auto/cpu/cuda] (Enter = auto): ").strip().lower() or "auto"
+    if device not in (None, "auto", "cpu", "cuda"):
+        raise SystemExit("Device must be auto, cpu, or cuda.")
+    if device == "cuda" and not backend.supports_device:
+        raise SystemExit(f"CUDA inference is not supported for '{model_type}'.")
+    if device in ("cpu", "cuda") and backend.supports_device:
+        extra += ["--device", device]
     if model_file:
         extra += ["--model-path", model_file]
     if mode:
@@ -692,7 +711,8 @@ def _prompt_demo_variant(backend: str, task: str, default: str) -> str:
 
 def cmd_demo(images: str | None = None, backend: str | None = None,
              variant: str | None = None, output: str | None = None,
-             conf: float | None = None, task: str | None = None) -> None:
+             conf: float | None = None, task: str | None = None,
+             device: str | None = None, input_size: list | None = None) -> None:
     """Run a COCO-pretrained model on any folder of images (no project needed).
 
     A quick playground: pick a task (object detection or instance
@@ -700,6 +720,7 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
     folder, and get annotated images with real COCO class names. Weights are
     auto-downloaded on first use.
     """
+    interactive = task is None or backend is None or images is None
     if task is None:
         print("\nChoose the task:")
         print("  1. Object detection (boxes)\n  2. Instance segmentation (masks)")
@@ -723,6 +744,21 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
         print(f"[ERROR] Invalid images folder: {images}")
         return
 
+    if interactive and device is None:
+        device = input("Device [auto/cpu/cuda] (Enter = auto): ").strip().lower() or "auto"
+    if device not in (None, "auto", "cpu", "cuda"):
+        raise SystemExit("Device must be auto, cpu, or cuda.")
+    if input_size is not None and (len(input_size) != 2 or any(v <= 0 for v in input_size)):
+        raise SystemExit("Input size must be two positive integers: HEIGHT WIDTH.")
+    if backend != "yolo" and input_size:
+        raise SystemExit("RF-DETR pretrained variants use their built-in input resolution.")
+    if backend == "yolo" and interactive and input_size is None:
+        raw_size = input("Inference input size 'H W' or Enter for model default: ").strip()
+        if raw_size:
+            values = raw_size.split()
+            if len(values) != 2 or not all(v.isdigit() and int(v) > 0 for v in values):
+                raise SystemExit("Input size must be two positive integers: HEIGHT WIDTH.")
+            input_size = [int(v) for v in values]
     if not variant:
         default = "yolo11n" if backend == "yolo" else "nano"
         variant = _prompt_demo_variant(backend, task, default)
@@ -735,6 +771,10 @@ def cmd_demo(images: str | None = None, backend: str | None = None,
                    "--variant", variant, "--task", task]
     if conf is not None:
         extra += ["--conf", str(conf)]
+    if device in ("cpu", "cuda"):
+        extra += ["--device", device]
+    if input_size:
+        extra += ["--input-size", *[str(v) for v in input_size]]
     print(f"\n Task: {task}\n Backend: {backend}\n Variant: {variant}\n"
           f" Images: {images}\n Output: {output}\n")
     cli_utils.run_in_env(env, SCRIPTS / script_rel, extra)
@@ -1853,7 +1893,9 @@ def _cfg_test(p: argparse.ArgumentParser) -> None:
     p.add_argument("--model-path", dest="model_file", default=None,
                    help="Checkpoint/model file; skips the interactive model selection.")
     p.add_argument("--input-size", nargs=2, type=int, metavar=("H", "W"),
-                   default=None, help="Inference input size (segmentation only).")
+                   default=None, help="Checkpoint input size (YOLO or semantic segmentation).")
+    p.add_argument("--device", choices=["auto", "cpu", "cuda"], default=None,
+                   help="Inference device (default: automatic; anomaly detection is CPU only).")
     p.add_argument("--mode", choices=["pytorch", "onnx"], default=None,
                    help="Inference engine (segmentation only).")
     p.add_argument("--run", default=None,
@@ -1911,6 +1953,10 @@ def _cfg_demo(p: argparse.ArgumentParser) -> None:
     p.add_argument("--images", default=None, help="Directory of input images.")
     p.add_argument("--output", default=None, help="Output directory (default: artifacts/_demo/...).")
     p.add_argument("--conf", type=float, default=None, help="Confidence threshold (0-1).")
+    p.add_argument("--device", choices=["auto", "cpu", "cuda"], default=None,
+                   help="Inference device (default: automatic).")
+    p.add_argument("--input-size", nargs=2, type=int, metavar=("H", "W"),
+                   help="YOLO pretrained inference size.")
 
 
 def _cfg_ui(p: argparse.ArgumentParser) -> None:
@@ -1961,7 +2007,8 @@ COMMANDS: list[Command] = [
             run=lambda a: cmd_test(a.commessa, a.modello, conf_thres=a.conf_thres,
                                    model_file=a.model_file, input_size=a.input_size, mode=a.mode,
                                    run=a.run, use_onnx=a.use_onnx, use_openvino=a.use_openvino,
-                                   onnx_precision=a.onnx_precision, images=a.images),
+                                    onnx_precision=a.onnx_precision, images=a.images,
+                                    device=a.device),
             handler=cmd_test, configure=_cfg_test),
     Command("labeling", "Launch a labeling tool", "5", "Data Labeling",
             run=lambda a: cmd_labeling(), handler=cmd_labeling),
@@ -1988,7 +2035,8 @@ COMMANDS: list[Command] = [
     Command("demo", "Run a COCO-pretrained model on a folder of images", "11",
             "Demo Pretrained Model (COCO)",
             run=lambda a: cmd_demo(images=a.images, backend=a.backend, variant=a.variant,
-                                   output=a.output, conf=a.conf, task=a.task),
+                                    output=a.output, conf=a.conf, task=a.task,
+                                    device=a.device, input_size=a.input_size),
             handler=cmd_demo, menu_handler=_demo_interactive, configure=_cfg_demo),
     Command("compare", "Train and compare backends on the same dataset", "12",
             "Compare Backends (compare: trains sequentially, then compares)",

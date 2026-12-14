@@ -57,7 +57,7 @@ def load_model(checkpoint_path: str, device: torch.device):
     return model, input_shape, num_classes
 
 
-def load_onnx(onnx_path: str):
+def load_onnx(onnx_path: str, device: str = "auto"):
     """Open an ONNX classification model; return (session, input_name, input_shape, num_classes).
 
     The exported model takes a ``(batch, C, H, W)`` input in [0, 1] (same as the
@@ -66,8 +66,12 @@ def load_onnx(onnx_path: str):
     """
     import onnxruntime as ort
 
-    providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider")
-                 if p in ort.get_available_providers()]
+    available = ort.get_available_providers()
+    if device == "cuda" and "CUDAExecutionProvider" not in available:
+        raise RuntimeError("CUDAExecutionProvider is unavailable for classification ONNX.")
+    providers = (["CUDAExecutionProvider", "CPUExecutionProvider"]
+                 if device != "cpu" and "CUDAExecutionProvider" in available
+                 else ["CPUExecutionProvider"])
     session = ort.InferenceSession(onnx_path, providers=providers)
     inp, out = session.get_inputs()[0], session.get_outputs()[0]
     _, c, h, w = inp.shape  # (batch, C, H, W); C/H/W are fixed
@@ -79,7 +83,7 @@ def load_onnx(onnx_path: str):
     return session, inp.name, input_shape, num_classes
 
 
-def load_openvino(xml_path: str):
+def load_openvino(xml_path: str, device: str = "auto"):
     """Open an OpenVINO IR classification model; return (compiled, out_port, input_shape, num_classes).
 
     Same input/output contract as the ONNX model (the IR is converted from it):
@@ -88,7 +92,10 @@ def load_openvino(xml_path: str):
     import openvino as ov
 
     core = ov.Core()
-    device = "GPU" if "GPU" in core.available_devices else "CPU"
+    if device == "cuda" and "GPU" not in core.available_devices:
+        raise RuntimeError("OpenVINO GPU is unavailable for classification.")
+    device = ("CPU" if device == "cpu" else
+              "GPU" if "GPU" in core.available_devices else "CPU")
     compiled = core.compile_model(core.read_model(xml_path), device)
     inp, out = compiled.input(0), compiled.output(0)
     # The batch axis may be dynamic (exported with dynamic_axes), so read the
@@ -132,7 +139,7 @@ def main() -> None:
     if not model_path:
         return
 
-    device = torch.device(args.device) if args.device else torch.device(
+    device = torch.device(args.device) if args.device and args.device != "auto" else torch.device(
         "cuda" if torch.cuda.is_available() else "cpu"
     )
     # The engine is implied by the model file's extension: .onnx -> ONNX Runtime,
@@ -142,11 +149,11 @@ def main() -> None:
     model = session = input_name = compiled = ov_out = None
     if lower.endswith(".onnx"):
         engine_kind = "onnx"
-        session, input_name, input_shape, num_classes = load_onnx(model_path)
+        session, input_name, input_shape, num_classes = load_onnx(model_path, args.device or "auto")
         engine = f"ONNX ({'/'.join(session.get_providers())})"
     elif lower.endswith(".xml"):
         engine_kind = "openvino"
-        compiled, ov_out, input_shape, num_classes = load_openvino(model_path)
+        compiled, ov_out, input_shape, num_classes = load_openvino(model_path, args.device or "auto")
         engine = "OpenVINO"
     else:
         engine_kind = "pytorch"

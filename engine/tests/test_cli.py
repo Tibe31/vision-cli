@@ -341,7 +341,7 @@ def test_cmd_test_non_interactive_forwards_flags(tmp_path, monkeypatch):
     )
 
     cli.cmd_test("C9", "st2", conf_thres=0.4, model_file="best.ckpt",
-                 input_size=[256, 256], mode="onnx")
+                 input_size=[256, 256], mode="pytorch", device="cpu")
 
     args = captured["args"]
     assert captured["env"] == "segmentation"
@@ -350,7 +350,8 @@ def test_cmd_test_non_interactive_forwards_flags(tmp_path, monkeypatch):
     assert ["--threshold", "0.4"] == args[args.index("--threshold"):args.index("--threshold") + 2]
     assert ["--input-size", "256", "256"] == args[args.index("--input-size"):args.index("--input-size") + 3]
     assert ["--model-path", "best.ckpt"] == args[args.index("--model-path"):args.index("--model-path") + 2]
-    assert ["--mode", "onnx"] == args[args.index("--mode"):args.index("--mode") + 2]
+    assert ["--mode", "pytorch"] == args[args.index("--mode"):args.index("--mode") + 2]
+    assert ["--device", "cpu"] == args[args.index("--device"):args.index("--device") + 2]
 
 
 def test_cmd_test_non_interactive_defaults_skip_prompts(tmp_path, monkeypatch):
@@ -375,6 +376,35 @@ def test_cmd_test_non_interactive_defaults_skip_prompts(tmp_path, monkeypatch):
     assert captured["args"][:2] == ["C9", "st1"]
     assert "--conf-thres" not in captured["args"]
     assert "--model-path" not in captured["args"]
+
+
+def test_interactive_yolo_test_forwards_device_and_input_size(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    monkeypatch.setattr(cli, "DATA", tmp_path / "data")
+    monkeypatch.setattr(cli, "_discover_models", lambda *a: [])
+    monkeypatch.setattr(cli.model_selector, "choose_model",
+                        lambda *a: {"model": "st1", "type": "object_detection"})
+    monkeypatch.setattr(cli, "_check_model_config", lambda *a: True)
+    answers = iter(["", "384 640", "cuda"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    captured = {}
+    monkeypatch.setattr(cli.cli_utils, "run_in_env",
+                        lambda env, script, args, **kwargs: captured.update(args=list(args)) or 0)
+
+    cli.cmd_test("C9")
+
+    assert captured["args"][-4:] == ["384", "640", "--device", "cuda"]
+    assert "--input-size" in captured["args"]
+
+
+def test_exported_model_rejects_input_size_override(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    monkeypatch.setattr(cli, "DATA", tmp_path / "data")
+    monkeypatch.setattr(cli.model_selector, "choose_model",
+                        lambda *a: {"model": "st1", "type": "object_detection"})
+    monkeypatch.setattr(cli, "_check_model_config", lambda *a: True)
+    with pytest.raises(SystemExit, match="embedded input shape"):
+        cli.cmd_test("C9", "st1", model_file="model.onnx", input_size=[384, 640])
 
 
 def _train_env(monkeypatch, tmp_path, rc=0, model_type="classification"):
@@ -467,7 +497,7 @@ def test_interactive_rfdetr_demo_suggests_variants(tmp_path, monkeypatch, task, 
     task_choice = "1" if task == "detection" else "2"
     answers = iter(
         ["2", "2", task_choice, variant] if ui else
-        [task_choice, "2", str(tmp_path), variant]
+        [task_choice, "2", str(tmp_path), "", variant]
     )
 
     def input_answer(prompt):

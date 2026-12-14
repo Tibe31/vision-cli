@@ -33,7 +33,8 @@ class Backend:
         needs_test_folder: Whether the test flow should populate the
             ``test_folder`` from a previous validation split when it is missing.
         supports_input_size: Whether the test script accepts an ``--input-size``
-            override (segmentation only).
+            override for checkpoint inference.
+        supports_device: Whether the test script accepts ``--device``.
         calib_normalization: How this model type normalises its input, so the
             OpenVINO INT8 quantization calibrates on data preprocessed the same
             way the model is actually fed. ``"imagenet"`` = ``[0,1]`` then ImageNet
@@ -59,6 +60,7 @@ class Backend:
     test_conf_flag: str = "--threshold"
     needs_test_folder: bool = True
     supports_input_size: bool = False
+    supports_device: bool = False
     calib_normalization: str = "imagenet"
     evaluate: str | None = None
     export: str | None = None
@@ -89,6 +91,7 @@ REGISTRY: dict[str, Backend] = {
     "classification": Backend(
         "classification", "classification",
         "classification/train.py", "classification/test.py",
+        supports_device=True,
         calib_normalization="zero_one",
         evaluate="classification/evaluate.py",
         export="classification/export.py",
@@ -98,6 +101,7 @@ REGISTRY: dict[str, Backend] = {
         "object_detection", "object_detection",
         "object_detection/train.py", "object_detection/test.py",
         test_conf_flag="--conf-thres",
+        supports_input_size=True, supports_device=True,
         calib_normalization="zero_one",
         evaluate="object_detection/evaluate.py",
         export="object_detection/export.py",
@@ -110,6 +114,7 @@ REGISTRY: dict[str, Backend] = {
         "object_detection_rfdetr", "object_detection_rfdetr",
         "object_detection_rfdetr/train.py", "object_detection_rfdetr/test.py",
         test_conf_flag="--conf-thres",
+        supports_device=True,
         calib_normalization="imagenet",
         evaluate="object_detection_rfdetr/evaluate.py",
         export="object_detection_rfdetr/export.py",
@@ -123,6 +128,7 @@ REGISTRY: dict[str, Backend] = {
         "rfdetr_segmentation", "object_detection_rfdetr",
         "object_detection_rfdetr/train.py", "object_detection_rfdetr/test.py",
         test_conf_flag="--conf-thres",
+        supports_device=True,
         calib_normalization="imagenet",
         evaluate="object_detection_rfdetr/evaluate.py",
         export="object_detection_rfdetr/export.py",
@@ -135,6 +141,7 @@ REGISTRY: dict[str, Backend] = {
         "yolo_segmentation", "object_detection",
         "object_detection/train.py", "object_detection/test.py",
         test_conf_flag="--conf-thres",
+        supports_input_size=True, supports_device=True,
         calib_normalization="zero_one",
         evaluate="object_detection/evaluate.py",
         export="object_detection/export.py",
@@ -144,6 +151,7 @@ REGISTRY: dict[str, Backend] = {
         "segmentation", "segmentation",
         "segmentation/train.py", "segmentation/test.py",
         supports_input_size=True,
+        supports_device=True,
         calib_normalization="imagenet",
         evaluate="segmentation/evaluate.py",
         export="segmentation/export.py",

@@ -42,6 +42,8 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument("model_dir", help="Directory containing the trained checkpoint(s).")
     parser.add_argument("--conf-thres", type=float, default=0.25, help="Confidence threshold (0-1).")
     parser.add_argument("--device", default=None, help="cuda device, e.g. 0 or cpu")
+    parser.add_argument("--input-size", nargs=2, type=int, metavar=("H", "W"),
+                        help="Override PyTorch checkpoint inference size (height width).")
     parser.add_argument("--model-path", default=None,
                         help="Checkpoint (.pt) to use; skips the interactive selection.")
     return parser
@@ -143,13 +145,26 @@ def test(args: argparse.Namespace) -> None:
         save_txt=True,
         verbose=False,
     )
-    imgsz = _imgsz_from_config(args.commessa, args.modello)
+    imgsz = args.input_size or _imgsz_from_config(args.commessa, args.modello)
     if imgsz is not None:
         predict_kwargs["imgsz"] = imgsz
     # Resolve the device explicitly (Ultralytics would auto-select) so the
     # actual compute device is visible instead of silently chosen.
     import torch
     device = args.device if args.device is not None else (0 if torch.cuda.is_available() else "cpu")
+    if str(device).startswith("cuda"):
+        device = 0
+    if weights_l.endswith(".onnx"):
+        import onnxruntime as ort
+        has_cuda = "CUDAExecutionProvider" in ort.get_available_providers()
+        if device != "cpu" and not has_cuda:
+            if args.device is not None:
+                raise SystemExit("CUDAExecutionProvider is unavailable for this YOLO ONNX model.")
+            device = "cpu"
+    if weights_l.endswith(".xml") and args.device is None:
+        device = "cpu"
+    elif weights_l.endswith(".xml") and device != "cpu":
+        raise SystemExit("CUDA device selection is unavailable for OpenVINO; select cpu or auto.")
     predict_kwargs["device"] = device
     on_gpu = device != "cpu"
     print(f"[INFO] Inference on {'GPU' if on_gpu else 'CPU'} (device={device}).")

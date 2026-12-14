@@ -30,7 +30,8 @@ def input_transform(resize_size):
     ])
 
 
-def run_inference_pytorch(chunks, batch_size, model, resize_size, threshold, boundaries=None):
+def run_inference_pytorch(chunks, batch_size, model, resize_size, threshold, boundaries=None,
+                          device=None):
     """
     Run inference on a list of numpy images using the PyTorch model.
     resize_size: (H, W)
@@ -38,7 +39,7 @@ def run_inference_pytorch(chunks, batch_size, model, resize_size, threshold, bou
     """
     transform = input_transform(resize_size)
     outputs = []
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    device = torch.device(device or ('cuda' if torch.cuda.is_available() else 'cpu'))
     model = model.to(device)
     for i in range(0, len(chunks), batch_size):
         batch = chunks[i : i + batch_size]
@@ -132,7 +133,7 @@ def create_debug_overlay(image_np, mask_np, alpha=0.45):
 
 def predict_folder(images_path, output_path, resize_size, threshold,
                    pytorch_model=None, ort_session=None, ov_compiled=None, batch_size=1,
-                   model_file=None, load_ms=None):
+                    model_file=None, load_ms=None, device=None):
     """
     Run inference on all images in images_path.
     Exactly one of pytorch_model / ort_session must be provided.
@@ -163,9 +164,8 @@ def predict_folder(images_path, output_path, resize_size, threshold,
 
     print(f"[INFO] Found {len(image_files)} images in {images_path}")
 
-    device = None
     if pytorch_model is not None:
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     engine = "PyTorch" if pytorch_model is not None else "ONNX" if ort_session is not None else "OpenVINO"
     timings = InferenceTimings()
     for image_path in image_files:
@@ -178,7 +178,8 @@ def predict_folder(images_path, output_path, resize_size, threshold,
 
             # --- inference ---
             if pytorch_model is not None:
-                outputs = run_inference_pytorch([image_np], batch_size, pytorch_model, resize_size, threshold, boundaries)
+                outputs = run_inference_pytorch([image_np], batch_size, pytorch_model, resize_size,
+                                                threshold, boundaries, device=device)
                 prob_np = outputs[0][0]  # (H_model, W_model)
             elif ort_session is not None:
                 prob_np = run_inference_onnx(image_np, ort_session, resize_size, threshold, boundaries)
@@ -223,6 +224,8 @@ if __name__ == "__main__":
     parser.add_argument('outputs_path', type=str, help='Path to the directory for output.')
     parser.add_argument('model_dir',    type=str, help='Path to the directory containing model checkpoints.')
     parser.add_argument('--threshold',  type=float, default=0.5, help='Mask threshold (0-1).')
+    parser.add_argument('--device', choices=['auto', 'cpu', 'cuda'], default='auto',
+                        help='Inference device (default: automatic).')
     parser.add_argument(
         '--input-size',
         type=int,
@@ -311,7 +314,10 @@ if __name__ == "__main__":
                 xml_path = found[-1]
             import openvino as ov
             core = ov.Core()
-            device = "GPU" if "GPU" in core.available_devices else "CPU"
+            if args.device == 'cuda' and 'GPU' not in core.available_devices:
+                raise RuntimeError('OpenVINO GPU is unavailable.')
+            device = ('CPU' if args.device == 'cpu' else
+                      'GPU' if 'GPU' in core.available_devices else 'CPU')
             ov_compiled = core.compile_model(core.read_model(xml_path), device)
             resize_size = get_openvino_input_size(ov_compiled)
             print(f"[INFO] OpenVINO inference on {device} | {xml_path}")
@@ -333,8 +339,11 @@ if __name__ == "__main__":
             # for a missing provider makes onnxruntime fall back to CPU SILENTLY.
             # We surface the real device instead (and warn on CPU fallback).
             available = onnxruntime.get_available_providers()
+            if args.device == 'cuda' and 'CUDAExecutionProvider' not in available:
+                raise RuntimeError('CUDAExecutionProvider is unavailable for segmentation ONNX.')
             providers = (["CUDAExecutionProvider", "CPUExecutionProvider"]
-                         if "CUDAExecutionProvider" in available else ["CPUExecutionProvider"])
+                         if args.device != 'cpu' and 'CUDAExecutionProvider' in available
+                         else ["CPUExecutionProvider"])
             ort_session = onnxruntime.InferenceSession(onnx_path, providers=providers)
             active = ort_session.get_providers()[0]
             if active == "CUDAExecutionProvider":
@@ -362,9 +371,13 @@ if __name__ == "__main__":
                 in_channels=model_cfg.get("in_channels", 3),
                 out_classes=model_cfg.get("out_classes", 1),
             )
-            pytorch_model.eval().to("cuda" if torch.cuda.is_available() else "cpu")
-            print(f"[INFO] PyTorch inference on {'GPU' if torch.cuda.is_available() else 'CPU'} "
-                  f"({'cuda' if torch.cuda.is_available() else 'cpu'}).")
+            selected_device = (args.device if args.device != 'auto' else
+                               'cuda' if torch.cuda.is_available() else 'cpu')
+            if selected_device == 'cuda' and not torch.cuda.is_available():
+                raise RuntimeError('CUDA is unavailable for PyTorch segmentation.')
+            pytorch_model.eval().to(selected_device)
+            print(f"[INFO] PyTorch inference on {'GPU' if selected_device == 'cuda' else 'CPU'} "
+                  f"({selected_device}).")
             print(f"[INFO] Inference size from {resize_source}: {resize_size[1]}x{resize_size[0]} (WxH)")
         except Exception as e:
             print(f"[ERROR] Could not load the model: {e}")
@@ -381,8 +394,9 @@ if __name__ == "__main__":
         ort_session=ort_session,
         ov_compiled=ov_compiled,
         model_file=xml_path if engine == "openvino" else onnx_path if engine == "onnx" else ckpt_path,
-        load_ms=(synchronized_time("cuda" if pytorch_model is not None and torch.cuda.is_available() else None)
+        load_ms=(synchronized_time(selected_device if engine == 'pytorch' else None)
                  - started) * 1000,
+        device=selected_device if engine == 'pytorch' else None,
     )
     print("[INFO] Prediction complete.")
     print("[INFO] Output saved to:")

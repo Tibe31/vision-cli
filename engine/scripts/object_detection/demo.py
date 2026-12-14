@@ -40,6 +40,8 @@ def get_parser() -> argparse.ArgumentParser:
                         help="detection (boxes) or segmentation (masks); default detection.")
     parser.add_argument("--conf", type=float, default=0.25, help="Confidence threshold (0-1).")
     parser.add_argument("--device", default=None, help="cuda device (e.g. 0) or cpu; default: auto.")
+    parser.add_argument("--input-size", nargs=2, type=int, metavar=("H", "W"),
+                        help="Override inference input size (height width).")
     return parser
 
 
@@ -56,7 +58,9 @@ def main() -> int:
     model_name = variant if variant.endswith(".pt") else f"{variant}.pt"
 
     import torch
-    device = args.device if args.device is not None else (0 if torch.cuda.is_available() else "cpu")
+    device = args.device if args.device not in (None, "auto") else (0 if torch.cuda.is_available() else "cpu")
+    if str(device).startswith("cuda"):
+        device = 0
     print(f"[INFO] YOLO COCO-pretrained demo ({args.task}): {model_name}")
     print(f"[INFO] Inference on {'GPU' if device != 'cpu' else 'CPU'} (device={device}).")
 
@@ -66,11 +70,12 @@ def main() -> int:
     # reused) instead of the current working directory.
     with pretrained_cache.cache_cwd():
         model = YOLO(model_name)  # auto-downloads the COCO-pretrained weights
-    model.predict(
-        source=args.images, conf=args.conf, device=device,
-        project=str(out.parent), name=out.name, exist_ok=True,
-        save=True, save_txt=True,
-    )
+    options = dict(source=args.images, conf=args.conf, device=device,
+                   project=str(out.parent), name=out.name, exist_ok=True,
+                   save=True, save_txt=True)
+    if args.input_size:
+        options["imgsz"] = args.input_size
+    model.predict(**options)
     print(f"[INFO] Demo complete. Annotated images (COCO class names) in: {out}")
     return 0
 

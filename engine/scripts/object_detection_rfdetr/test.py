@@ -347,6 +347,8 @@ class _OpenvinoRFDETR:
         from rfdetr.models.postprocess import PostProcess
 
         core = ov.Core()
+        if str(device).startswith("cuda") and "GPU" not in core.available_devices:
+            raise RuntimeError("OpenVINO GPU is unavailable for RF-DETR.")
         dev = "GPU" if (str(device) != "cpu" and "GPU" in core.available_devices) else "CPU"
         self.compiled = core.compile_model(core.read_model(xml_path), dev)
         _, _, h, w = self.compiled.input(0).shape  # (batch, C, H, W)
@@ -411,6 +413,8 @@ def test(args: argparse.Namespace) -> None:
     # .xml -> OpenVINO (both detection only), otherwise the PyTorch .pth checkpoint.
     lower = str(weights).lower()
     if lower.endswith(COMPACT_ONNX_SUFFIX):
+        if args.device and args.device.startswith("cuda"):
+            raise SystemExit("Compact RF-DETR ONNX is CPU only.")
         device = "cpu"
     elif lower.endswith(".onnx") and args.device is None:
         import onnxruntime as ort
