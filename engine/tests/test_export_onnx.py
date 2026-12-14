@@ -17,7 +17,7 @@ from object_detection_rfdetr import export as rfdetr_export
 
 def test_menu_exports_pretrained_without_project(tmp_path, monkeypatch):
     output = tmp_path / "chosen" / "atto.onnx"
-    answers = iter(["2", "atto", "fp32", str(output)])
+    answers = iter(["3", "atto", "fp32", str(output)])
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
     fake = types.ModuleType("rfdetr")
 
