@@ -1673,83 +1673,168 @@ def cmd_export_onnx(commessa: str | None = None, modello: str | None = None, *,
         raise SystemExit(status)
 
 
+def _export_openvino_interactive() -> None:
+    print("1. Trained project checkpoint")
+    print("2. Pretrained Ultralytics YOLO model")
+    print("3. Pretrained RF-DETR detection model")
+    source_choice = input("Model source [1/2/3] (Enter = 1): ").strip()
+    if source_choice in ("", "1"):
+        cmd_export_openvino()
+        return
+    if source_choice not in ("2", "3"):
+        print("[ERROR] Choose model source 1, 2, or 3.")
+        return
+    rfdetr = source_choice == "3"
+    if rfdetr:
+        variant = input(
+            f"RF-DETR variant [{'/'.join(DETECTION_VARIANTS)}] (Enter = atto): "
+        ).strip().lower() or "atto"
+        if variant not in DETECTION_VARIANTS:
+            print("[ERROR] Unknown RF-DETR variant.")
+            return
+        model_name = f"rf-detr-{variant}"
+        backend_type = "object_detection_rfdetr"
+    else:
+        task = input("Task [detection/segmentation] (Enter = detection): ").strip().lower() or "detection"
+        if task not in ("detection", "segmentation"):
+            print("[ERROR] Choose detection or segmentation.")
+            return
+        model_name = input(
+            "Ultralytics model name (for example yolo11n, yolo11n-seg): "
+        ).strip() or "yolo11n"
+        if task == "segmentation" and "-seg" not in model_name.lower():
+            model_name += "-seg"
+        backend_type = "yolo_segmentation" if task == "segmentation" else "object_detection"
+    precision = input("OpenVINO precision [fp32/fp16/int8] (Enter = fp16): ").strip().lower() or "fp16"
+    if precision not in {"fp32", "fp16", "int8"}:
+        print("[ERROR] OpenVINO precision must be fp32, fp16, or int8.")
+        return
+    images = None
+    if precision == "int8":
+        raw_images = input("Calibration image folder: ").strip().strip('"')
+        images = Path(raw_images).expanduser().resolve() if raw_images else None
+        if images is None or not images.is_dir():
+            print("[ERROR] Select an existing calibration image folder.")
+            return
+    stem = model_name.replace("/", "_").replace("\\", "_")
+    default = ARTIFACTS / "pretrained" / "openvino_models" / stem / f"{stem}.xml"
+    destination = input(f"Output OpenVINO .xml file (Enter = {default}): ").strip().strip('"')
+    output = Path(destination or default).expanduser().resolve()
+    if output.suffix.lower() != ".xml":
+        print("[ERROR] Choose an output file with the .xml extension.")
+        return
+    if output.exists() and input("Replace existing OpenVINO model? [y/N]: ").strip().lower() != "y":
+        return
+    backend = backends.get_backend(backend_type)
+    with TemporaryDirectory() as scratch:
+        onnx_source = Path(scratch) / "standard.onnx"
+        if rfdetr:
+            args = ["--pretrained", variant, "--output", str(onnx_source)]
+        else:
+            args = ["--pretrained", model_name, "--task", task, "--output", str(onnx_source)]
+        status = cli_utils.run_in_env(backends.env_for(backend_type, None), backend.export_path, args)
+        if status:
+            raise SystemExit(status)
+        _export_openvino_ir(onnx_source, output, precision, backend_type, images)
+
+
+
 @input_scope()
-def cmd_export_openvino(commessa: str | None = None) -> None:
-    """Export to OpenVINO and quantize (three-stage flow, as in the BAT)."""
+def cmd_export_openvino(commessa: str | None = None, modello: str | None = None, *,
+                        run: str | None = None, precision: str | None = None,
+                        calibration_images: str | None = None) -> None:
+    """Export a project checkpoint to OpenVINO through its standard ONNX model."""
+    interactive = modello is None
+    if precision is None and interactive:
+        precision = input("OpenVINO precision [fp32/fp16/int8] (Enter = fp16): ").strip().lower() or "fp16"
+    precision = precision or "fp16"
+    if precision not in {"fp32", "fp16", "int8"}:
+        raise SystemExit("OpenVINO precision must be fp32, fp16, or int8.")
     if commessa is None:
-        commessa = input("Enter the project name (e.g. 1230): ").strip()
+        commessa = _select_commessa()
     if not commessa:
+        print("No project selected.")
         return
-
-    script = SCRIPTS / "openvino_export" / "export_openvino_model.py"
-    modello = cli_utils.run_capture("engine", script, [commessa, "--stage", "select_modello"])
-    if not modello:
-        print("Selection cancelled or error.")
+    model = model_selector.choose_model(commessa, modello)
+    if not model:
         return
-    modello = modello.split()[0]
-    print(f"\n Project: {commessa}\n Model: {modello}\n")
-
-    result = cli_utils.run_capture(
-        "openvino_env", script, [commessa, modello, "--stage", "select_and_export_openvino"]
-    )
-    if not result or ";" not in result:
-        print("[WARN] OpenVINO export did not return a valid path.")
-        return
-    ov_path, onnx_name = result.split(";", 1)
-    print(f"--- OpenVINO export complete: {ov_path}")
-
-    # Locate calibration images from the run that produced the export.
-    project_artifacts = ARTIFACTS / commessa / modello
-    ov_file = Path(ov_path).resolve()
-    selected_run = next(
-        (run for run in _discover_models(commessa, modello, _model_type_for(commessa, modello))
-         if run.get("run_dir") and run.get("openvino") and Path(run["openvino"]).resolve() == ov_file),
-        None,
-    )
-    export_root = selected_run["run_dir"] if selected_run else project_artifacts
-    candidates = (run_split_dir(DATA / commessa / modello, export_root) / "val",) if selected_run else (
-        DATA / commessa / modello / "dataset" / "val",
-        DATA / commessa / modello / "tmp_split" / "val",
-    )
-    val_dataset = ""
-    for cand in candidates:
-        if cand.is_dir() and any(cand.iterdir()):
-            val_dataset = str(cand)
-            break
-
-    # No calibration images → skip INT8 quantization rather than let the
-    # quantizer fall back to scanning the current working directory (an empty
-    # path resolves to ".", which would silently calibrate on unrelated images).
-    # The FP16 IR export above already succeeded, so the model is usable.
-    if not val_dataset:
-        print(
-            "\n[WARN] No calibration dataset found for "
-            f"{commessa}/{modello} (looked in 'dataset/val' and 'tmp_split/val').\n"
-            "INT8 quantization needs real calibration images and was skipped. "
-            "The OpenVINO IR (FP16) is ready anyway at:\n"
-            f"  {ov_path}\n"
-            "Add images to the dataset (or run an auto-split) and re-run the "
-            "export to also get the INT8 model."
+    modello = model["model"]
+    runs = _discover_models(commessa, modello, model["type"])
+    if not runs:
+        raise SystemExit(f"No trained checkpoint found for {commessa}/{modello}.")
+    chosen = _select_run(runs, modello, run, not interactive)
+    if run and chosen is None:
+        raise SystemExit(f"No trained run matches '{run}'.")
+    chosen = chosen or runs[0]
+    model_type = chosen["model_type"]
+    backend = backends.get_backend(model_type)
+    if backend is None:
+        raise SystemExit(f"No OpenVINO export backend for '{model_type}'.")
+    env = backends.env_for(model_type, None if chosen.get("run_dir") else model.get("env"))
+    onnx_dir = (chosen.get("run_dir") or ARTIFACTS / commessa / modello) / "onnx_models"
+    stems = (chosen["run_name"], Path(chosen["checkpoint"]).stem, modello)
+    source = next((path for stem in stems if (path := _find_onnx(onnx_dir, stem, compact=False))), None)
+    source = source or _single_standard_onnx(onnx_dir)
+    if source is None and backend.export_path is not None:
+        status = cli_utils.run_in_env(
+            env, backend.export_path, [commessa, modello, chosen["checkpoint"]],
+            **_run_context(chosen),
         )
-        return
+        if status:
+            raise SystemExit(status)
+        source = next((path for stem in stems if (path := _find_onnx(onnx_dir, stem, compact=False))), None)
+        source = source or _single_standard_onnx(onnx_dir)
+    if source is None:
+        raise SystemExit("No standard ONNX model was found for this run.")
+    images = None
+    if precision == "int8":
+        if interactive and not calibration_images:
+            calibration_images = input("Calibration image folder (Enter = validation split): ").strip().strip('"')
+        if calibration_images:
+            images = Path(calibration_images).expanduser().resolve()
+        elif chosen.get("run_dir"):
+            images = run_split_dir(DATA / commessa / modello, chosen["run_dir"]) / "val"
+            if not images.is_dir():
+                images = DATA / commessa / modello / "dataset" / "val"
+        else:
+            images = _val_split_dir(commessa, modello)
+        if not images.is_dir():
+            raise SystemExit("No calibration images found. Provide --calibration-images.")
+        images = _test_images_source(images)
+    root = (chosen.get("run_dir") or ARTIFACTS / commessa / modello) / "openvino_models"
+    stem = Path(source).stem
+    output = root / stem / f"{stem}.xml"
+    _export_openvino_ir(Path(source), output, precision, model_type, images)
 
-    quant_out = export_root / "quantized_models" / onnx_name
-    quant_script = SCRIPTS / "openvino_export" / "quant_openvino.py"
 
-    # Calibrate on data preprocessed the way the model is actually fed: the
-    # normalization profile is model-type metadata (see backends.Backend).
-    model_type = selected_run["model_type"] if selected_run else _model_type_for(commessa, modello)
-    backend = backends.get_backend(model_type) if model_type else None
-    normalization = backend.calib_normalization if backend else "imagenet"
-
-    print("\n--- Starting model quantization ---")
-    cli_utils.run_in_env(
-        "openvino_quant", quant_script,
-        ["--model", ov_path, "--val_dataset", val_dataset,
-         "--output_dir", str(quant_out), "--model_name", onnx_name,
-         "--normalization", normalization],
+def _export_openvino_ir(source: Path, output: Path, precision: str,
+                        model_type: str, images: Path | None = None) -> None:
+    script = SCRIPTS / "openvino_export" / "export_openvino_model.py"
+    status = cli_utils.run_in_env(
+        "openvino_env", script,
+        ["--source", str(source), "--output", str(output),
+         "--precision", "fp16" if precision == "int8" else precision],
     )
-
+    if status:
+        raise SystemExit(status)
+    print(f"OpenVINO model saved to: {output}")
+    if precision != "int8":
+        return
+    if images is None or not images.is_dir():
+        raise SystemExit("INT8 requires a calibration image folder.")
+    quantized = output.with_name(f"{output.stem}_int8.xml")
+    backend = backends.get_backend(model_type)
+    normalization = backend.calib_normalization if backend else "imagenet"
+    status = cli_utils.run_in_env(
+        "openvino_quant", SCRIPTS / "openvino_export" / "quant_openvino.py",
+        ["--model", str(output), "--val_dataset", str(images),
+         "--output_dir", str(output.parent), "--model_name", output.stem,
+         "--output", str(quantized), "--normalization", normalization,
+         "--backend", model_type],
+    )
+    if status:
+        raise SystemExit(status)
+    print(f"OpenVINO INT8 saved to: {quantized}")
 
 def cmd_dvc_save() -> None:
     """Version dataset changes via dvc_manager.py."""
@@ -1865,6 +1950,14 @@ def _cfg_export_onnx(p: argparse.ArgumentParser) -> None:
     calibration = p.add_mutually_exclusive_group()
     calibration.add_argument("--calibration-npz", help="Preprocessed input tensors for INT8 calibration.")
     calibration.add_argument("--calibration-images", help="INT8 calibration image folder (default: validation split).")
+
+
+def _cfg_export_openvino(p: argparse.ArgumentParser) -> None:
+    _add_commessa_modello(p)
+    p.add_argument("--run", help="Select a trained run by name or substring.")
+    p.add_argument("--precision", choices=["fp32", "fp16", "int8"], default="fp16",
+                   help="OpenVINO IR precision (default: fp16).")
+    p.add_argument("--calibration-images", help="INT8 calibration image folder (default: validation split).")
 
 
 def _add_commessa_modello(p: argparse.ArgumentParser, modello: bool = True) -> None:
@@ -2020,8 +2113,11 @@ COMMANDS: list[Command] = [
             handler=cmd_export_onnx, menu_handler=_export_onnx_interactive, configure=_cfg_export_onnx),
     Command("export-openvino", "Export a model to OpenVINO + quantize", "7",
             "Export Model to OpenVINO",
-            run=lambda a: cmd_export_openvino(a.commessa),
-            handler=cmd_export_openvino, configure=_cfg_commessa_only),
+            run=lambda a: cmd_export_openvino(a.commessa, a.modello, run=a.run,
+                                              precision=a.precision,
+                                              calibration_images=a.calibration_images),
+            handler=cmd_export_openvino, menu_handler=_export_openvino_interactive,
+            configure=_cfg_export_openvino),
     Command("dvc-save", "Version dataset changes with DVC", "8", "Save Data Changes (DVC)",
             run=lambda a: cmd_dvc_save(), handler=cmd_dvc_save),
     Command("export-dataset", "Export a YOLO dataset to COCO", "9", "Export Dataset to COCO",

@@ -407,6 +407,98 @@ def test_exported_model_rejects_input_size_override(tmp_path, monkeypatch):
         cli.cmd_test("C9", "st1", model_file="model.onnx", input_size=[384, 640])
 
 
+def test_openvino_export_uses_selected_run(tmp_path, monkeypatch):
+    run_dir = tmp_path / "artifacts" / "C9" / "st1" / "runs" / "train_a"
+    onnx_dir = run_dir / "onnx_models"
+    onnx_dir.mkdir(parents=True)
+    source = onnx_dir / "train_a.onnx"
+    source.write_bytes(b"onnx")
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    monkeypatch.setattr(cli.model_selector, "choose_model",
+                        lambda *a: {"model": "st1", "type": "object_detection_rfdetr"})
+    monkeypatch.setattr(cli, "_discover_models", lambda *a: [{
+        "run_name": "train_a", "model_type": "object_detection_rfdetr",
+        "checkpoint": str(run_dir / "models" / "best.pth"), "run_dir": run_dir,
+    }])
+    calls = []
+    monkeypatch.setattr(cli, "_export_openvino_ir",
+                        lambda *args: calls.append(args))
+
+    cli.cmd_export_openvino("C9", "st1", run="train_a", precision="fp16")
+
+    assert calls == [(source, run_dir / "openvino_models" / "train_a" / "train_a.xml",
+                      "fp16", "object_detection_rfdetr", None)]
+
+
+def test_openvino_export_creates_missing_standard_onnx(tmp_path, monkeypatch):
+    run_dir = tmp_path / "artifacts" / "C9" / "st1" / "runs" / "train_a"
+    onnx_dir = run_dir / "onnx_models"
+    onnx_dir.mkdir(parents=True)
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    monkeypatch.setattr(cli.model_selector, "choose_model",
+                        lambda *a: {"model": "st1", "type": "object_detection_rfdetr"})
+    monkeypatch.setattr(cli, "_discover_models", lambda *a: [{
+        "run_name": "train_a", "model_type": "object_detection_rfdetr",
+        "checkpoint": str(run_dir / "models" / "best.pth"), "run_dir": run_dir,
+    }])
+    exported = []
+
+    def fake_export(env, script, args, **kwargs):
+        exported.append((env, list(args)))
+        (onnx_dir / "train_a.onnx").write_bytes(b"onnx")
+        return 0
+
+    monkeypatch.setattr(cli.cli_utils, "run_in_env", fake_export)
+    converted = []
+    monkeypatch.setattr(cli, "_export_openvino_ir", lambda *a: converted.append(a))
+
+    cli.cmd_export_openvino("C9", "st1", precision="fp16")
+
+    assert exported[0][0] == "object_detection_rfdetr"
+    assert exported[0][1][-1] == str(run_dir / "models" / "best.pth")
+    assert converted[0][0] == onnx_dir / "train_a.onnx"
+
+
+@pytest.mark.parametrize("answers, expected_env, expected_model", [
+    (["3", "atto", "fp16", ""], "object_detection_rfdetr", "atto"),
+    (["2", "detection", "yolo11n", "fp16", ""], "object_detection", "yolo11n"),
+])
+def test_openvino_pretrained_menu_exports_model(tmp_path, monkeypatch,
+                                               answers, expected_env, expected_model):
+    monkeypatch.setattr(cli, "ARTIFACTS", tmp_path / "artifacts")
+    replies = iter(answers)
+    monkeypatch.setattr("builtins.input", lambda *_: next(replies))
+    launched = []
+    converted = []
+    monkeypatch.setattr(cli.cli_utils, "run_in_env",
+                        lambda env, script, args, **kw: launched.append((env, list(args))) or 0)
+    monkeypatch.setattr(cli, "_export_openvino_ir",
+                        lambda *args: converted.append(args))
+
+    cli._export_openvino_interactive()
+
+    assert launched[0][0] == expected_env
+    assert launched[0][1][:2] == ["--pretrained", expected_model]
+    stem = "rf-detr-atto" if expected_model == "atto" else "yolo11n"
+    assert converted[0][1] == (tmp_path / "artifacts" / "pretrained" / "openvino_models"
+                               / stem / f"{stem}.xml").resolve()
+
+
+def test_openvino_int8_uses_explicit_calibration_folder(tmp_path, monkeypatch):
+    images = tmp_path / "photos"
+    images.mkdir()
+    calls = []
+    monkeypatch.setattr(cli.cli_utils, "run_in_env",
+                        lambda env, script, args, **kw: calls.append((env, list(args))) or 0)
+
+    cli._export_openvino_ir(tmp_path / "model.onnx", tmp_path / "model.xml",
+                            "int8", "object_detection_rfdetr", images)
+
+    assert [env for env, _ in calls] == ["openvino_env", "openvino_quant"]
+    assert calls[1][1][calls[1][1].index("--val_dataset") + 1] == str(images)
+    assert calls[1][1][calls[1][1].index("--output") + 1] == str(tmp_path / "model_int8.xml")
+
+
 def _train_env(monkeypatch, tmp_path, rc=0, model_type="classification"):
     """Common monkeypatching for cmd_train tests; returns the calls list."""
     monkeypatch.setattr(cli, "DATA", tmp_path)

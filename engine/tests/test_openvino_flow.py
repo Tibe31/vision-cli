@@ -1,4 +1,3 @@
-import os
 import sys
 from pathlib import Path
 
@@ -11,69 +10,41 @@ sys.path.insert(0, str(SCRIPTS_PATH / 'openvino_export'))
 sys.path.insert(0, str(SCRIPTS_PATH / 'onnx_export'))
 sys.path.insert(0, str(SCRIPTS_PATH))
 
-import config_paths
 import export_openvino_model
 import quant_openvino
 
-# --- CONFIGURAZIONE DEI TEST --- #
-TEST_COMMESSA = "1234"
 TEST_MODELLO = "test_model"
-ONNX_MODEL_NAME = "my_model.onnx"
 
-@pytest.fixture
-def safe_openvino_env(tmp_path_factory, monkeypatch):
-    """Crea un ambiente di test isolato per il flusso OpenVINO."""
-    tmp_project_root = tmp_path_factory.mktemp("ai_project_root")
-    tmp_ai_data = tmp_project_root / "data"
-
-    # Mock paths
-    artifacts_path = tmp_ai_data / "artifacts"
-    data_path = tmp_ai_data / "data"
-
-    # Create mock project structure
-    onnx_model_dir = artifacts_path / TEST_COMMESSA / TEST_MODELLO / "onnx_models"
-    val_images_dir = data_path / TEST_COMMESSA / TEST_MODELLO / "dataset" / "val" / "images" / "0"
-    os.makedirs(onnx_model_dir, exist_ok=True)
-    os.makedirs(val_images_dir, exist_ok=True)
-
-    # Create mock files
-    (onnx_model_dir / ONNX_MODEL_NAME).touch()
-    (val_images_dir / "dummy.png").touch()
-
-    # Monkeypatch config_paths
-    monkeypatch.setitem(config_paths.PATHS, "ai_projects_root", str(tmp_project_root))
-    monkeypatch.setitem(config_paths.PATHS, "ai_data_root", str(tmp_ai_data))
-    monkeypatch.setitem(config_paths.PATHS, "data", str(data_path))
-    monkeypatch.setitem(config_paths.PATHS, "artifacts", str(artifacts_path))
-
-    yield tmp_project_root
-
-def test_export_openvino(safe_openvino_env, monkeypatch):
-    """Testa l'esportazione in OpenVINO (conversione via API openvino)."""
+def test_export_openvino(tmp_path, monkeypatch):
+    """An explicit ONNX source produces a matching XML/BIN pair."""
     import openvino
 
-    # The export converts through the OpenVINO Python API; mock those two calls
-    # to write the IR without a real ONNX (the API itself is exercised for real
-    # by test_quantization). convert_model returns a sentinel, save_model writes
-    # the .xml where the exporter expects it.
+    source = tmp_path / "model.onnx"
+    source.touch()
+    output = tmp_path / "ir" / "model.xml"
     monkeypatch.setattr(openvino, "convert_model", lambda src: object())
 
-    def fake_save_model(model, xml_path):
+    def fake_save_model(model, xml_path, compress_to_fp16):
+        assert compress_to_fp16 is False
         p = Path(xml_path)
-        p.parent.mkdir(parents=True, exist_ok=True)
         p.touch()
+        p.with_suffix(".bin").touch()
 
     monkeypatch.setattr(openvino, "save_model", fake_save_model)
-    monkeypatch.setattr('builtins.input', lambda: "1")  # Select the first model
-
-    # Call the main function of the export script
-    sys.argv = ["", TEST_COMMESSA, TEST_MODELLO, "--stage", "select_and_export_openvino"]
+    sys.argv = ["", "--source", str(source), "--output", str(output), "--precision", "fp32"]
     export_openvino_model.main()
+    assert output.is_file()
+    assert output.with_suffix(".bin").is_file()
 
-    # Assert that the output directory and file were created
-    openvino_model_dir = safe_openvino_env / "data" / "artifacts" / TEST_COMMESSA / TEST_MODELLO / "openvino_models" / Path(ONNX_MODEL_NAME).stem
-    assert openvino_model_dir.is_dir()
-    assert (openvino_model_dir / (Path(ONNX_MODEL_NAME).stem + ".xml")).is_file()
+
+def test_yolo_calibration_preserves_aspect_ratio_with_letterbox():
+    from PIL import Image
+
+    image = Image.new("RGB", (40, 20), "red")
+    tensor = quant_openvino.yolo_preprocess(image, 64, 64)
+    assert tuple(tensor.shape) == (3, 64, 64)
+    assert float(tensor[:, 0, 0].mean()) == pytest.approx(114 / 255)
+    assert float(tensor[0, 32, 32]) == pytest.approx(1.0)
 
 @pytest.mark.parametrize("normalization", ["imagenet", "zero_one"])
 def test_quantization(monkeypatch, tmp_path, normalization):

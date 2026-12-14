@@ -94,13 +94,32 @@ class ImageDataset(torch.utils.data.Dataset):
             image = self.transform(image)
         return image
 
+
+def yolo_preprocess(image, height, width):
+    """Letterbox an RGB image like YOLO inference, returning a CHW tensor."""
+    from torchvision.transforms import InterpolationMode
+    from torchvision.transforms import functional as F
+
+    scale = min(height / image.height, width / image.width)
+    resized_h = round(image.height * scale)
+    resized_w = round(image.width * scale)
+    tensor = F.to_tensor(image)
+    tensor = F.resize(tensor, [resized_h, resized_w],
+                      interpolation=InterpolationMode.BILINEAR, antialias=False)
+    pad_h, pad_w = height - resized_h, width - resized_w
+    top, left = round(pad_h / 2 - 0.1), round(pad_w / 2 - 0.1)
+    return F.pad(tensor, [left, top, pad_w - left, pad_h - top], fill=114 / 255)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Quantize an OpenVINO model.")
     parser.add_argument("--model", required=True, help="Path to the OpenVINO model.xml file.")
     parser.add_argument("--val_dataset", required=True, help="Path to the validation dataset.")
     parser.add_argument("--output_dir", required=True, help="Directory to save the quantized model.")
     parser.add_argument("--model_name", required=True, help="Name of the model to use for the output file.")
+    parser.add_argument("--output", type=Path, help="Exact destination .xml file (overrides the default name).")
     parser.add_argument("--max_val_images", type=int, default=500, help="Maximum number of validation images to use.")
+    parser.add_argument("--backend", help="Model backend for matching calibration preprocessing.")
     parser.add_argument(
         "--normalization", choices=["imagenet", "zero_one"], default="imagenet",
         help="Calibration preprocessing: 'imagenet' = [0,1] + ImageNet mean/std "
@@ -172,21 +191,25 @@ def main():
     # mean/std is added only for models trained with it (segmentation, RF-DETR).
     IMAGE_NET_MEAN = [0.485, 0.456, 0.406]
     IMAGE_NET_STD = [0.229, 0.224, 0.225]
-    transform_list = [
-        transforms.Resize((height, width)),
-        transforms.ToTensor(),
-    ]
-    if args.normalization == "imagenet":
-        print("Calibration normalization: [0,1] + ImageNet mean/std.")
-        transform_list.append(transforms.Normalize(mean=IMAGE_NET_MEAN, std=IMAGE_NET_STD))
+    if args.backend in {"object_detection", "yolo_segmentation"}:
+        def transform(image):
+            tensor = yolo_preprocess(image, height, width)
+            return tensor.permute(1, 2, 0) if model_layout == ov.Layout("NHWC") else tensor
     else:
-        print("Calibration normalization: [0,1] only (no ImageNet mean/std).")
-    # Add permutation only if the model expects NHWC layout, as ToTensor() produces NCHW
-    if model_layout == ov.Layout("NHWC"):
-        print("Adding NCHW to NHWC permutation to the transform pipeline.")
-        transform_list.append(lambda x: x.permute(1, 2, 0)) # x is a torch.Tensor of shape (C, H, W)
-
-    transform = transforms.Compose(transform_list)
+        if args.backend in {"object_detection_rfdetr", "rfdetr_segmentation"}:
+            # RF-DETR resizes a float tensor without antialiasing, not a PIL image.
+            transform_list = [transforms.ToTensor(),
+                              transforms.Resize((height, width), antialias=False)]
+        else:
+            transform_list = [transforms.Resize((height, width)), transforms.ToTensor()]
+        if args.normalization == "imagenet":
+            print("Calibration normalization: [0,1] + ImageNet mean/std.")
+            transform_list.append(transforms.Normalize(mean=IMAGE_NET_MEAN, std=IMAGE_NET_STD))
+        else:
+            print("Calibration normalization: [0,1] only (no ImageNet mean/std).")
+        if model_layout == ov.Layout("NHWC"):
+            transform_list.append(lambda x: x.permute(1, 2, 0))
+        transform = transforms.Compose(transform_list)
 
     val_dataset = ImageDataset(args.val_dataset, transform=transform)
     if len(val_dataset) == 0:
@@ -215,9 +238,28 @@ def main():
     quantized_model = nncf.quantize(model, calibration_dataset)
     print("Quantization complete.")
 
+    if args.backend in {"object_detection_rfdetr", "rfdetr_segmentation"}:
+        import numpy as np
+
+        reference = core.compile_model(model, "CPU")
+        candidate = core.compile_model(quantized_model, "CPU")
+        counts = [0, 0]
+        for index in range(min(3, len(val_dataset))):
+            sample = np.asarray(val_dataset[index])[None]
+            for position, compiled in enumerate((reference, candidate)):
+                outputs = compiled([sample])
+                logits = next(np.asarray(value) for value in outputs.values()
+                              if np.asarray(value).ndim == 3 and np.asarray(value).shape[-1] > 4)
+                counts[position] += int((logits > 0).sum())
+        print(f"[INFO] RF-DETR OpenVINO INT8 check: FP16 {counts[0]} confident scores, "
+              f"INT8 {counts[1]} (up to 3 images).")
+        if counts[0] >= 3 and counts[1] < max(1, counts[0] // 4):
+            raise SystemExit("RF-DETR OpenVINO INT8 lost most detections on calibration images; "
+                             "the quantized model was not saved. Use FP16 or more representative images.")
+
     # Step 4: Save the quantized model
     os.makedirs(args.output_dir, exist_ok=True)
-    output_model_path = os.path.join(args.output_dir, f"{args.model_name}_quantized.xml")
+    output_model_path = str(args.output or Path(args.output_dir) / f"{args.model_name}_quantized.xml")
 
     ov.save_model(quantized_model, output_model_path)
 

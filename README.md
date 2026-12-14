@@ -272,6 +272,26 @@ RF-DETR CPU export uses its own recipe and remains available through
 `--compact-cpu`. RF-DETR instance segmentation uses its
 checkpoint to return masks.
 
+### OpenVINO export
+
+Choose **7. Export Model to OpenVINO** to export a trained project run, a
+pretrained Ultralytics YOLO model, or a pretrained RF-DETR detection model.
+The menu offers FP32, FP16 (default), and INT8. It creates a standard ONNX
+model first if the chosen run has none, then converts it to an OpenVINO IR
+(`.xml` and `.bin`). Trained-run exports stay under that run's
+`openvino_models/<model>/` directory; pretrained exports default to
+`data/artifacts/pretrained/openvino_models/`. INT8 also requires a folder of
+representative calibration images; no labels are needed.
+
+```bat
+vision.bat export-openvino 1230 st1 --run my_run --precision fp16
+vision.bat export-openvino 1230 st1 --run my_run --precision int8 --calibration-images C:\photos\calibration
+```
+
+RF-DETR instance segmentation exports remain detection-only in ONNX and IR;
+use the checkpoint for masks. Measure INT8 accuracy and latency on the target
+device before choosing it over FP16.
+
 ### Read the timing report
 
 Run **Test** (menu item 4), or use the CLI with a run ID from **Project Info**
