@@ -288,6 +288,9 @@ For batch inference, the entire first batch is warm-up. A single-pass test
 shows `n/a` in the terminal and `null` in the JSON. Output file writes are
 excluded from the stage timings.
 
+The pretrained RF-DETR demo excludes its first successful prediction from the
+displayed average as well. With only one image, it reports `n/a`.
+
 `compare` shows the three stages side by side for each backend. The Streamlit
 UI shows the total prediction time of the uploaded image, which can include
 warm-up. Use `test` for the stage breakdown and steady-state averages.

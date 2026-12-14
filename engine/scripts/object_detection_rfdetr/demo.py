@@ -34,6 +34,17 @@ for _stream in (sys.stdout, sys.stderr):
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
 
 
+def _print_inference_average(inference_times: list[float]) -> None:
+    """Report steady-state latency after the first successful prediction."""
+    measured = inference_times[1:]
+    if measured:
+        average = sum(measured) / len(measured)
+        print(f"[INFO] Average inference: {average:.1f} ms/image over {len(measured)} images "
+              "(first image excluded as warm-up).")
+    elif inference_times:
+        print("[INFO] Average inference: n/a (only the warm-up image was processed).")
+
+
 def get_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="RF-DETR COCO-pretrained demo on a folder of images.")
     parser.add_argument("--images", required=True, help="Directory of input images.")
@@ -117,10 +128,7 @@ def main() -> int:
         cv2.imwrite(str(out_dir / img_path.name), annotated)
         print(f"[INFO] {img_path.name}: {len(labels)} objects detected ({elapsed_ms:.1f} ms).")
 
-    if inference_times:
-        avg = sum(inference_times) / len(inference_times)
-        print(f"[INFO] Average inference: {avg:.1f} ms/image over {len(inference_times)} images "
-              f"(the first one includes warm-up).")
+    _print_inference_average(inference_times)
     print(f"[INFO] Demo complete. Annotated images (COCO class names) in: {out_dir}")
     return 0
 
