@@ -480,7 +480,12 @@ def test(args: argparse.Namespace) -> None:
         rgb = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
         boundaries = []
         detections = timed_prediction(model, rgb, args.conf_thres, boundaries)
-        timings.add_boundaries(start, *boundaries, synchronized_time(timing_device))
+        end = synchronized_time(timing_device)
+        pre_ms = (boundaries[0] - start) * 1000
+        infer_ms = (boundaries[1] - boundaries[0]) * 1000
+        post_ms = (end - boundaries[1]) * 1000
+        first_pass = timings.warmup is None
+        timings.add(pre_ms, infer_ms, post_ms)
 
         labels = [
             f"{_class_name(names, int(cls) if direct_class_ids else _to_yolo_class(cls))} {conf:.2f}"
@@ -503,6 +508,12 @@ def test(args: argparse.Namespace) -> None:
             lines = _detections_to_yolo(detections, width, height)
         with open(labels_dir / f"{img_path.stem}.txt", "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
+        total_ms = pre_ms + infer_ms + post_ms
+        warmup = " [first pass, excluded from average]" if first_pass else ""
+        print(f"[INFO] {img_path.name}: {len(detections)} objects | "
+              f"total {total_ms:.3f} ms "
+              f"(preprocessing {pre_ms:.3f} ms, inference {infer_ms:.3f} ms, "
+              f"postprocessing {post_ms:.3f} ms){warmup}")
 
     timings.save(out_dir, weights, engine, active_device, load_ms)
     print(f"[INFO] Test complete. Results saved to: {args.outputs_path}")
