@@ -263,8 +263,13 @@ quantization and calibrates on the run's validation split by default. Use
 `--calibration-images` to supply a representative image folder. For dynamic
 spatial inputs or custom preprocessing, `--calibration-npz` accepts a NumPy
 archive with an `images` array (or the ONNX input name) of already preprocessed
-inputs. The compact RF-DETR CPU export uses its own recipe and remains
-available through `--compact-cpu`. RF-DETR instance segmentation uses its
+inputs. Calibration images need no labels, but should resemble the images used
+at inference. RF-DETR INT8 export compares detections with the FP32 model on
+calibration samples and refuses to save an INT8 graph when detections collapse.
+INT8 does not guarantee faster inference, especially on CUDA; measure it on the
+target device and use FP16 when it is faster or more accurate. The compact
+RF-DETR CPU export uses its own recipe and remains available through
+`--compact-cpu`. RF-DETR instance segmentation uses its
 checkpoint to return masks.
 
 ### Read the timing report

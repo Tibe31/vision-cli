@@ -114,6 +114,45 @@ def _calibration_reader(model, source, calibration, images, backend):
     return TensorCalibrationReader(value, samples)
 
 
+def _check_rfdetr_int8_detections(source, candidate, samples):
+    """Reject RF-DETR exports that lose detections on their calibration inputs."""
+    import onnxruntime as ort
+    import torch
+    from rfdetr.models.postprocess import PostProcess
+
+    options = ort.SessionOptions()
+    options.log_severity_level = 3
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
+    sessions = [ort.InferenceSession(str(path), sess_options=options,
+                                     providers=["CPUExecutionProvider"])
+                for path in (source, candidate)]
+    postprocess = PostProcess(num_select=300)
+    counts = [0, 0]
+    for sample in samples[:min(3, len(samples))]:
+        batch = np.ascontiguousarray(sample[None])
+        for index, session in enumerate(sessions):
+            outputs = dict(zip((port.name for port in session.get_outputs()),
+                               session.run(None, {session.get_inputs()[0].name: batch})))
+            result = postprocess(
+                {"pred_boxes": torch.from_numpy(outputs["dets"]),
+                 "pred_logits": torch.from_numpy(outputs["labels"])},
+                target_sizes=torch.ones((1, 2)),
+            )[0]
+            counts[index] += int((result["scores"] > 0.25).sum())
+    print(f"[INFO] RF-DETR INT8 calibration check: FP32 {counts[0]} detections, "
+          f"INT8 {counts[1]} detections (up to 3 images, confidence > 0.25).")
+    if counts[0] < 3:
+        print("[WARN] The FP32 model detected too few objects to check INT8 quality reliably; "
+              "include calibration images with visible target objects.")
+    if counts[0] >= 3 and counts[1] < max(1, counts[0] // 4):
+        raise ValueError(
+            "RF-DETR INT8 validation failed: the FP32 model found "
+            f"{counts[0]} detections on calibration samples, but INT8 found {counts[1]}. "
+            "The INT8 file was not saved. Try more diverse calibration images; "
+            "if the check still fails, use FP16. Calibration images do not need labels."
+        )
+
+
 def convert(source: Path, output: Path, precision: str, calibration=None, images=None, backend=None):
     if source.resolve() == output.resolve():
         raise ValueError("The converted ONNX must have its own path.")
@@ -137,6 +176,8 @@ def convert(source: Path, output: Path, precision: str, calibration=None, images
             if not any(node.op_type == "QuantizeLinear" for node in graph.graph.node):
                 raise ValueError("The graph has no operators quantized by ONNX Runtime.")
         onnx.checker.check_model(str(candidate))
+        if precision == "int8" and backend == "object_detection_rfdetr":
+            _check_rfdetr_int8_detections(source, candidate, reader.samples)
         os.replace(candidate, output)
     metadata = source.with_suffix(".json")
     if metadata.is_file():
